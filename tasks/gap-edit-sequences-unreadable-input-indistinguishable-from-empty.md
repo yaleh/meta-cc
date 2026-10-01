@@ -2,7 +2,7 @@
 id: gap-edit-sequences-unreadable-input-indistinguishable-from-empty
 title: "query_edit_sequences: an unreadable path is byte-identical to a resolved
   path with no events"
-status: todo
+status: ready
 labels:
   - gap
   - defect
