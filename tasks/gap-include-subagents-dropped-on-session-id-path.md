@@ -98,3 +98,6 @@ identical-zero result.
 - internal/mcp/executor/provider_query.go
 - internal/mcp/query/query.go (only if the subagent derivation is shared)
 - internal/mcp/executor/*_test.go (new fixture-based regression test)
+
+
+⚠️ **Covers the DIRECT subagent arm only.** The sibling arm of the same enumeration — `subagents/workflows/<run>/agent-*.jsonl` — is NOT covered: it is neither enumerated (`locator.SubagentTranscripts` skips subdirectories) nor recognized (`IsSubagentTranscript` requires the parent to be literally `subagents`). Filed separately as `gap-workflow-subagent-transcripts-unenumerated-and-unrecognized`. Do NOT read this task's closure as "include_subagents is now complete".
