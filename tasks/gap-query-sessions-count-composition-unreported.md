@@ -2,7 +2,7 @@
 id: gap-query-sessions-count-composition-unreported
 title: query_sessions reports a bare count with no composition field, while the
   default now includes subagent transcripts
-status: todo
+status: ready
 labels:
   - gap
   - defect
