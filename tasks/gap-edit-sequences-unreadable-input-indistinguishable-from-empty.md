@@ -76,4 +76,5 @@ healthy reading" rule).
 
 - internal/mcp/executor/edit_sequences_handler.go
 - internal/analyzer/edit_sequences.go (only if the resolution status is produced there)
-- internal/mcp/executor/ (regression test for the three-way distinction)
+- internal/mcp/executor/edit_sequences_handler_test.go (regression test for the three-way distinction)
+- tasks/gap-edit-sequences-unreadable-input-indistinguishable-from-empty.md
