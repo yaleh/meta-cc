@@ -290,11 +290,19 @@ func (p *Provider) sessionFromFile(file string) (conversation.Session, error) {
 // positive claim about which session this belongs to, and a directory that
 // merely happens to be named subagents witnesses no parent, so the link is
 // left empty rather than fabricated.
+//
+// The parent directory comes from locator.SubagentParentSessionDir rather than
+// from counting path segments here, because a subagent transcript has two
+// recognised layouts (directly inside subagents/, and one level deeper under
+// subagents/workflows/<run>/) and a second copy of that knowledge would drift
+// from the predicate's — the failure gap-claude-listsessions-misses-subagents
+// and gap-workflow-subagent-transcripts-unenumerated-and-unrecognized both
+// belong to.
 func subagentPathInfo(file string) (isSubagent bool, parentSessionID string) {
 	if !locator.IsSubagentTranscript(file) {
 		return false, ""
 	}
-	parent := filepath.Base(filepath.Dir(filepath.Dir(file)))
+	parent := filepath.Base(locator.SubagentParentSessionDir(file))
 	if !looksLikeSessionUUID(parent) {
 		return true, ""
 	}
