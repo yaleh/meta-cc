@@ -115,25 +115,49 @@ stale rather than that they measured a different corpus.
 3. Define and implement the addressing semantics for a workflow agent.
 4. Keep `journal.jsonl` / `.meta.json` out of the agent-transcript set.
 
+## Outcome
+
+- **Depth rule:** fixed depth, not a recursive walk —
+  `<...>/subagents/` plus exactly `<...>/subagents/workflows/<run>/`. A bounded
+  walk would have swept in whatever else Claude Code files there later; the
+  narrow rule is what keeps `tool-results/` and any future sibling out.
+- **One rule, five consumers:** `subagentTranscriptDepth` is now the single
+  spelling `IsSubagentTranscript`, `SubagentIDFromPath`, `SubagentTranscripts`,
+  `projectHashDirName` and the new `SubagentParentSessionDir` derive from.
+- **Addressing (Plan step 3): implemented**, not left empty. A workflow agent is
+  addressed by its `agentId` — the same filename rule a direct subagent uses —
+  so the id a listing prints can be handed straight back as `session_id`.
+- **Predicate/enumerator disagreement closed:** the direct-depth predicate did
+  not apply the `.jsonl` test its own enumerator already applied, so
+  `agent-<id>.meta.json` (present at that depth on the real corpus) was claimed
+  as a subagent transcript by `IsSubagentTranscript` while being excluded from
+  the corpus. Both depths are now filename-checked.
+- **AC 5, second clause:** `SubagentTranscripts` / `SubagentTranscriptsUnder`
+  report an unreadable tree as an error rather than returning the same value as
+  a tree that was read and held nothing; `GetQueryFiles`' project-scope path
+  propagates it. `SessionQueryFiles` deliberately keeps its `[]string` signature
+  (its parent transcript is always searchable, so the failure is not fatal
+  there) — documented in place.
+
 ## Acceptance Criteria
 
-- [ ] **Generated fixture** (not a real session as needle): a session containing
+- [x] **Generated fixture** (not a real session as needle): a session containing
       `subagents/workflows/<run>/agent-*.jsonl`; assert
       `query_session_content{include_subagents:true, ...}` finds a needle placed
       in the workflow agent transcript. The fixture must be rebuilt per run with
       a fresh nonce.
-- [ ] **Negative controls, both arms**: `include_subagents:false` returns 0 for
+- [x] **Negative controls, both arms**: `include_subagents:false` returns 0 for
       that needle; and a direct-subagent needle in the same session still returns
       0 on the false arm and a hit on the true arm (the direct arm is not broken).
-- [ ] **Predicate consistency, not just enumeration**: assert the workflow agent
+- [x] **Predicate consistency, not just enumeration**: assert the workflow agent
       file is accepted by `IsSubagentTranscript` and passes
       `projectHashDirName`'s boundary check — covering the
       "enumerated but rejected by the predicate" failure mode explicitly.
-- [ ] **Addressing**: if the id semantics are implemented, assert the workflow
+- [x] **Addressing**: if the id semantics are implemented, assert the workflow
       agent is retrievable by its id; if they are deliberately not implemented,
       assert the empty result **explicitly** and state the reason in the task —
       never leave it silently empty.
-- [ ] `journal.jsonl` / `.meta.json` are not counted as subagent transcripts,
+- [x] `journal.jsonl` / `.meta.json` are not counted as subagent transcripts,
       and "cannot parse" takes a different value from "count is zero".
 
 ## DoD

@@ -2,7 +2,7 @@
 id: gap-edit-sequences-unreadable-input-indistinguishable-from-empty
 title: "query_edit_sequences: an unreadable path is byte-identical to a resolved
   path with no events"
-status: ready
+status: done
 labels:
   - gap
   - defect
@@ -55,14 +55,14 @@ healthy reading" rule).
 
 ## Acceptance Criteria
 
-- [ ] A nonexistent path is distinguishable, in the response, from a real path
+- [x] A nonexistent path is distinguishable, in the response, from a real path
       with no recorded events. (The two currently produce byte-identical output.)
-- [ ] The "unresolved" signal is present on the empty path AND on a mixed input
+- [x] The "unresolved" signal is present on the empty path AND on a mixed input
       (one real file with events + one nonexistent path) — a mixed input must not
       hide the unreadable entry behind a non-zero `totalFiles`.
-- [ ] "Not evaluated" is a distinct value from "count is zero"; no caller has to
+- [x] "Not evaluated" is a distinct value from "count is zero"; no caller has to
       infer it from an empty object.
-- [ ] Regression test uses a fixture corpus, not this host's transcripts.
+- [x] Regression test uses a fixture corpus, not this host's transcripts.
 
 ## DoD
 

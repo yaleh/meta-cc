@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -53,6 +54,24 @@ type EditSequenceSummary struct {
 	PatternDistribution map[string]int `json:"patternDistribution"`
 }
 
+// FileResolution records how a queried path resolved, so that an input that
+// could not be read is never reported with the same answer as an input that was
+// read and found to be empty.
+type FileResolution string
+
+const (
+	// ResolutionUnresolved means the queried path could not be read on this host
+	// (missing or inaccessible). No event lookup was meaningful, so the result
+	// carries no information about the path.
+	ResolutionUnresolved FileResolution = "unresolved"
+	// ResolutionNoEvents means the queried path was readable but no Read/Edit/
+	// Write event in the loaded sessions referenced it.
+	ResolutionNoEvents FileResolution = "resolved-no-events"
+	// ResolutionWithEvents means the queried path was readable and events were
+	// found. Entries present in Files always carry this resolution.
+	ResolutionWithEvents FileResolution = "resolved-with-events"
+)
+
 // EditSequencesResult is the top-level result type for BuildEditSequences.
 // Provenance follows ADR-007: access events and counts are observed, while
 // file/document roles, pattern hints, and gap signals use threshold heuristics.
@@ -63,6 +82,14 @@ type EditSequencesResult struct {
 	EstimatedFields []string                    `json:"estimated_fields,omitempty"`
 	// Warnings names any session files skipped during load (DIR-018).
 	Warnings []string `json:"warnings,omitempty"`
+	// Resolution maps every queried path to its outcome, so a caller can tell an
+	// unreadable input apart from a readable one with no events without having
+	// to infer it from an empty Files map. Always serialized.
+	Resolution map[string]FileResolution `json:"resolution"`
+	// Unresolved lists the queried paths that could not be read. Always
+	// serialized (possibly empty) so "not evaluated" is an explicit value
+	// distinct from "count is zero" (hard rule 3b).
+	Unresolved []string `json:"unresolved"`
 }
 
 // classifyFileType returns "doc", "source", "config", or "other" based on extension.
@@ -198,7 +225,27 @@ func BuildEditSequences(entries []types.SessionEntry, files []string, includeCon
 		Summary: EditSequenceSummary{
 			PatternDistribution: map[string]int{"A": 0, "B": 0, "C": 0},
 		},
+		Resolution: make(map[string]FileResolution, len(files)),
+		Unresolved: []string{},
 	}
+
+	// Classify each queried path before building the per-file sequences: a path
+	// that cannot be read must never share an output with a readable path that
+	// simply had no events. Paths with events always win — the events are a real
+	// reading even if the file has since been removed.
+	for _, f := range files {
+		if _, hasEvents := fileEvents[f]; hasEvents {
+			result.Resolution[f] = ResolutionWithEvents
+			continue
+		}
+		if _, err := os.Stat(f); err != nil {
+			result.Resolution[f] = ResolutionUnresolved
+			result.Unresolved = append(result.Unresolved, f)
+			continue
+		}
+		result.Resolution[f] = ResolutionNoEvents
+	}
+	sort.Strings(result.Unresolved)
 
 	// Build per-file sequences
 	for fp, evs := range fileEvents {
