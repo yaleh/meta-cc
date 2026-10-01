@@ -2,7 +2,7 @@
 id: gap-workflow-subagent-transcripts-unenumerated-and-unrecognized
 title: workflow-agent transcripts (subagents/workflows/<run>/agent-*.jsonl) are
   neither enumerated nor recognized
-status: todo
+status: ready
 labels:
   - gap
   - defect
