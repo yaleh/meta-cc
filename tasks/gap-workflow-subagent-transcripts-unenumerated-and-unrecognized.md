@@ -149,7 +149,9 @@ stale rather than that they measured a different corpus.
 
 ## Touches
 
+- tasks/gap-workflow-subagent-transcripts-unenumerated-and-unrecognized.md
 - internal/locator/args.go
+- internal/locator/args_test.go
 - internal/mcp/query/query.go
 - internal/provider/claude/provider.go
-- internal/ (regression test with the generated workflow-agent fixture)
+- internal/mcp/executor/include_subagents_session_id_test.go
