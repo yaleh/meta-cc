@@ -91,5 +91,6 @@ restarted carrier.
 ## Touches
 
 - internal/mcp/executor/query_sessions_handler.go
-- internal/mcp/pipeline/ (the stats_only construction site — locate before editing)
-- internal/mcp/executor/ (regression test asserting the composition field)
+- internal/mcp/pipeline/pipeline.go (the stats_only construction site)
+- internal/mcp/executor/query_sessions_handler_test.go (regression test asserting the composition field)
+- tasks/gap-query-sessions-count-composition-unreported.md
