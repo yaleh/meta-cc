@@ -759,6 +759,9 @@ func TestSubagentIDFromPath(t *testing.T) {
 		want string
 	}{
 		{filepath.Join("/p", "-hash", "uuid", "subagents", "agent-abc123.jsonl"), "abc123"},
+		{filepath.Join("/p", "-hash", "uuid", "subagents", "workflows", "wf_1", "agent-wf999.jsonl"), "wf999"},
+		{filepath.Join("/p", "-hash", "uuid", "subagents", "workflows", "wf_1", "journal.jsonl"), ""},
+		{filepath.Join("/p", "-hash", "uuid", "subagents", "agent-abc123.meta.json"), ""},
 		{filepath.Join("/p", "-hash", "top-level.jsonl"), ""},
 		{filepath.Join("/p", "-hash", "uuid", "tool-results", "agent-abc123.jsonl"), ""},
 	}
@@ -995,6 +998,24 @@ func TestSubagentTranscriptPredicate_WorkflowLayout(t *testing.T) {
 		if got := IsSubagentTranscript(tc.path); got != tc.want {
 			t.Errorf("IsSubagentTranscript(%s) [%s] = %v, want %v", tc.path, tc.name, got, tc.want)
 		}
+	}
+
+	// The predicate alone is not enough: a file the predicate accepts must also
+	// survive the boundary check DIR-033 runs on everything FromSessionID
+	// resolves. projectHashDirName is the function that check compares against
+	// PathToHash(workingDir); a workflow file that returned its <run> directory
+	// here would be rejected as "not in this project" after having been
+	// enumerated and accepted — the silent-undo failure the docs predict.
+	wantHash := filepath.Base(sessionDir)
+	if got := projectHashDirName(workflowFile); got != wantHash {
+		t.Errorf("projectHashDirName(%s) = %q, want the project-hash dir %q", workflowFile, got, wantHash)
+	}
+	if got := projectHashDirName(directFile); got != wantHash {
+		t.Errorf("projectHashDirName(%s) = %q, want the project-hash dir %q", directFile, got, wantHash)
+	}
+	if got := projectHashDirName(filepath.Join(sessionDir, "top.jsonl")); got != wantHash {
+		t.Errorf("projectHashDirName(%s) = %q, want the project-hash dir %q",
+			filepath.Join(sessionDir, "top.jsonl"), got, wantHash)
 	}
 }
 
