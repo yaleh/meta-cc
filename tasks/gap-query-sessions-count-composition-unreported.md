@@ -70,15 +70,15 @@ restarted carrier.
 
 ## Acceptance Criteria
 
-- [ ] The `stats_only` response states its composition: given only the response,
+- [x] The `stats_only` response states its composition: given only the response,
       a reader can tell whether subagent transcripts are included, and how many
       of the total they are.
-- [ ] `include_subagents:true` and `false` produce responses that are
+- [x] `include_subagents:true` and `false` produce responses that are
       distinguishable **without** the caller remembering which argument they
       passed.
-- [ ] A regression test asserts the composition field is present for the default
+- [x] A regression test asserts the composition field is present for the default
       call (no `include_subagents` argument).
-- [ ] The behaviour change is recorded in the project's change log / ADR surface.
+- [x] The behaviour change is recorded in the project's change log / ADR surface.
 
 ## DoD
 
@@ -93,4 +93,7 @@ restarted carrier.
 - internal/mcp/executor/query_sessions_handler.go
 - internal/mcp/pipeline/pipeline.go (the stats_only construction site)
 - internal/mcp/executor/query_sessions_handler_test.go (regression test asserting the composition field)
+- internal/mcp/query/query.go (QueryResult.Composition, the carrier for the handler-computed breakdown)
+- CHANGELOG.md (behaviour-change record)
+- docs/guides/mcp-query-tools.md (documents the composition field)
 - tasks/gap-query-sessions-count-composition-unreported.md
