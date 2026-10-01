@@ -68,6 +68,12 @@ type QueryResult struct {
 	Entries     []interface{}
 	Warnings    []string
 	BypassStats bool // skip StatsOnly/StatsFirst processing; used by handlers that inject synthetic diagnostic entries
+	// Composition optionally describes what Entries is composed of, for tools
+	// whose count is not self-explanatory (currently query_sessions, whose
+	// default count includes subagent transcripts). Carried through to the
+	// stats_only response by pipeline.InjectComposition; nil for every handler
+	// that does not set it, which keeps their output byte-identical.
+	Composition map[string]interface{}
 }
 
 // ExpressionCache provides LRU caching for compiled jq expressions

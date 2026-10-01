@@ -84,6 +84,14 @@ func BuildResponse(cfg *config.Config, result mcquerypkg.QueryResult, args map[s
 		if err != nil {
 			return "", err
 		}
+		// The counted set's composition is stated in the response itself for the
+		// tools that describe one (currently query_sessions — see
+		// executor.sessionCountComposition). Injected before the warnings so both
+		// land in the same JSON object when the stats output is a single record.
+		output, err = InjectComposition(output, result.Composition)
+		if err != nil {
+			return "", err
+		}
 		return InjectWarnings(output, result.Warnings)
 	}
 
@@ -356,6 +364,44 @@ func BuildStatsOnlyResponse(parsedData []interface{}, useTimestampStats bool, st
 	}
 
 	return output, nil
+}
+
+// InjectComposition adds a "composition" field to a stats_only response,
+// mirroring InjectWarnings' "extend the JSON object, otherwise leave the
+// payload alone" contract so the existing single-object envelope keeps working
+// for consumers that json.Unmarshal the whole output.
+//
+// The one difference is the fallback: a caller-supplied jq_filter can turn the
+// stats output into a genuine multi-record JSONL stream (one record per key),
+// where there is no single object to extend. Rather than drop the composition
+// there — leaving exactly the hole this exists to close — it is appended as its
+// own trailing record, identifiable by carrying "composition" instead of
+// "key"/"count". A nil composition is a no-op, so every tool whose result
+// carries none keeps byte-identical output.
+func InjectComposition(output string, composition map[string]interface{}) (string, error) {
+	if composition == nil {
+		return output, nil
+	}
+
+	var parsed map[string]interface{}
+	if err := json.Unmarshal([]byte(output), &parsed); err == nil {
+		parsed["composition"] = composition
+		result, err := json.Marshal(parsed)
+		if err != nil {
+			return "", fmt.Errorf("failed to re-serialize stats response with composition: %w", err)
+		}
+		return string(result), nil
+	}
+
+	record, err := json.Marshal(map[string]interface{}{"composition": composition})
+	if err != nil {
+		return "", fmt.Errorf("failed to serialize composition record: %w", err)
+	}
+	trimmed := strings.TrimRight(output, "\n")
+	if trimmed == "" {
+		return string(record) + "\n", nil
+	}
+	return trimmed + "\n" + string(record) + "\n", nil
 }
 
 // BuildStatsFirstResponse generates a stats-first response: stats header followed by

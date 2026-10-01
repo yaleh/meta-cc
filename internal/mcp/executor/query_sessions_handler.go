@@ -200,7 +200,44 @@ func handleQuerySessions(_ *ToolExecutor, scope string, args map[string]interfac
 		entries = append(entries, sessionToEntry(s))
 	}
 
-	return mcquery.QueryResult{Entries: entries, Warnings: warnings}, nil
+	return mcquery.QueryResult{
+		Entries:     entries,
+		Warnings:    warnings,
+		Composition: sessionCountComposition(merged, filter.IncludeSubagents),
+	}, nil
+}
+
+// sessionCountComposition describes what a query_sessions listing is made of,
+// so a bare `count` is interpretable without knowing the caller's argument
+// defaults — `include_subagents` defaults to true, and the count it produces
+// (now including subagent transcripts) is not the same number a consumer
+// reading `count` as "sessions" used to get.
+//
+// It is computed from the typed listing rather than from the emitted entries on
+// purpose: the entries reach the stats stage only after a possible caller
+// jq_filter, which may rename or drop is_subagent entirely — deriving the
+// breakdown from them would then report zero subagents for a listing full of
+// them, silently reproducing the very defect this exists to close.
+//
+// subagentCount counts entries the provider positively classified as
+// subagents. On the Claude path that classification is derived from every
+// transcript's path, so it is exact; a Codex thread whose spawn metadata was
+// never recorded stays unclassified and is counted as direct (see the
+// is_subagent provenance table in docs/guides/mcp-query-tools.md).
+func sessionCountComposition(sessions []conversation.Session, includeSubagents bool) map[string]interface{} {
+	subagentCount := 0
+	for _, s := range sessions {
+		if s.IsSubagent {
+			subagentCount++
+		}
+	}
+	total := len(sessions)
+	return map[string]interface{}{
+		"total":             total,
+		"direct_count":      total - subagentCount,
+		"subagent_count":    subagentCount,
+		"include_subagents": includeSubagents,
+	}
 }
 
 // physicalProjectPath normalizes a user-supplied project path into the

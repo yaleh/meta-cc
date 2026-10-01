@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/locator"
 	claudeprovider "github.com/yaleh/meta-cc/internal/provider/claude"
 	codexprovider "github.com/yaleh/meta-cc/internal/provider/codex"
@@ -744,4 +745,136 @@ func TestQuerySessions_InvalidProviderFailsClosed(t *testing.T) {
 		"working_dir": t.TempDir(),
 	})
 	require.Error(t, err)
+}
+
+// statsResponseObject parses a stats_only tool output into its single JSON
+// object. stats_only output is JSONL, so a caller-supplied jq_filter that
+// introduces a grouping key yields several records — the composition assertions
+// below either use the default filter (query_sessions collapses to one record)
+// or read the trailing composition record explicitly.
+func statsResponseObject(t *testing.T, output string) map[string]interface{} {
+	t.Helper()
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(output), &resp),
+		"stats_only output is not a single JSON object: %s", output)
+	return resp
+}
+
+// statsComposition extracts and type-checks the composition object the
+// stats_only response must carry.
+func statsComposition(t *testing.T, output string) map[string]interface{} {
+	t.Helper()
+	composition, ok := statsResponseObject(t, output)["composition"].(map[string]interface{})
+	require.True(t, ok,
+		"stats_only response must state its composition; got: %s", output)
+	return composition
+}
+
+// TestQuerySessions_StatsOnly_DefaultCallStatesItsComposition is the regression
+// test for gap-query-sessions-count-composition-unreported: the caller who
+// passed NO include_subagents argument is precisely the one the defect is
+// about, and must still be able to tell from the response alone that subagent
+// transcripts are included and how many of the total they are.
+//
+// The fixture is one project holding a top-level session plus one subagent
+// transcript filed under its uuid, so the two arms genuinely differ: 2 sessions
+// by default, 1 with include_subagents:false.
+func TestQuerySessions_StatsOnly_DefaultCallStatesItsComposition(t *testing.T) {
+	projectPath, parentSessionID, _ := setupClaudeSubagentFixtureProject(t)
+
+	out, err := NewToolExecutor().ExecuteTool(&config.Config{}, "query_sessions", map[string]interface{}{
+		"working_dir": projectPath,
+		"stats_only":  true,
+	})
+	require.NoError(t, err)
+
+	resp := statsResponseObject(t, out)
+	composition := statsComposition(t, out)
+
+	require.Equal(t, true, composition["include_subagents"],
+		"the default response must say subagent transcripts are included")
+	require.Equal(t, float64(2), composition["total"])
+	require.Equal(t, float64(1), composition["direct_count"], "parent: %s", parentSessionID)
+	require.Equal(t, float64(1), composition["subagent_count"])
+
+	// The breakdown must reconcile with the bare count it exists to explain.
+	require.Equal(t, resp["count"], composition["total"],
+		"composition.total must reconcile with the stats count: %s", out)
+}
+
+// TestQuerySessions_StatsOnly_ArmsAreDistinguishableWithoutRecall asserts AC 2:
+// a reader holding only one of the two responses can tell which one it is,
+// without having to remember which argument produced it — so the two arms stay
+// distinguishable even when the counts happen to be equal.
+func TestQuerySessions_StatsOnly_ArmsAreDistinguishableWithoutRecall(t *testing.T) {
+	projectPath, _, _ := setupClaudeSubagentFixtureProject(t)
+
+	e := NewToolExecutor()
+	cfg := &config.Config{}
+
+	withSubs, err := e.ExecuteTool(cfg, "query_sessions", map[string]interface{}{
+		"working_dir":       projectPath,
+		"stats_only":        true,
+		"include_subagents": true,
+	})
+	require.NoError(t, err)
+	withoutSubs, err := e.ExecuteTool(cfg, "query_sessions", map[string]interface{}{
+		"working_dir":       projectPath,
+		"stats_only":        true,
+		"include_subagents": false,
+	})
+	require.NoError(t, err)
+
+	require.NotEqual(t, withSubs, withoutSubs, "the two arms must not be byte-identical")
+
+	withComp := statsComposition(t, withSubs)
+	withoutComp := statsComposition(t, withoutSubs)
+
+	require.Equal(t, true, withComp["include_subagents"])
+	require.Equal(t, false, withoutComp["include_subagents"])
+	require.Equal(t, float64(2), withComp["total"])
+	require.Equal(t, float64(1), withoutComp["total"])
+	require.Equal(t, float64(1), withComp["subagent_count"])
+	require.Equal(t, float64(0), withoutComp["subagent_count"])
+}
+
+// TestQuerySessions_StatsOnly_CompositionSurvivesAMultiRecordStatsStream
+// covers the fallback shape: a caller jq_filter that introduces a grouping key
+// turns the stats output into a genuine multi-record JSONL stream, where there
+// is no single object to extend. The composition must still be present rather
+// than silently dropped.
+//
+// The filter here also RENAMES each record (to {tool: <id>}), dropping
+// is_subagent from what the stats stage sees. The breakdown must still report
+// the listing's real subagent count — it is computed from the listing, not
+// re-derived from the transformed records — otherwise a jq_filter would
+// silently zero the very field this task exists to add.
+func TestQuerySessions_StatsOnly_CompositionSurvivesAMultiRecordStatsStream(t *testing.T) {
+	projectPath, _, _ := setupClaudeSubagentFixtureProject(t)
+
+	out, err := NewToolExecutor().ExecuteTool(&config.Config{}, "query_sessions", map[string]interface{}{
+		"working_dir": projectPath,
+		"stats_only":  true,
+		// One record per session, each grouped under its own id as the key.
+		"jq_filter": ".[] | {tool: .session_id}",
+	})
+	require.NoError(t, err)
+
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	require.Len(t, lines, 3, "two per-key stats records plus the composition record: %s", out)
+	// Sanity: the first two records really are the per-key stats records this
+	// test needs for its fallback shape to be exercised.
+	for _, line := range lines[:2] {
+		require.Contains(t, line, `"key"`, "expected a per-key stats record: %s", line)
+		require.NotContains(t, line, `"composition"`, "composition belongs in the trailing record: %s", line)
+	}
+
+	var last map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-1]), &last))
+	composition, ok := last["composition"].(map[string]interface{})
+	require.True(t, ok, "the composition must be the trailing record: %s", out)
+	require.Equal(t, float64(2), composition["total"])
+	require.Equal(t, float64(1), composition["subagent_count"],
+		"a jq_filter that drops is_subagent must not zero the breakdown")
+	require.Equal(t, true, composition["include_subagents"])
 }

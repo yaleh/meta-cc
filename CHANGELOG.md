@@ -5,6 +5,13 @@ All notable changes to the meta-cc project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Behaviour change:** `query_sessions(stats_only:true)` now reports a `composition` object (`total`, `direct_count`, `subagent_count`, `include_subagents`) alongside its count. `include_subagents` defaults to `true` and stopped being a no-op on the `session_id` path, so the default `count` now includes subagent transcripts — a consumer reading `count` as "sessions" receives a larger number than before, and now the response says so. Consumers that assumed `count` was subagent-free should pass `include_subagents:false` or read `composition.subagent_count`.
+- `query_sessions` documents `include_subagents`/`is_subagent`/`parent_thread_id`/`lineage` and the new `composition` field in the MCP query-tools guide.
+
 ## [3.9.0] - 2026-10-01
 
 

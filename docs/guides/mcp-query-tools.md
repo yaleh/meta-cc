@@ -140,6 +140,18 @@ Codex-only filters (`source_kind`, `model_provider`, `parent_thread_id`, `archiv
 
 A session file that contributes nothing is **skipped and named**, never silently dropped and never fatal to the listing (DIR-094). This covers all three shapes a Claude transcript can take: an empty/truncated file, a well-formed *metadata-only stub* (the entry Claude Code writes at session start — `mode`/`permission-mode`/`system`, no messages), and an unreadable file. Each one appears in the response `warnings` as `skipped session file <path>: <reason>`, and every other session in the project still returns. The same rule and the same wording are shared by `get_timeline` and all five analysis tools, which read the corpus through the same helper (`internal/locator/sessionfile.go`), so a file excluded from one tool is excluded-and-reported everywhere.
 
+**`stats_only` states its composition.** `include_subagents` defaults to `true`, so a bare `count` alone does not say whether subagent transcripts are part of it — a consumer that read `count` as "sessions" gets a different number than it used to. Every `stats_only` response therefore carries a `composition` object next to the count:
+
+```json
+{"composition":{"direct_count":30,"include_subagents":true,"subagent_count":5,"total":35},"count":35,"key":"unknown","warnings":[]}
+```
+
+- `total` — sessions counted, reconciling with `count` (they differ only if a caller `jq_filter` narrows the records).
+- `direct_count` / `subagent_count` — the breakdown; `subagent_count` counts entries the provider positively classified as subagent transcripts (exact on the Claude path, which classifies from the transcript path; a Codex thread with no recorded spawn metadata stays unclassified and is counted as direct).
+- `include_subagents` — the caller's **effective** setting, echoed so the two arms are distinguishable from the response alone even when their counts are equal (e.g. a project with no subagent transcripts).
+
+The breakdown is computed from the listing, not re-derived from the records the stats stage sees, so a `jq_filter` that renames or drops `is_subagent` cannot silently zero it. If a `jq_filter` turns the stats output into a multi-record JSONL stream, the composition is emitted as a trailing record carrying `composition` instead of `key`/`count`.
+
 > **Rebuild required for a fix to be observable.** The MCP server is a compiled Go binary installed into the Claude Code plugin directory; editing the source does not change what Claude Code runs. After pulling a change to session-file tolerance, refresh the installed binary with `make stage` (or `make install-user` for a user-scope install) and restart the MCP server. A fix can be present on `main` and still be absent from a running session — the original 2026-07-30 `query_sessions` failure was observed from an installed binary that predated the fix (DIR-094).
 
 Codex threads behave the same way: a row whose metadata can't be read (e.g. a corrupted `threads` row) is skipped with a warning rather than aborting the whole listing.
