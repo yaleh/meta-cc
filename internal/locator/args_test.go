@@ -759,6 +759,9 @@ func TestSubagentIDFromPath(t *testing.T) {
 		want string
 	}{
 		{filepath.Join("/p", "-hash", "uuid", "subagents", "agent-abc123.jsonl"), "abc123"},
+		{filepath.Join("/p", "-hash", "uuid", "subagents", "workflows", "wf_1", "agent-wf999.jsonl"), "wf999"},
+		{filepath.Join("/p", "-hash", "uuid", "subagents", "workflows", "wf_1", "journal.jsonl"), ""},
+		{filepath.Join("/p", "-hash", "uuid", "subagents", "agent-abc123.meta.json"), ""},
 		{filepath.Join("/p", "-hash", "top-level.jsonl"), ""},
 		{filepath.Join("/p", "-hash", "uuid", "tool-results", "agent-abc123.jsonl"), ""},
 	}
@@ -812,4 +815,339 @@ func TestFromSessionID_ResolvesSubagentTranscript(t *testing.T) {
 	if _, err := loc.FromSessionIDScoped("abc123def456", otherProject); err == nil {
 		t.Error("expected FromSessionIDScoped to reject a subagent belonging to another project")
 	}
+}
+
+// seedWorkflowSubagentProject builds the on-disk layout a session that ran a
+// workflow has, including the two non-transcript kinds that sit beside the
+// workflow agents on a real host:
+//
+//	<hash>/top.jsonl                                              top-level session
+//	<hash>/<uuid>/subagents/agent-<direct>.jsonl                  direct subagent transcript
+//	<hash>/<uuid>/subagents/agent-<direct>.meta.json              its metadata (NOT a transcript)
+//	<hash>/<uuid>/subagents/workflows/<run>/agent-<wf>.jsonl      workflow agent transcript
+//	<hash>/<uuid>/subagents/workflows/<run>/agent-<wf>.meta.json  its metadata (NOT a transcript)
+//	<hash>/<uuid>/subagents/workflows/<run>/journal.jsonl         per-agent result INDEX (NOT a transcript)
+//	<hash>/<uuid>/tool-results/result.jsonl                       non-session sibling
+//
+// journal.jsonl is seeded deliberately: unlike .meta.json it is a .jsonl, so an
+// enumerator that descends into workflows/ and filters on the extension alone
+// would count a result index as an agent transcript.
+func seedWorkflowSubagentProject(t *testing.T, projectsRoot string) (projectPath, sessionDir, directFile, workflowFile, journalFile, toolResultsFile string) {
+	t.Helper()
+
+	projectPath, err := os.MkdirTemp("", "testproject-workflow-subagents")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(projectPath) })
+
+	resolved, err := filepath.EvalSymlinks(projectPath)
+	if err != nil {
+		resolved = projectPath
+	}
+
+	sessionDir = filepath.Join(projectsRoot, PathToHash(resolved))
+	if err := os.MkdirAll(sessionDir, 0755); err != nil {
+		t.Fatalf("failed to create session dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(sessionDir, "top.jsonl"), []byte("{}"), 0644); err != nil {
+		t.Fatalf("failed to write top-level session: %v", err)
+	}
+
+	const parentUUID = "99999999-8888-7777-6666-555555555555"
+
+	subagentsDir := filepath.Join(sessionDir, parentUUID, SubagentDirName)
+	if err := os.MkdirAll(subagentsDir, 0755); err != nil {
+		t.Fatalf("failed to create subagents dir: %v", err)
+	}
+	directFile = filepath.Join(subagentsDir, "agent-direct0001.jsonl")
+	if err := os.WriteFile(directFile, []byte("{}"), 0644); err != nil {
+		t.Fatalf("failed to write direct subagent: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(subagentsDir, "agent-direct0001"+metaSuffix), []byte("{}"), 0644); err != nil {
+		t.Fatalf("failed to write direct metadata: %v", err)
+	}
+
+	runDir := filepath.Join(subagentsDir, "workflows", "wf_0000000000-1")
+	if err := os.MkdirAll(runDir, 0755); err != nil {
+		t.Fatalf("failed to create workflow run dir: %v", err)
+	}
+	workflowFile = filepath.Join(runDir, "agent-wf0000000001.jsonl")
+	if err := os.WriteFile(workflowFile, []byte("{}"), 0644); err != nil {
+		t.Fatalf("failed to write workflow agent: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(runDir, "agent-wf0000000001"+metaSuffix), []byte("{}"), 0644); err != nil {
+		t.Fatalf("failed to write workflow agent metadata: %v", err)
+	}
+	journalFile = filepath.Join(runDir, "journal.jsonl")
+	if err := os.WriteFile(journalFile, []byte("{}"), 0644); err != nil {
+		t.Fatalf("failed to write journal: %v", err)
+	}
+
+	toolResultsDir := filepath.Join(sessionDir, parentUUID, "tool-results")
+	if err := os.MkdirAll(toolResultsDir, 0755); err != nil {
+		t.Fatalf("failed to create tool-results dir: %v", err)
+	}
+	toolResultsFile = filepath.Join(toolResultsDir, "result.jsonl")
+	if err := os.WriteFile(toolResultsFile, []byte("{}"), 0644); err != nil {
+		t.Fatalf("failed to write tool-results file: %v", err)
+	}
+
+	return projectPath, sessionDir, directFile, workflowFile, journalFile, toolResultsFile
+}
+
+// metaSuffix is the extension Claude Code gives a subagent transcript's
+// metadata sibling. It is spelled with filepath.Ext == ".json", which is the
+// property the enumerator relies on to exclude it.
+const metaSuffix = ".meta.json"
+
+func requireSameSet(t *testing.T, label string, got, want []string) {
+	t.Helper()
+	gotSet := make(map[string]bool, len(got))
+	for _, f := range got {
+		gotSet[f] = true
+	}
+	wantSet := make(map[string]bool, len(want))
+	for _, f := range want {
+		wantSet[f] = true
+	}
+	for f := range wantSet {
+		if !gotSet[f] {
+			t.Errorf("%s: missing %s (got %v)", label, f, got)
+		}
+	}
+	for f := range gotSet {
+		if !wantSet[f] {
+			t.Errorf("%s: unexpected %s (got %v)", label, f, got)
+		}
+	}
+}
+
+// TestSubagentEnumeration_IncludesWorkflowAgentsExcludesJournalAndMeta is the
+// enumeration half of gap-workflow-subagent-transcripts-unenumerated-and-
+// unrecognized: subagents/workflows/<run>/agent-*.jsonl is part of the corpus,
+// while journal.jsonl (a .jsonl result index in the very same directory) and
+// agent-*.meta.json (metadata, at both depths) are not.
+func TestSubagentEnumeration_IncludesWorkflowAgentsExcludesJournalAndMeta(t *testing.T) {
+	projectsRoot := setupProjectsRoot(t)
+	projectPath, sessionDir, directFile, workflowFile, journalFile, toolResultsFile := seedWorkflowSubagentProject(t, projectsRoot)
+
+	sessionUUIDDir := filepath.Dir(filepath.Dir(directFile))
+
+	subagentsDir := filepath.Join(sessionUUIDDir, SubagentDirName)
+	got, err := SubagentTranscripts(subagentsDir)
+	if err != nil {
+		t.Fatalf("SubagentTranscripts(%s): %v", subagentsDir, err)
+	}
+	requireSameSet(t, "SubagentTranscripts", got, []string{directFile, workflowFile})
+
+	under, err := SubagentTranscriptsUnder(sessionDir)
+	if err != nil {
+		t.Fatalf("SubagentTranscriptsUnder(%s): %v", sessionDir, err)
+	}
+	requireSameSet(t, "SubagentTranscriptsUnder", under, []string{directFile, workflowFile})
+
+	for _, excluded := range []string{journalFile, toolResultsFile} {
+		for _, f := range under {
+			if f == excluded {
+				t.Errorf("%s must not be enumerated as a subagent transcript (got %v)", excluded, under)
+			}
+		}
+	}
+
+	loc := NewSessionLocator()
+	all, err := loc.AllTranscriptsFromProject(projectPath)
+	if err != nil {
+		t.Fatalf("AllTranscriptsFromProject: %v", err)
+	}
+	found := make(map[string]bool, len(all))
+	for _, f := range all {
+		found[f] = true
+	}
+	if !found[workflowFile] {
+		t.Errorf("workflow agent %s missing from AllTranscriptsFromProject (%v)", workflowFile, all)
+	}
+	if found[journalFile] {
+		t.Errorf("journal %s must NOT be enumerated as a transcript (%v)", journalFile, all)
+	}
+}
+
+// TestSubagentTranscriptPredicate_WorkflowLayout is the recognition half: the
+// enumerator returning a workflow file is worthless if the predicate that every
+// consumer filters on rejects it — that is exactly the "enumerated but rejected
+// by the predicate" failure mode this task's Plan step 2 exists to prevent.
+func TestSubagentTranscriptPredicate_WorkflowLayout(t *testing.T) {
+	projectsRoot := setupProjectsRoot(t)
+	_, sessionDir, directFile, workflowFile, journalFile, toolResultsFile := seedWorkflowSubagentProject(t, projectsRoot)
+	sessionUUIDDir := filepath.Dir(filepath.Dir(directFile))
+
+	cases := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{"direct subagent transcript", directFile, true},
+		{"workflow agent transcript", workflowFile, true},
+		{"workflow journal (not a transcript)", journalFile, false},
+		{"direct metadata (not a transcript)", filepath.Join(sessionUUIDDir, SubagentDirName, "agent-direct0001"+metaSuffix), false},
+		{"workflow metadata (not a transcript)", filepath.Join(filepath.Dir(workflowFile), "agent-wf0000000001"+metaSuffix), false},
+		{"tool-results sibling", toolResultsFile, false},
+		{"top-level session", filepath.Join(sessionDir, "top.jsonl"), false},
+	}
+	for _, tc := range cases {
+		if got := IsSubagentTranscript(tc.path); got != tc.want {
+			t.Errorf("IsSubagentTranscript(%s) [%s] = %v, want %v", tc.path, tc.name, got, tc.want)
+		}
+	}
+
+	// The predicate alone is not enough: a file the predicate accepts must also
+	// survive the boundary check DIR-033 runs on everything FromSessionID
+	// resolves. projectHashDirName is the function that check compares against
+	// PathToHash(workingDir); a workflow file that returned its <run> directory
+	// here would be rejected as "not in this project" after having been
+	// enumerated and accepted — the silent-undo failure the docs predict.
+	wantHash := filepath.Base(sessionDir)
+	if got := projectHashDirName(workflowFile); got != wantHash {
+		t.Errorf("projectHashDirName(%s) = %q, want the project-hash dir %q", workflowFile, got, wantHash)
+	}
+	if got := projectHashDirName(directFile); got != wantHash {
+		t.Errorf("projectHashDirName(%s) = %q, want the project-hash dir %q", directFile, got, wantHash)
+	}
+	if got := projectHashDirName(filepath.Join(sessionDir, "top.jsonl")); got != wantHash {
+		t.Errorf("projectHashDirName(%s) = %q, want the project-hash dir %q",
+			filepath.Join(sessionDir, "top.jsonl"), got, wantHash)
+	}
+}
+
+// TestSubagentParentSessionDir pins the single rule that answers "which session
+// did this transcript come from?", for both layouts. The Claude provider's
+// attribution derives its parent from this rather than re-counting segments, so
+// a workflow agent gets a ParentThreadID instead of a silently empty one.
+func TestSubagentParentSessionDir(t *testing.T) {
+	projectsRoot := setupProjectsRoot(t)
+	_, sessionDir, directFile, workflowFile, journalFile, _ := seedWorkflowSubagentProject(t, projectsRoot)
+	sessionUUIDDir := filepath.Dir(filepath.Dir(directFile))
+
+	cases := []struct {
+		name string
+		path string
+		want string
+	}{
+		{"direct", directFile, sessionUUIDDir},
+		{"workflow", workflowFile, sessionUUIDDir},
+		{"journal", journalFile, ""},
+		{"top-level", filepath.Join(sessionDir, "top.jsonl"), ""},
+	}
+	for _, tc := range cases {
+		if got := SubagentParentSessionDir(tc.path); got != tc.want {
+			t.Errorf("SubagentParentSessionDir(%s) [%s] = %q, want %q", tc.path, tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestFromSessionID_ResolvesWorkflowAgentTranscript covers the two things that
+// have to hold together for a workflow agent to be ADDRESSABLE: its id resolves
+// through the same lookup every session_id-taking tool uses, and DIR-033's
+// project boundary check resolves the project hash from a path that sits two
+// levels deeper than a direct subagent's. The boundary half matters
+// independently — a workflow file's parent directory is <run>, which never
+// equals a project hash, so a boundary check that only knew the direct depth
+// would reject exactly what FromSessionID had just resolved.
+func TestFromSessionID_ResolvesWorkflowAgentTranscript(t *testing.T) {
+	projectsRoot := setupProjectsRoot(t)
+	projectPath, _, _, workflowFile, _, _ := seedWorkflowSubagentProject(t, projectsRoot)
+
+	loc := NewSessionLocator()
+
+	got, err := loc.FromSessionID("wf0000000001")
+	if err != nil {
+		t.Fatalf("FromSessionID did not resolve the workflow agent id: %v", err)
+	}
+	if got != workflowFile {
+		t.Errorf("FromSessionID = %s, want %s", got, workflowFile)
+	}
+
+	scoped, err := loc.FromSessionIDScoped("wf0000000001", projectPath)
+	if err != nil {
+		t.Fatalf("FromSessionIDScoped rejected a workflow agent in the caller's own project: %v", err)
+	}
+	if scoped != workflowFile {
+		t.Errorf("FromSessionIDScoped = %s, want %s", scoped, workflowFile)
+	}
+
+	otherProject, err := os.MkdirTemp("", "testproject-workflow-other")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(otherProject) })
+
+	if _, err := loc.FromSessionIDScoped("wf0000000001", otherProject); err == nil {
+		t.Error("expected FromSessionIDScoped to reject a workflow agent belonging to another project")
+	}
+}
+
+// TestSubagentEnumeration_UnreadableTreeIsNotZero closes the second half of AC5:
+// a tree that could not be read must not produce the same value as a tree that
+// was read and held nothing. The three cases are asserted together so the
+// distinction itself is the thing under test, not any one branch.
+func TestSubagentEnumeration_UnreadableTreeIsNotZero(t *testing.T) {
+	base := t.TempDir()
+
+	t.Run("missing directory is zero, not an error", func(t *testing.T) {
+		got, err := SubagentTranscripts(filepath.Join(base, "does-not-exist"))
+		if err != nil {
+			t.Fatalf("a directory that does not exist must not be an error: %v", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("expected no transcripts, got %v", got)
+		}
+	})
+
+	t.Run("empty directory is zero, not an error", func(t *testing.T) {
+		empty := filepath.Join(base, "empty")
+		if err := os.MkdirAll(empty, 0755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		got, err := SubagentTranscripts(empty)
+		if err != nil {
+			t.Fatalf("an empty directory must not be an error: %v", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("expected no transcripts, got %v", got)
+		}
+	})
+
+	// A regular file where a directory was expected makes ReadDir fail
+	// deterministically — including when the test runs as root, where a
+	// permission-bit fixture would be silently readable.
+	t.Run("unreadable tree is an error, not a zero", func(t *testing.T) {
+		notADir := filepath.Join(base, "not-a-dir")
+		if err := os.WriteFile(notADir, []byte("x"), 0644); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		if _, err := SubagentTranscripts(notADir); err == nil {
+			t.Error("reading a non-directory must be reported as an error, not collapsed into zero transcripts")
+		}
+		if _, err := SubagentTranscriptsUnder(notADir); err == nil {
+			t.Error("SubagentTranscriptsUnder must report an unreadable tree, not return zero")
+		}
+	})
+
+	t.Run("permission-denied directory is an error", func(t *testing.T) {
+		denied := filepath.Join(base, "denied")
+		if err := os.MkdirAll(filepath.Join(denied, "run"), 0755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.Chmod(denied, 0000); err != nil {
+			t.Fatalf("chmod: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(denied, 0755) })
+
+		if _, err := os.ReadDir(denied); err == nil {
+			t.Skip("permission bits do not deny reads here (running as root); covered by the non-directory case above")
+		}
+		if _, err := SubagentTranscripts(denied); err == nil {
+			t.Error("a permission-denied directory must be reported as an error, not as zero transcripts")
+		}
+	})
 }

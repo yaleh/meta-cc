@@ -475,7 +475,15 @@ func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, e
 	all := make([]string, len(topLevel))
 	copy(all, topLevel)
 
-	return append(all, locator.SubagentTranscriptsUnder(baseDir)...), nil
+	// An enumeration failure is propagated, not swallowed into an empty
+	// slice: "the subagents tree could not be read" and "there are no
+	// subagent transcripts" must not be the same answer
+	// (gap-workflow-subagent-transcripts-unenumerated-and-unrecognized).
+	subagents, err := locator.SubagentTranscriptsUnder(baseDir)
+	if err != nil {
+		return nil, err
+	}
+	return append(all, subagents...), nil
 }
 
 // SessionQueryFiles returns the .jsonl files making up ONE session's query
@@ -483,7 +491,10 @@ func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, e
 // (<projectDir>/<uuid>.jsonl, as returned by the locator):
 //
 //   - includeSubagents=false → [<projectDir>/<uuid>.jsonl]
-//   - includeSubagents=true  → that file + <projectDir>/<uuid>/subagents/*.jsonl
+//   - includeSubagents=true  → that file + the session's subagent transcripts
+//     (both <uuid>/subagents/*.jsonl and the workflow agents under
+//     <uuid>/subagents/workflows/<run>/agent-*.jsonl, via
+//     locator.SubagentTranscripts)
 //
 // It is the single derivation of "a session's subagent transcripts" for
 // callers that address a session by an already-resolved parent file rather
@@ -491,6 +502,14 @@ func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, e
 // exact-session_id fast path (executor.ExecuteQueryForSession) both call it, so
 // the corpus those two paths search cannot drift apart
 // (gap-include-subagents-dropped-on-session-id-path).
+//
+// Unlike GetQueryFiles' project-scope path, this one keeps a []string
+// signature: the parent transcript it returns first is always searchable, so
+// an enumeration failure degrades the corpus instead of making the query
+// meaningless, and widening the signature would change the ABI of the DIR-030
+// fast path for a case that is not fatal. The failure itself is not swallowed
+// at the primitive — locator.SubagentTranscripts reports it — and the
+// project-scope path, which has no always-present file, propagates it.
 func SessionQueryFiles(sessionFile string, includeSubagents bool) []string {
 	files := []string{sessionFile}
 	if !includeSubagents {
@@ -501,7 +520,8 @@ func SessionQueryFiles(sessionFile string, includeSubagents bool) []string {
 	sessionDir := filepath.Dir(sessionFile)
 	uuid := strings.TrimSuffix(filepath.Base(sessionFile), ".jsonl")
 	subagentDir := filepath.Join(sessionDir, uuid, locator.SubagentDirName)
-	return append(files, locator.SubagentTranscripts(subagentDir)...)
+	subagents, _ := locator.SubagentTranscripts(subagentDir)
+	return append(files, subagents...)
 }
 
 // GetQueryBaseDir returns the base directory for the given scope.
