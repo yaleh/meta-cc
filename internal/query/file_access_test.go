@@ -167,60 +167,6 @@ func TestBuildFileAccessQuery(t *testing.T) {
 	}
 }
 
-func TestExtractFileFromToolCall(t *testing.T) {
-	tests := []struct {
-		name     string
-		toolCall types.ToolCall
-		want     string
-	}{
-		{
-			name: "file_path parameter",
-			toolCall: types.ToolCall{
-				Input: map[string]interface{}{
-					"file_path": "/path/to/file.js",
-				},
-			},
-			want: "/path/to/file.js",
-		},
-		{
-			name: "notebook_path parameter",
-			toolCall: types.ToolCall{
-				Input: map[string]interface{}{
-					"notebook_path": "/path/to/notebook.ipynb",
-				},
-			},
-			want: "/path/to/notebook.ipynb",
-		},
-		{
-			name: "no file parameter",
-			toolCall: types.ToolCall{
-				Input: map[string]interface{}{
-					"command": "ls",
-				},
-			},
-			want: "",
-		},
-		{
-			name: "empty file_path",
-			toolCall: types.ToolCall{
-				Input: map[string]interface{}{
-					"file_path": "",
-				},
-			},
-			want: "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := extractFileFromToolCall(tt.toolCall)
-			if got != tt.want {
-				t.Errorf("extractFileFromToolCall() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestMatchesFile(t *testing.T) {
 	tests := []struct {
 		name         string

@@ -12,6 +12,22 @@ type ToolCall struct {
 	Timestamp string                 `json:"timestamp"` // ISO 8601 timestamp
 }
 
+// FilePath returns the file path referenced by the tool call's input. It probes
+// the parameter names used by Claude Code's file tools (file_path,
+// notebook_path, path) in that order and returns "" when none holds a
+// non-empty string. This is the single implementation shared by the analyzer
+// and query packages so file attribution cannot drift between them.
+func (tc ToolCall) FilePath() string {
+	for _, param := range []string{"file_path", "notebook_path", "path"} {
+		if val, ok := tc.Input[param]; ok {
+			if filePath, ok := val.(string); ok && filePath != "" {
+				return filePath
+			}
+		}
+	}
+	return ""
+}
+
 // FileActionType maps a tool name to a file action category ("Read", "Edit", or "Write").
 // Returns an empty string if the tool does not perform a file action.
 func FileActionType(toolName string) string {

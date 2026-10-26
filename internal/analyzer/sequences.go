@@ -47,7 +47,7 @@ func extractToolCallsWithTurns(entries []types.SessionEntry, turnIdx map[string]
 				toolName: tc.ToolName,
 				turn:     turn,
 				uuid:     tc.UUID,
-				filePath: extractFileFromToolCall(tc),
+				filePath: tc.FilePath(),
 				command:  extractCommandFromToolCall(tc),
 			})
 		}
@@ -127,20 +127,6 @@ func findAllSequences(toolCalls []toolCallWithTurn, minLength, minOccurrences in
 	})
 
 	return result
-}
-
-func extractFileFromToolCall(tc types.ToolCall) string {
-	fileParams := []string{"file_path", "notebook_path", "path"}
-
-	for _, param := range fileParams {
-		if val, ok := tc.Input[param]; ok {
-			if filePath, ok := val.(string); ok && filePath != "" {
-				return filePath
-			}
-		}
-	}
-
-	return ""
 }
 
 func extractCommandFromToolCall(tc types.ToolCall) string {

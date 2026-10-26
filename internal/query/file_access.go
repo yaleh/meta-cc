@@ -28,7 +28,7 @@ func BuildFileAccessQuery(entries []types.SessionEntry, filePath string) (*FileA
 
 	for _, tc := range toolCalls {
 		// Check if this tool call accesses the file
-		accessedFile := extractFileFromToolCall(tc)
+		accessedFile := tc.FilePath()
 		if accessedFile == "" || !matchesFile(accessedFile, filePath) {
 			continue
 		}
@@ -73,22 +73,6 @@ func BuildFileAccessQuery(entries []types.SessionEntry, filePath string) (*FileA
 		Timeline:      timeline,
 		TimeSpanMin:   timeSpan,
 	}, nil
-}
-
-// extractFileFromToolCall extracts file path from tool call input
-func extractFileFromToolCall(tc types.ToolCall) string {
-	// Check common file parameter names
-	fileParams := []string{"file_path", "notebook_path", "path"}
-
-	for _, param := range fileParams {
-		if val, ok := tc.Input[param]; ok {
-			if filePath, ok := val.(string); ok && filePath != "" {
-				return filePath
-			}
-		}
-	}
-
-	return ""
 }
 
 // matchesFile checks if a file path matches the query

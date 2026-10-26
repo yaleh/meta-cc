@@ -25,7 +25,7 @@ func DetectFileChurn(entries []types.SessionEntry, threshold int) FileChurnAnaly
 	toolCalls := types.ExtractToolCalls(entries)
 	for _, tc := range toolCalls {
 		// Extract file path
-		filePath := extractFileFromToolCall(tc)
+		filePath := tc.FilePath()
 		if filePath == "" {
 			continue
 		}

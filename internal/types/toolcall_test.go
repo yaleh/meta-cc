@@ -6,6 +6,88 @@ import (
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
+func TestToolCallFilePath(t *testing.T) {
+	tests := []struct {
+		name     string
+		toolCall types.ToolCall
+		want     string
+	}{
+		{
+			name: "file_path parameter",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"file_path": "/path/to/file.js",
+				},
+			},
+			want: "/path/to/file.js",
+		},
+		{
+			name: "notebook_path parameter",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"notebook_path": "/path/to/notebook.ipynb",
+				},
+			},
+			want: "/path/to/notebook.ipynb",
+		},
+		{
+			name: "path parameter",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"path": "/path/to/dir",
+				},
+			},
+			want: "/path/to/dir",
+		},
+		{
+			name: "file_path takes precedence over path",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"file_path": "/path/to/file.js",
+					"path":      "/path/to/dir",
+				},
+			},
+			want: "/path/to/file.js",
+		},
+		{
+			name: "no file parameter",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"command": "ls",
+				},
+			},
+			want: "",
+		},
+		{
+			name: "empty file_path",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"file_path": "",
+				},
+			},
+			want: "",
+		},
+		{
+			name: "non-string file_path",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"file_path": 42,
+				},
+			},
+			want: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.toolCall.FilePath()
+			if got != tt.want {
+				t.Errorf("ToolCall.FilePath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestExtractToolCalls_PairsToolUseWithResult(t *testing.T) {
 	entries := []types.SessionEntry{
 		{
