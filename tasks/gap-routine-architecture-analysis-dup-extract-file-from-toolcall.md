@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-extract-file-from-toolcall
 title: "architecture-analysis: The identical 13-line helper probing
   file_path/notebook_path/path with the same string assertion is implemented
   twice in different top-level packages (analyz"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
