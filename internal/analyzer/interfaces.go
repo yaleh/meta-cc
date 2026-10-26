@@ -1,6 +1,14 @@
 package analyzer
 
-import "github.com/yaleh/meta-cc/internal/types"
+import (
+	"github.com/yaleh/meta-cc/internal/analyzer/bugs"
+	"github.com/yaleh/meta-cc/internal/analyzer/errs"
+	"github.com/yaleh/meta-cc/internal/analyzer/quality"
+	"github.com/yaleh/meta-cc/internal/analyzer/techdebt"
+	"github.com/yaleh/meta-cc/internal/analyzer/timeline"
+	"github.com/yaleh/meta-cc/internal/analyzer/workpatterns"
+	"github.com/yaleh/meta-cc/internal/types"
+)
 
 // BugAnalyzer analyzes session entries for bugs.
 type BugAnalyzer interface {
@@ -33,7 +41,8 @@ type TechDebtAnalyzer interface {
 	ScanSourceDir(sourceDir string) (*TechDebtResult, error)
 }
 
-// DefaultAnalyzer implements all analyzer interfaces by delegating to package-level functions.
+// DefaultAnalyzer implements all analyzer interfaces by delegating to the
+// domain subpackages.
 type DefaultAnalyzer struct{}
 
 // Compile-time assertions that DefaultAnalyzer implements all interfaces.
@@ -44,37 +53,37 @@ var _ WorkPatternsAnalyzer = (*DefaultAnalyzer)(nil)
 var _ TimelineAnalyzer = (*DefaultAnalyzer)(nil)
 var _ TechDebtAnalyzer = (*DefaultAnalyzer)(nil)
 
-// AnalyzeBugs delegates to the package-level AnalyzeBugs function.
+// AnalyzeBugs delegates to the bugs subpackage.
 func (d *DefaultAnalyzer) AnalyzeBugs(entries []types.SessionEntry, toolCalls []types.ToolCall, limit int) (*BugAnalysisResult, error) {
-	return AnalyzeBugs(entries, toolCalls, limit)
+	return bugs.AnalyzeBugs(entries, toolCalls, limit)
 }
 
-// AnalyzeErrors delegates to the package-level AnalyzeErrors function.
+// AnalyzeErrors delegates to the errs subpackage.
 func (d *DefaultAnalyzer) AnalyzeErrors(entries []types.SessionEntry, toolCalls []types.ToolCall, limit int) (*ErrorAnalysisResult, error) {
-	return AnalyzeErrors(entries, toolCalls, limit)
+	return errs.AnalyzeErrors(entries, toolCalls, limit)
 }
 
-// QualityScan delegates to the package-level QualityScan function.
+// QualityScan delegates to the quality subpackage.
 func (d *DefaultAnalyzer) QualityScan(entries []types.SessionEntry, toolCalls []types.ToolCall) (*QualityScanResult, error) {
-	return QualityScan(entries, toolCalls)
+	return quality.QualityScan(entries, toolCalls)
 }
 
-// GetWorkPatterns delegates to the package-level GetWorkPatterns function.
+// GetWorkPatterns delegates to the workpatterns subpackage.
 func (d *DefaultAnalyzer) GetWorkPatterns(entries []types.SessionEntry, toolCalls []types.ToolCall) (*WorkPatternsResult, error) {
-	return GetWorkPatterns(entries, toolCalls)
+	return workpatterns.GetWorkPatterns(entries, toolCalls)
 }
 
-// GetTimeline delegates to the package-level GetTimeline function.
+// GetTimeline delegates to the timeline subpackage.
 func (d *DefaultAnalyzer) GetTimeline(entries []types.SessionEntry, limit int) (*TimelineResult, error) {
-	return GetTimeline(entries, limit)
+	return timeline.GetTimeline(entries, limit)
 }
 
-// GetTechDebt delegates to the package-level GetTechDebt function.
+// GetTechDebt delegates to the techdebt subpackage.
 func (d *DefaultAnalyzer) GetTechDebt(entries []types.SessionEntry, toolCalls []types.ToolCall) (*TechDebtResult, error) {
-	return GetTechDebt(entries, toolCalls)
+	return techdebt.GetTechDebt(entries, toolCalls)
 }
 
-// ScanSourceDir delegates to the package-level ScanSourceDir function.
+// ScanSourceDir delegates to the techdebt subpackage.
 func (d *DefaultAnalyzer) ScanSourceDir(sourceDir string) (*TechDebtResult, error) {
-	return ScanSourceDir(sourceDir)
+	return techdebt.ScanSourceDir(sourceDir)
 }

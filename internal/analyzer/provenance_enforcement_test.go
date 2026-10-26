@@ -20,28 +20,17 @@ import (
 // ending in Result or Stats is discovered mechanically; only truly internal,
 // non-serialized aggregates may be exempted here with a justification.
 var provenanceExemptTypes = map[string]string{
-	"SessionStats": "internal CalculateStats aggregate with no JSON serialization tags",
+	"session.SessionStats": "internal CalculateStats aggregate with no JSON serialization tags",
 }
 
-// TestProvenanceConvention_DataSourceField parses the analyzer package and
-// asserts every exported *Result / *Stats struct has a DataSource field of type
-// DataSource serialized under the JSON key "data_source". Because declarations
-// are enumerated from source, adding a result type cannot silently bypass this
+// TestProvenanceConvention_DataSourceField parses the analyzer facade package
+// and every domain subpackage, and asserts every exported *Result / *Stats
+// struct has a DataSource field of type DataSource serialized under the JSON
+// key "data_source". Because declarations are enumerated from source, adding a
+// result type (in the facade or any subpackage) cannot silently bypass this
 // test by being omitted from a manually maintained registry.
 func TestProvenanceConvention_DataSourceField(t *testing.T) {
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(info fs.FileInfo) bool {
-		return !strings.HasSuffix(info.Name(), "_test.go")
-	}, 0)
-	if err != nil {
-		t.Fatalf("parse analyzer package: %v", err)
-	}
-	pkg, ok := pkgs["analyzer"]
-	if !ok {
-		t.Fatal("parsed analyzer package not found")
-	}
-
-	structs := exportedResultStructs(pkg.Files)
+	structs := governedResultStructs(t)
 	if len(structs) == 0 {
 		t.Fatal("no exported *Result / *Stats structs discovered; ADR-007 enforcement would pass vacuously")
 	}
@@ -86,14 +75,51 @@ func exportedResultStructs(files map[string]*ast.File) map[string]*ast.StructTyp
 	return result
 }
 
+// governedResultStructs parses the facade package (".") and every one-level
+// subpackage below it, returning the exported *Result / *Stats structs keyed by
+// "<package>.<type>". The qualified key keeps the registry unambiguous now that
+// domains are split across packages (and makes a stale exemption visible).
+func governedResultStructs(t *testing.T) map[string]*ast.StructType {
+	t.Helper()
+	fset := token.NewFileSet()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read analyzer package directory: %v", err)
+	}
+	dirs := []string{"."}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			dirs = append(dirs, entry.Name())
+		}
+	}
+
+	result := make(map[string]*ast.StructType)
+	for _, dir := range dirs {
+		pkgs, err := parser.ParseDir(fset, dir, func(info fs.FileInfo) bool {
+			return !strings.HasSuffix(info.Name(), "_test.go")
+		}, 0)
+		if err != nil {
+			t.Fatalf("parse %s package: %v", dir, err)
+		}
+		for pkgName, pkg := range pkgs {
+			for name, structType := range exportedResultStructs(pkg.Files) {
+				result[pkgName+"."+name] = structType
+			}
+		}
+	}
+	return result
+}
+
 func validateProvenanceStruct(name string, structType *ast.StructType) error {
 	for _, field := range structType.Fields.List {
 		if len(field.Names) != 1 || field.Names[0].Name != "DataSource" {
 			continue
 		}
-		fieldType, ok := field.Type.(*ast.Ident)
-		if !ok || fieldType.Name != "DataSource" {
-			return &provenanceViolation{name + ".DataSource must have type analyzer.DataSource"}
+		// A domain subpackage writes provenance.DataSource (a selector); the
+		// facade and synthetic fixtures may write the bare DataSource ident.
+		// Both resolve to the single provenance.DataSource type.
+		if !isDataSourceType(field.Type) {
+			return &provenanceViolation{name + ".DataSource must have type analyzer/provenance.DataSource"}
 		}
 		if field.Tag == nil {
 			return &provenanceViolation{name + ".DataSource must have JSON key data_source"}
@@ -105,6 +131,20 @@ func validateProvenanceStruct(name string, structType *ast.StructType) error {
 		return nil
 	}
 	return &provenanceViolation{name + " is a governed analysis result type but has no DataSource field"}
+}
+
+// isDataSourceType accepts both the bare DataSource identifier and the
+// provenance.DataSource selector produced by domain subpackages. The selector's
+// qualifier is not inspected further: the subpackages have no local DataSource
+// declaration, so a selector can only come from the provenance package.
+func isDataSourceType(expr ast.Expr) bool {
+	switch t := expr.(type) {
+	case *ast.Ident:
+		return t.Name == "DataSource"
+	case *ast.SelectorExpr:
+		return t.Sel.Name == "DataSource"
+	}
+	return false
 }
 
 type provenanceViolation struct{ message string }
@@ -135,15 +175,7 @@ func TestProvenanceConvention_DiscoversNewResultOmissions(t *testing.T) {
 // carries the same optional EstimatedFields field. Pure results leave it empty;
 // mixed results populate it with the heuristic-derived JSON paths.
 func TestProvenanceConvention_EstimatedFieldsField(t *testing.T) {
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(info fs.FileInfo) bool {
-		return !strings.HasSuffix(info.Name(), "_test.go")
-	}, 0)
-	if err != nil {
-		t.Fatalf("parse analyzer package: %v", err)
-	}
-
-	structs := exportedResultStructs(pkgs["analyzer"].Files)
+	structs := governedResultStructs(t)
 	for name, structType := range structs {
 		if _, exempt := provenanceExemptTypes[name]; exempt {
 			continue
