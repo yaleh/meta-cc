@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-system-prefix-predicate
 title: "architecture-analysis: Two live byte-identical 22-line predicates carry
   the same 6-entry Claude harness prefix list (a third hardcoded copy sits in
   the internal test); adding a pre"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
