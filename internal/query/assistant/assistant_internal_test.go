@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/yaleh/meta-cc/internal/query/common"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -148,8 +149,8 @@ func TestConversationHelpersHandlePartialAndInvalidTurns(t *testing.T) {
 	assert.Equal(t, "fallback", firstTimestamp(nil, nil, "fallback"))
 
 	for _, prefix := range []string{"<command-message>", "<command-name>", "<command-args>", "<local-command", "Caveat:", "# meta-"} {
-		assert.True(t, isSystemAssistantMessage("  "+prefix+" hidden"))
+		assert.True(t, common.IsSystemMessage("  "+prefix+" hidden"))
 	}
-	assert.False(t, isSystemAssistantMessage(""))
-	assert.False(t, isSystemAssistantMessage("normal request"))
+	assert.False(t, common.IsSystemMessage(""))
+	assert.False(t, common.IsSystemMessage("normal request"))
 }

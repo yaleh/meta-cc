@@ -10,6 +10,7 @@ import (
 	"time"
 
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
+	"github.com/yaleh/meta-cc/internal/query/common"
 	"github.com/yaleh/meta-cc/internal/query/turnindex"
 	"github.com/yaleh/meta-cc/internal/types"
 )
@@ -362,7 +363,7 @@ func conversationUserMessages(entries []types.SessionEntry, turnIndex map[string
 			continue
 		}
 		content := aggregateUserContent(entry.Message.Content)
-		if content == "" || isSystemAssistantMessage(content) {
+		if content == "" || common.IsSystemMessage(content) {
 			continue
 		}
 
@@ -527,30 +528,4 @@ func parseConversationTimestamp(ts string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("empty timestamp")
 	}
 	return time.Parse(time.RFC3339, ts)
-}
-
-// -----------------------------------------------------------------------------
-// Utilities
-
-func isSystemAssistantMessage(content string) bool {
-	trimmed := strings.TrimSpace(content)
-	if trimmed == "" {
-		return false
-	}
-
-	systemPrefixes := []string{
-		"<command-message>",
-		"<command-name>",
-		"<command-args>",
-		"<local-command",
-		"Caveat:",
-		"# meta-",
-	}
-
-	for _, prefix := range systemPrefixes {
-		if strings.HasPrefix(trimmed, prefix) {
-			return true
-		}
-	}
-	return false
 }
