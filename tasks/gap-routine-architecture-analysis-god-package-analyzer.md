@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-analyzer
 title: "architecture-analysis: internal/analyzer is 2884 non-test LOC in 17
   files with 58 functions and 43 structs, tripping every god-package threshold
   (files>=10, funcs>=40, structs>=15)"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
