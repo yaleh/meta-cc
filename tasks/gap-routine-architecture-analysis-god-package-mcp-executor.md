@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-mcp-executor
 title: "architecture-analysis: internal/mcp/executor is 1,865 non-test LOC in 11
   files with 73 funcs/methods, fan-in 1 and the repository's highest fan-out (16
   internal packages), mixing t"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
