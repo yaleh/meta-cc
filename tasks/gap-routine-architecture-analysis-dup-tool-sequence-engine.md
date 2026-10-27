@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-tool-sequence-engine
 title: "architecture-analysis: Two tool-sequence engines exist and neither is
   reachable from production: query/sequences (289 LOC, fan-in 0) has no
   importer, and analyzer/session/sequences"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed

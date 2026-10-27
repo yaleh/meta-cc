@@ -150,8 +150,10 @@ func TestLegacyToolsRemoved(t *testing.T) {
 	cfg := &config.Config{}
 	executor := NewToolExecutor()
 
+	// query_tool_sequences is no longer a legacy removed tool: it was
+	// re-registered as the MCP surface for the single tool-sequence engine
+	// (gap-routine-architecture-analysis-dup-tool-sequence-engine).
 	legacyTools := []string{
-		"query_tool_sequences",
 		"query_file_access",
 		"get_session_stats",
 		"query_project_state",
@@ -184,7 +186,8 @@ func TestPhase25ToolCount(t *testing.T) {
 	// TASK-7 Removed: 10 old query_* tools
 	// TASK-7 Added: query_session_content, query_session_signals, query_file_activity
 	// DIR-030 Added: query_sessions (metadata-first session discovery)
-	expectedCount := 16
+	// Added: query_tool_sequences (single tool-sequence engine)
+	expectedCount := 17
 
 	actualCount := len(tools)
 	require.Equal(t, expectedCount, actualCount,

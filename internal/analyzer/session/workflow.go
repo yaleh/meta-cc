@@ -7,6 +7,8 @@ import (
 // SequenceAnalysis represents tool sequence analysis results
 type SequenceAnalysis struct {
 	Sequences []types.SequencePattern `json:"sequences"`
+	// Warnings names any session files skipped during load (DIR-018).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // FileChurnAnalysis represents file churn analysis results

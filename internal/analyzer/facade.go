@@ -178,8 +178,10 @@ func GetWorkPatternsStatsOnly(entries []types.SessionEntry, toolCalls []types.To
 // ─── Session-level analysis ──────────────────────────────────────────────────
 
 type (
-	// SequenceAnalysis is the output of DetectToolSequences.
+	// SequenceAnalysis is the output of DetectToolSequencesQuery.
 	SequenceAnalysis = session.SequenceAnalysis
+	// ToolSequenceOptions configures DetectToolSequencesQuery.
+	ToolSequenceOptions = session.ToolSequenceOptions
 	// FileChurnAnalysis is the output of DetectFileChurn.
 	FileChurnAnalysis = session.FileChurnAnalysis
 	// FileChurnDetail is one file's churn statistics.
@@ -200,9 +202,12 @@ type (
 	PatternContext = session.PatternContext
 )
 
-// DetectToolSequences detects repeated tool-call sequences.
-func DetectToolSequences(entries []types.SessionEntry, minLength, minOccurrences int) SequenceAnalysis {
-	return session.DetectToolSequences(entries, minLength, minOccurrences)
+// DetectToolSequencesQuery detects repeated tool-call sequences with optional
+// pattern narrowing and built-in-tool filtering. It backs the
+// query_tool_sequences MCP tool and is the single sequence implementation
+// reachable from the MCP surface.
+func DetectToolSequencesQuery(entries []types.SessionEntry, opts ToolSequenceOptions) (SequenceAnalysis, error) {
+	return session.DetectToolSequencesQuery(entries, opts)
 }
 
 // DetectFileChurn detects files with frequent access.

@@ -41,6 +41,11 @@ func (m *mockEditSeqAnalysisSvc) QueryEditSequences(args map[string]interface{})
 	return `{"files":{},"summary":{"totalFiles":0,"patternDistribution":{"A":0,"B":0,"C":0}}}`, nil
 }
 
+func (m *mockEditSeqAnalysisSvc) QueryToolSequences(args map[string]interface{}) (string, error) {
+	m.callArgs = args
+	return `{"sequences":[]}`, nil
+}
+
 func TestHandleQueryEditSequences_MissingFiles(t *testing.T) {
 	t.Parallel()
 	svc := &mockEditSeqAnalysisSvc{}

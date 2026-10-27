@@ -142,6 +142,15 @@ var corpusToolCases = []corpusToolCase{
 		healthyMarker: `"total_span":"31s"`,
 	},
 	{
+		name:     "query_tool_sequences",
+		contract: exclusionContract,
+		// min_occurrences=1 so the healthy session's Grep → Read → Read
+		// surface produces at least one pattern. float64 mirrors how a real
+		// JSON-RPC argument decodes into map[string]interface{}.
+		args:          map[string]interface{}{"min_occurrences": float64(1)},
+		healthyMarker: `"Grep → Read"`,
+	},
+	{
 		name:     "query_session_content",
 		contract: streamingContract,
 		// role=user requires string message content, which the fixture's
