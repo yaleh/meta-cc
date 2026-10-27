@@ -3,7 +3,7 @@ package executor
 import (
 	"context"
 
-	mcquery "github.com/yaleh/meta-cc/internal/mcp/query"
+	"github.com/yaleh/meta-cc/internal/mcp/executor/dispatch"
 )
 
 // SpecialToolHandler is a function that handles a single special MCP tool invocation.
@@ -12,4 +12,4 @@ type SpecialToolHandler func(ctx context.Context, e *ToolExecutor, params map[st
 
 // QueryHandlerFunc handles a convenience query tool and returns a QueryResult.
 // Handlers self-register via init() in handlers.go using registerQueryHandler.
-type QueryHandlerFunc func(e *ToolExecutor, scope string, args map[string]interface{}) (mcquery.QueryResult, error)
+type QueryHandlerFunc func(e *ToolExecutor, scope string, args map[string]interface{}) (dispatch.QueryResult, error)

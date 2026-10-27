@@ -357,8 +357,18 @@ func extractBuildToolProperties(toolsGoPath string) (map[string][]string, error)
 
 func sourceAnalysisPaths(base string) ([]string, string) {
 	executorDir := filepath.Join(base, "..", "executor")
+	// The executor's handler bodies are split across these subpackages (see
+	// the gap-routine god-package-mcp-executor split), and a param read there
+	// is reachable from a registration in executorDir just like one written
+	// inline. Scan them too, or every moved read looks unwired.
 	return []string{
 		executorDir,
+		filepath.Join(executorDir, "dispatch"),
+		filepath.Join(executorDir, "querysessions"),
+		filepath.Join(executorDir, "providerquery"),
+		filepath.Join(executorDir, "queries"),
+		filepath.Join(executorDir, "analysistools"),
+		filepath.Join(executorDir, "sessiontools"),
 		filepath.Join(base, "..", "pipeline"),
 		filepath.Join(base, "..", "response"),
 		filepath.Join(base, "..", "query"),

@@ -3,7 +3,7 @@ package executor
 import (
 	"fmt"
 
-	mcquery "github.com/yaleh/meta-cc/internal/mcp/query"
+	"github.com/yaleh/meta-cc/internal/mcp/executor/dispatch"
 )
 
 // consolidated_handlers.go implements the 3 new consolidated query tools:
@@ -15,13 +15,13 @@ import (
 // handler functions — no new filter logic is added here.
 
 func init() {
-	registerQueryHandler("query_session_content", func(e *ToolExecutor, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+	registerQueryHandler("query_session_content", func(e *ToolExecutor, scope string, args map[string]interface{}) (dispatch.QueryResult, error) {
 		return handleQuerySessionContent(e, scope, args)
 	})
-	registerQueryHandler("query_session_signals", func(e *ToolExecutor, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+	registerQueryHandler("query_session_signals", func(e *ToolExecutor, scope string, args map[string]interface{}) (dispatch.QueryResult, error) {
 		return handleQuerySessionSignals(e, scope, args)
 	})
-	registerQueryHandler("query_file_activity", func(e *ToolExecutor, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+	registerQueryHandler("query_file_activity", func(e *ToolExecutor, scope string, args map[string]interface{}) (dispatch.QueryResult, error) {
 		return handleQueryFileActivity(e, scope, args)
 	})
 }
@@ -37,7 +37,7 @@ func init() {
 //	role=assistant  → query assistant messages, optionally filtered by 'contains'
 //	role=tool       → handleQueryToolBlocks
 //	role=all        → handleQueryConversationFlow
-func handleQuerySessionContent(e *ToolExecutor, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+func handleQuerySessionContent(e *ToolExecutor, scope string, args map[string]interface{}) (dispatch.QueryResult, error) {
 	role := GetStringParam(args, "role", "")
 
 	switch role {
@@ -54,7 +54,7 @@ func handleQuerySessionContent(e *ToolExecutor, scope string, args map[string]in
 	case "assistant":
 		// Query assistant messages; optionally filter by 'contains'
 		contains := GetStringParam(args, "contains", "")
-		providerName := providerParam(args)
+		providerName := dispatch.ProviderParam(args)
 		limit := GetIntParam(args, "limit", 0)
 		workingDir := GetStringParam(args, "working_dir", "")
 		includeSubagents := GetBoolParam(args, "include_subagents", true)
@@ -73,7 +73,7 @@ func handleQuerySessionContent(e *ToolExecutor, scope string, args map[string]in
 		}
 		tr, err := parseTimeRange(args)
 		if err != nil {
-			return mcquery.QueryResult{}, err
+			return dispatch.QueryResult{}, err
 		}
 		return e.dispatchIndexedContent(providerName, scope, contains, jqFilter, limit, workingDir, sessionID, tr, includeSubagents)
 
@@ -86,7 +86,7 @@ func handleQuerySessionContent(e *ToolExecutor, scope string, args map[string]in
 		return handleQueryConversationFlow(e, scope, args)
 
 	default:
-		return mcquery.QueryResult{}, fmt.Errorf("invalid role %q: must be one of 'user', 'assistant', 'tool', or 'all'", role)
+		return dispatch.QueryResult{}, fmt.Errorf("invalid role %q: must be one of 'user', 'assistant', 'tool', or 'all'", role)
 	}
 }
 
@@ -97,7 +97,7 @@ func handleQuerySessionContent(e *ToolExecutor, scope string, args map[string]in
 //	type=system_errors → handleQuerySystemErrors
 //	type=timestamps    → handleQueryTimestamps
 //	type=tool_stats    → handleQueryTools
-func handleQuerySessionSignals(e *ToolExecutor, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+func handleQuerySessionSignals(e *ToolExecutor, scope string, args map[string]interface{}) (dispatch.QueryResult, error) {
 	signalType := GetStringParam(args, "type", "")
 
 	switch signalType {
@@ -112,21 +112,21 @@ func handleQuerySessionSignals(e *ToolExecutor, scope string, args map[string]in
 	case "tool_stats":
 		return handleQueryTools(e, scope, args)
 	default:
-		return mcquery.QueryResult{}, fmt.Errorf("invalid type %q: must be one of 'errors', 'tokens', 'system_errors', 'timestamps', or 'tool_stats'", signalType)
+		return dispatch.QueryResult{}, fmt.Errorf("invalid type %q: must be one of 'errors', 'tokens', 'system_errors', 'timestamps', or 'tool_stats'", signalType)
 	}
 }
 
 // handleQueryFileActivity routes by 'type' to existing handlers.
 //
 //	type=snapshots → handleQueryFileSnapshots
-func handleQueryFileActivity(e *ToolExecutor, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+func handleQueryFileActivity(e *ToolExecutor, scope string, args map[string]interface{}) (dispatch.QueryResult, error) {
 	activityType := GetStringParam(args, "type", "")
 
 	switch activityType {
 	case "snapshots":
 		return handleQueryFileSnapshots(e, scope, args)
 	default:
-		return mcquery.QueryResult{}, fmt.Errorf("invalid type %q: must be 'snapshots'", activityType)
+		return dispatch.QueryResult{}, fmt.Errorf("invalid type %q: must be 'snapshots'", activityType)
 	}
 }
 

@@ -1,0 +1,280 @@
+// Package querysessions owns the DIR-030 metadata-first session discovery
+// tool (query_sessions) and its lineage traversal: it lists session/thread
+// metadata without loading turn/rollout content, and supports the filter
+// dimensions in conversation.SessionFilter. It is a distinct tool from
+// scope="session" on the content/signal tools (which means "the most recently
+// modified session") — see docs/guides/mcp-query-tools.md.
+package querysessions
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/yaleh/meta-cc/internal/conversation"
+	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/mcp/executor/dispatch"
+	mcquery "github.com/yaleh/meta-cc/internal/mcp/query"
+	claudeprovider "github.com/yaleh/meta-cc/internal/provider/claude"
+	codexprovider "github.com/yaleh/meta-cc/internal/provider/codex"
+	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
+	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
+)
+
+// codexOnlyFilterArgs names the query_sessions arguments that only apply
+// to Codex session metadata (Claude sessions never populate these fields).
+// Using one of these with an explicit/default provider="claude" can never
+// match anything, so it fails closed with an actionable error instead of
+// silently returning zero results (which would look identical to "no
+// sessions matched", masking the real mistake).
+var codexOnlyFilterArgs = []string{"source_kind", "model_provider", "parent_thread_id", "archived", "status", "ancestors_of"}
+
+// MaxLineageDepth bounds ancestor-chain traversal (see HandleAncestorsOf):
+// a pathological/cyclical parent_thread_id chain must terminate rather than
+// looping or recursing without limit.
+const MaxLineageDepth = 32
+
+// defaultCodexProvider constructs the Codex provider HandleQuerySessions and
+// HandleAncestorsOf use. It's a package-level function (not a hardcoded call at
+// each use site) so this package's own tests can substitute a Provider backed
+// by a fake app-server (see codexprovider.NewProviderForAppServerTest and
+// DIR-039's TestQuerySessions_Codex_LimitToleratesMidPaginationFailure),
+// exercising the real FetchSessionsBounded partial-result-plus-warning wiring
+// without spawning a subprocess.
+func defaultCodexProvider() *codexprovider.Provider {
+	return codexprovider.NewProvider(locator.NewCodexLocator())
+}
+
+// codexProviderFactory resolves the per-call Codex provider factory: an
+// explicit override (the executor's test hook) wins, otherwise the production
+// constructor is used.
+func codexProviderFactory(override func() *codexprovider.Provider) func() *codexprovider.Provider {
+	if override != nil {
+		return override
+	}
+	return defaultCodexProvider
+}
+
+// HandleQuerySessions implements query_sessions. newCodexProvider is an
+// optional factory override used by the executor's test hook; nil means use the
+// production Codex provider.
+func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]interface{}, newCodexProvider func() *codexprovider.Provider) (mcquery.QueryResult, error) {
+	providerName := dispatch.ProviderParam(args)
+	workingDir := dispatch.GetStringParam(args, "working_dir", "")
+	factory := codexProviderFactory(newCodexProvider)
+
+	providers, err := rawfiles.ParseProviderFilter(providerName)
+	if err != nil {
+		return mcquery.QueryResult{}, err
+	}
+
+	if providerName == "claude" {
+		for _, argName := range codexOnlyFilterArgs {
+			if _, set := args[argName]; set {
+				return mcquery.QueryResult{}, fmt.Errorf(
+					"filter %q is only supported for provider=\"codex\" or provider=\"all\" (Claude sessions don't carry this metadata); "+
+						"pass provider explicitly or drop the filter", argName)
+			}
+		}
+	}
+
+	filter, err := buildSessionFilterFromArgs(args)
+	if err != nil {
+		return mcquery.QueryResult{}, err
+	}
+
+	projectPath := workingDir
+	if projectPath == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return mcquery.QueryResult{}, err
+		}
+		projectPath = cwd
+	}
+	projectPath = physicalProjectPath(projectPath)
+	// The project/cwd boundary: an explicit "cwd" filter narrows further,
+	// but scope always stays bounded to projectPath — query_sessions never
+	// lists sessions across every project on disk (matching every other
+	// query/analysis tool's default project scope).
+	boundaryCWD := projectPath
+	if filter.CWD != "" {
+		// An explicit cwd is a comparison input too, so it gets the SAME
+		// physical-path normalization as projectPath: without it, a symlinked
+		// alias cwd (the explicit-parameter arm of this defect) would match no
+		// session's physical CWD and return a silently empty listing.
+		filter.CWD = physicalProjectPath(filter.CWD)
+		boundaryCWD = filter.CWD
+	} else {
+		filter.CWD = projectPath
+	}
+
+	ctx := context.Background()
+
+	if ancestorsOf := dispatch.GetStringParam(args, "ancestors_of", ""); ancestorsOf != "" {
+		return handleAncestorsOf(ctx, boundaryCWD, ancestorsOf, factory)
+	}
+	var (
+		merged   []conversation.Session
+		warnings []string
+	)
+
+	limit := dispatch.GetIntParam(args, "limit", 0)
+
+	for _, pid := range providers {
+		switch pid {
+		case conversation.ProviderCodex:
+			p := factory()
+			if !p.IsAvailable(ctx) {
+				warnings = append(warnings, "provider codex unavailable")
+				continue
+			}
+			var sessions []conversation.Session
+			var err error
+			// DIR-034: use the DIR-032 cursor-based ListSessionsPage (via
+			// FetchSessionsBounded) instead of a full-corpus
+			// ListSessionsFiltered crawl, but only when it's actually safe
+			// to bound: providerName=="codex" alone (not merged with other
+			// providers' unbounded results), a real limit was requested, no
+			// exact session_id lookup is in play (already O(1) via
+			// ListSessionsFiltered), scope != "session" (that scope needs
+			// the true most-recently-modified session across the WHOLE
+			// corpus, which a partial fetch cannot guarantee), and
+			// filter.Archived is already resolved to a single boolean
+			// (ListSessionsPage fetches one archived-state pass per call —
+			// see FetchSessionsBounded's doc). Anything else keeps the
+			// existing unbounded behavior unchanged.
+			if providerName == "codex" && limit > 0 && scope != "session" &&
+				filter.SessionID == "" && filter.Archived != nil {
+				sessions, err = p.FetchSessionsBounded(ctx, filter, limit)
+			} else {
+				sessions, err = p.ListSessionsFiltered(ctx, filter)
+			}
+			if err != nil {
+				warnings = append(warnings, fmt.Sprintf("provider codex: %v", err))
+				continue
+			}
+			warnings = append(warnings, p.Warnings()...)
+			sessions = reduceForScope(sessions, scope, boundaryCWD, conversation.ProviderCodex)
+			merged = append(merged, sessions...)
+
+		case conversation.ProviderClaude:
+			p := claudeprovider.NewProvider(locator.NewSessionLocator(), boundaryCWD)
+			if !p.IsAvailable(ctx) {
+				warnings = append(warnings, "provider claude unavailable")
+				continue
+			}
+			var sessions []conversation.Session
+			if filter.SessionID != "" {
+				session, err := p.GetSession(ctx, filter.SessionID)
+				if err != nil {
+					warnings = append(warnings, fmt.Sprintf("provider claude: session %s not found: %v", filter.SessionID, err))
+					continue
+				}
+				sessions = []conversation.Session{session}
+			} else {
+				sessions, err = p.ListSessions(ctx)
+				if err != nil {
+					// Only a whole-corpus failure (e.g. the project directory
+					// cannot be enumerated at all) reaches here: ListSessions
+					// skips and records per-file problems itself. A single bad
+					// session file must never produce this error (DIR-094).
+					return mcquery.QueryResult{}, fmt.Errorf("provider claude: %w", err)
+				}
+				// DIR-094: fold the listing's per-file skips into the response
+				// warnings, so a session file excluded from the listing is
+				// always named rather than silently missing from the results.
+				warnings = append(warnings, p.Warnings()...)
+			}
+			claudeFilter := filter
+			claudeFilter.SessionID = "" // already resolved via GetSession above
+			sessions = conversation.ApplyFilter(sessions, claudeFilter)
+			sessions = reduceForScope(sessions, scope, boundaryCWD, conversation.ProviderClaude)
+			merged = append(merged, sessions...)
+		}
+	}
+
+	conversation.SortSessionsDeterministic(merged)
+
+	if limit > 0 && len(merged) > limit {
+		merged = merged[:limit]
+	}
+
+	entries := make([]interface{}, 0, len(merged))
+	for _, s := range merged {
+		entries = append(entries, SessionToEntry(s))
+	}
+
+	return mcquery.QueryResult{
+		Entries:     entries,
+		Warnings:    warnings,
+		Composition: sessionCountComposition(merged, filter.IncludeSubagents),
+	}, nil
+}
+
+// sessionCountComposition describes what a query_sessions listing is made of,
+// so a bare `count` is interpretable without knowing the caller's argument
+// defaults — `include_subagents` defaults to true, and the count it produces
+// (now including subagent transcripts) is not the same number a consumer
+// reading `count` as "sessions" used to get.
+//
+// It is computed from the typed listing rather than from the emitted entries on
+// purpose: the entries reach the stats stage only after a possible caller
+// jq_filter, which may rename or drop is_subagent entirely — deriving the
+// breakdown from them would then report zero subagents for a listing full of
+// them, silently reproducing the very defect this exists to close.
+//
+// subagentCount counts entries the provider positively classified as
+// subagents. On the Claude path that classification is derived from every
+// transcript's path, so it is exact; a Codex thread whose spawn metadata was
+// never recorded stays unclassified and is counted as direct (see the
+// is_subagent provenance table in docs/guides/mcp-query-tools.md).
+func sessionCountComposition(sessions []conversation.Session, includeSubagents bool) map[string]interface{} {
+	subagentCount := 0
+	for _, s := range sessions {
+		if s.IsSubagent {
+			subagentCount++
+		}
+	}
+	total := len(sessions)
+	return map[string]interface{}{
+		"total":             total,
+		"direct_count":      total - subagentCount,
+		"subagent_count":    subagentCount,
+		"include_subagents": includeSubagents,
+	}
+}
+
+// physicalProjectPath normalizes a user-supplied project path into the
+// physical form the session corpus is keyed by: filepath.Abs (Clean) followed
+// by filepath.EvalSymlinks. locator.PathToHash — which every
+// corpus-enumerating lookup funnels through — resolves symlinks, so a symlinked
+// alias of a project directory (e.g. /home/yale -> /data/home/yale, this host's
+// own case) enumerates the SAME sessions as the physical path. A comparison
+// input that only Abs'd (Clean, no symlink resolution) therefore matches none
+// of those sessions and returns a silently empty listing — the defect this
+// helper closes.
+//
+// Falls back to the Abs'd (or original) path when resolution fails, matching
+// locator.PathToHash's own fallback: a genuinely nonexistent path must remain
+// the existing loud, named miss, never be masked into a silent empty result.
+func physicalProjectPath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
+
+// reduceForScope applies scope=="session" (most recent) via the same
+// providerrecords.FilterSessionsForScope helper the content-query path
+// uses, so query_sessions and query_session_content agree on what
+// "session scope" means (backward-compatible: "most recently modified
+// session", NOT the same thing as an exact session_id — see
+// docs/guides/mcp-query-tools.md). scope=="project" (default) is a no-op
+// here since these sessions are already cwd-boundary-filtered.
+func reduceForScope(sessions []conversation.Session, scope, projectPath string, providerID conversation.ProviderID) []conversation.Session {
+	return providerrecords.FilterSessionsForScope(sessions, scope, projectPath, providerID)
+}
