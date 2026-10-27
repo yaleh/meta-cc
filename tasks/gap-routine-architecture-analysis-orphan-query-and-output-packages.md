@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-orphan-query-and-output-packages
 title: "architecture-analysis: go list .Imports shows zero production importers
   for internal/output (1,105 non-test LOC, 8 files, fan-in 0),
   internal/query/pipeline (575 LOC, 5 files, fan-"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
