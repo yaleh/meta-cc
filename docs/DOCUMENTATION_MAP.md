@@ -236,7 +236,7 @@ graph TD
 
 | Capability | Status | Where documented |
 |------------|--------|------------------|
-| 16 MCP tools (discovery, consolidated query, two-stage, analysis, cleanup) | Implemented — public | [mcp.md](guides/mcp.md), [mcp-query-tools.md](guides/mcp-query-tools.md), [features.md](reference/features.md) |
+| 17 MCP tools (discovery, consolidated query, two-stage, analysis, cleanup) | Implemented — public | [mcp.md](guides/mcp.md), [mcp-query-tools.md](guides/mcp-query-tools.md), [features.md](reference/features.md) |
 | Claude Code and Codex host plugins, prompt library commands/skills | Implemented — public | [integration.md](guides/integration.md), [installation.md](tutorials/installation.md), [prompt-learning-system.md](guides/prompt-learning-system.md) |
 | Codex `app_server`/`files` backends with auto fallback | Implemented — public (backend config) | [codex-app-server.md](reference/codex-app-server.md) |
 | FTS5 index accelerating project-scoped `query_session_content` | Implemented — internal foundation (no standalone `query_search` tool or rebuild CLI yet) | [fts-index.md](reference/fts-index.md) |

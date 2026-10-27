@@ -15,10 +15,12 @@ func TestQueryToolsHaveSchemaDocumentation(t *testing.T) {
 	tools := getToolDefinitions()
 
 	// Tools that should have schema documentation in jq_filter (all fields are snake_case)
-	// TASK-7: Updated to use new consolidated tool names
+	// TASK-7: Updated to use new consolidated tool names.
+	// query_tool_sequences was re-registered as a typed analysis tool
+	// (analysis.Service-backed, no jq post-filter), so it is no longer a
+	// jq-pipeline query tool and does not carry a jq_filter schema.
 	schemaRequired := map[string][]string{
 		"query_file_access":        {"file", "total_accesses", "operations", "timeline"},
-		"query_tool_sequences":     {"pattern", "count", "occurrences", "time_span_minutes"},
 		"query_successful_prompts": {"turn", "content", "quality_score"},
 		"query_project_state":      {"timestamp", "type"},
 	}

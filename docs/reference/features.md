@@ -22,7 +22,7 @@ Explicit values always override.
 
 ## MCP Tools
 
-meta-cc exposes 16 MCP tools. The live registry (`internal/mcp/tools.GetToolDefinitions()`) is the source of truth for this list; `internal/release` regression tests keep the catalog and tool-count claims below in sync with it.
+meta-cc exposes 17 MCP tools. The live registry (`internal/mcp/tools.GetToolDefinitions()`) is the source of truth for this list; `internal/release` regression tests keep the catalog and tool-count claims below in sync with it.
 
 ### Session Discovery
 
@@ -44,6 +44,7 @@ These 3 tools replace the older set of individually named `query_*` tools. Claud
 - `get_work_patterns`: summarize tool frequency, hourly activity, and context switches
 - `get_timeline`: build chronological session events
 - `get_tech_debt`: detect TODO/FIXME/HACK markers and unresolved error signals
+- `query_tool_sequences`: detect repeated tool-call sequence patterns (occurrences, per-tool detail, and time span) using the single engine in `internal/analyzer/session`
 
 ### Two-Stage Query Tools
 

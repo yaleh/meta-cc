@@ -96,7 +96,7 @@ META_CC_CODEX_ROOT=/tmp/codex meta-cc-mcp
 
 ## Tool Catalog
 
-The MCP server currently registers **16 tools**, derived at test time from
+The MCP server currently registers **17 tools**, derived at test time from
 `internal/mcp/tools.GetToolDefinitions()` (see `internal/release` for the
 consistency check that keeps this document's tool-count claims from
 drifting from the live `tools/list` response).
@@ -157,9 +157,12 @@ query_session_signals({
 | `get_work_patterns` | Tool frequency, hourly activity, and context switches | Yes | Yes |
 | `get_timeline` | Chronological session events | Yes | Yes |
 | `get_tech_debt` | TODO/FIXME/HACK markers and unresolved errors | Yes | Yes |
+| `query_tool_sequences` | Repeated tool-call sequence patterns with occurrences, per-tool detail, and time span | Yes | Yes |
 
-All six analysis tools include a `data_source` field in their response (see
+All six aggregate analysis tools include a `data_source` field in their response (see
 [Data Source Provenance](#data-source-provenance-baime-layer-7) below).
+`query_tool_sequences` reports raw pattern data rather than an aggregate score,
+so it carries no `data_source` field.
 
 | Tool | `data_source` value | Notes on mixed provenance |
 |------|---------------------|---------------------------|
@@ -320,7 +323,7 @@ The other 12 tools (`analyze_errors`, `analyze_bugs`, `quality_scan`, `get_work_
 `get_session_metadata`) do not declare `output_format` — they marshal their own typed,
 non-flat-record result structs directly and never route through the pipeline that
 implements TSV serialization, so the parameter isn't advertised on them (previously it was
-declared on all 16 tools but silently ignored everywhere).
+declared on all 17 tools but silently ignored everywhere).
 
 ### `get_timeline` and `stats_only`
 
