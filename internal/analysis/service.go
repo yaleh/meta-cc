@@ -944,6 +944,35 @@ func (s *Service) QueryEditSequences(args map[string]interface{}) (string, error
 	return marshalResult(result)
 }
 
+// QueryToolSequences implements the query_tool_sequences MCP tool.
+// It is backed by the single analyzer/session sequence engine
+// (analyzer.DetectToolSequencesQuery); the former duplicate under
+// internal/query/sequences was deleted.
+func (s *Service) QueryToolSequences(args map[string]interface{}) (string, error) {
+	opts := analyzer.ToolSequenceOptions{
+		MinLength:      intArgDefault(args, "min_length", 2),
+		MinOccurrences: intArgDefault(args, "min_occurrences", 2),
+		Pattern:        stringArg(args, "pattern"),
+		IncludeBuiltin: true,
+	}
+	// include_builtin defaults to true, so only an explicit boolean flips it.
+	if v, ok := args["include_builtin"].(bool); ok {
+		opts.IncludeBuiltin = v
+	}
+
+	entries, _, warnings, err := s.loadData(args)
+	if err != nil {
+		return "", fmt.Errorf("failed to load session data: %w", err)
+	}
+
+	result, err := analyzer.DetectToolSequencesQuery(entries, opts)
+	if err != nil {
+		return "", err
+	}
+	result.Warnings = warnings
+	return marshalResult(result)
+}
+
 // AnalysisService is the interface implemented by *Service.
 // It allows cmd/mcp-server to use a mock in tests.
 type AnalysisService interface {
@@ -954,4 +983,5 @@ type AnalysisService interface {
 	GetTimeline(args map[string]interface{}) (string, error)
 	GetTechDebt(args map[string]interface{}) (string, error)
 	QueryEditSequences(args map[string]interface{}) (string, error)
+	QueryToolSequences(args map[string]interface{}) (string, error)
 }

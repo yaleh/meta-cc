@@ -17,7 +17,7 @@ There are two contracts, because the tools genuinely work two ways:
 
 | Contract | Tools | What must hold |
 |----------|-------|----------------|
-| `exclusionContract` | `query_sessions`, `get_timeline`, `analyze_errors`, `analyze_bugs`, `quality_scan`, `get_work_patterns`, `get_tech_debt` | The tool decides per file whether that whole file contributes anything. The healthy session's data must still be returned, **and** every excluded file must be named in the response `warnings`. |
+| `exclusionContract` | `query_sessions`, `get_timeline`, `analyze_errors`, `analyze_bugs`, `quality_scan`, `get_work_patterns`, `get_tech_debt`, `query_tool_sequences` | The tool decides per file whether that whole file contributes anything. The healthy session's data must still be returned, **and** every excluded file must be named in the response `warnings`. |
 | `streamingContract` | `query_session_content`, `query_session_signals`, `query_file_activity` | The tool streams records line by line and never makes a whole-file decision; a truncated line is skipped and the rest of the file still contributes. There is no excluded file to name, so the claim is only: a malformed sibling neither aborts the call nor changes the records returned. |
 
 A tool that tolerates *silently* — dropping a whole file without naming it —

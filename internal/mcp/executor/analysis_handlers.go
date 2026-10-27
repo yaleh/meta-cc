@@ -14,6 +14,7 @@ func init() {
 	registerHandler("get_work_patterns", handleGetWorkPatterns)
 	registerHandler("get_timeline", handleGetTimeline)
 	registerHandler("get_tech_debt", handleGetTechDebt)
+	registerHandler("query_tool_sequences", handleQueryToolSequences)
 }
 
 // validateTimeWindow is the fail-fast guard shared by the six analysis
@@ -76,4 +77,11 @@ func handleGetTechDebt(_ context.Context, e *ToolExecutor, params map[string]int
 		return "", err
 	}
 	return e.AnalysisSvc.GetTechDebt(params)
+}
+
+// handleQueryToolSequences backs query_tool_sequences, the MCP surface for the
+// single analyzer/session sequence engine. It declares no since/until window,
+// so it does not run validateTimeWindow.
+func handleQueryToolSequences(_ context.Context, e *ToolExecutor, params map[string]interface{}) (string, error) {
+	return e.AnalysisSvc.QueryToolSequences(params)
 }

@@ -278,7 +278,7 @@ func standardParamsForTool(name string) map[string]Property {
 		names = []string{"scope", "provider", "jq_filter", "stats_only", "stats_first", "inline_threshold_bytes", "include_subagents", "offset", "output_mode", "page_size"}
 	case "analyze_errors", "analyze_bugs", "quality_scan", "get_work_patterns", "get_timeline", "get_tech_debt":
 		names = []string{"scope", "provider", "stats_only"}
-	case "get_session_directory", "get_session_metadata", "query_edit_sequences":
+	case "get_session_directory", "get_session_metadata", "query_edit_sequences", "query_tool_sequences":
 		names = []string{"scope", "provider"}
 	}
 	selected := make(map[string]Property, len(names))
@@ -698,6 +698,28 @@ func GetToolDefinitions() []Tool {
 				Description: "Override working directory for session lookup. Defaults to MCP server CWD.",
 			},
 		}, "files"),
+		BuildTool("query_tool_sequences", "Detect repeated tool-call sequence patterns with occurrences and time span. Default scope: project.", map[string]Property{
+			"min_length": {
+				Type:        "number",
+				Description: "Minimum pattern length in tool calls (default: 2, maximum: 5)",
+			},
+			"min_occurrences": {
+				Type:        "number",
+				Description: "Minimum number of occurrences for a pattern to be reported (default: 2; must be at least 1)",
+			},
+			"pattern": {
+				Type:        "string",
+				Description: `Optional single pattern to match, e.g. "Read → Edit → Bash" (ASCII "->" is also accepted). When omitted, all repeated patterns of length min_length..5 are returned.`,
+			},
+			"include_builtin": {
+				Type:        "boolean",
+				Description: "Include Claude Code built-in tools (Read, Edit, Bash, ...) in patterns (default: true). Pass false to surface only server/user-provided tools such as mcp__* ones.",
+			},
+			"working_dir": {
+				Type:        "string",
+				Description: "Override working directory for session lookup. Defaults to MCP server CWD.",
+			},
+		}),
 	}
 }
 

@@ -15,8 +15,10 @@ func TestQueryToolsDoNotUseCLI(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "codex-home"))
 
-	// Create executor - no CLI path needed since all tools use library
-	executor := &ToolExecutor{}
+	// Create executor - no CLI path needed since all tools use library.
+	// NewToolExecutor (not a bare &ToolExecutor{}) so analysis-service-backed
+	// tools in the list below have a non-nil AnalysisSvc.
+	executor := NewToolExecutor()
 
 	cfg := &config.Config{}
 

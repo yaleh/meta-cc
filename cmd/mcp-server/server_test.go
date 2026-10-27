@@ -148,8 +148,11 @@ func TestHandleToolsList(t *testing.T) {
 	// - 6 analysis tools (analyze_errors, quality_scan, get_work_patterns, get_timeline, analyze_bugs, get_tech_debt)
 	// - 1 doc session signals tool (query_edit_sequences)
 	// DIR-030 added query_sessions (metadata-first session discovery): 16 tools.
-	if len(toolsSlice) != 16 {
-		t.Errorf("expected 16 tools after DIR-030, got %d", len(toolsSlice))
+	// gap-routine-architecture-analysis-dup-tool-sequence-engine added
+	// query_tool_sequences (the single tool-sequence engine over the MCP
+	// surface): 17 tools.
+	if len(toolsSlice) != 17 {
+		t.Errorf("expected 17 tools after adding query_tool_sequences, got %d", len(toolsSlice))
 	}
 }
 
