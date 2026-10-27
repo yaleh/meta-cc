@@ -178,7 +178,7 @@ func GetWorkPatternsStatsOnly(entries []types.SessionEntry, toolCalls []types.To
 // ─── Session-level analysis ──────────────────────────────────────────────────
 
 type (
-	// SequenceAnalysis is the output of DetectToolSequences.
+	// SequenceAnalysis is the output of DetectToolSequencesQuery.
 	SequenceAnalysis = session.SequenceAnalysis
 	// ToolSequenceOptions configures DetectToolSequencesQuery.
 	ToolSequenceOptions = session.ToolSequenceOptions
@@ -201,11 +201,6 @@ type (
 	// PatternContext is the context attached to an ErrorPattern.
 	PatternContext = session.PatternContext
 )
-
-// DetectToolSequences detects repeated tool-call sequences.
-func DetectToolSequences(entries []types.SessionEntry, minLength, minOccurrences int) SequenceAnalysis {
-	return session.DetectToolSequences(entries, minLength, minOccurrences)
-}
 
 // DetectToolSequencesQuery detects repeated tool-call sequences with optional
 // pattern narrowing and built-in-tool filtering. It backs the
