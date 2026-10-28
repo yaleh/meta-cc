@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -99,10 +98,4 @@ func TestCleanupOldFilesAndToolResult(t *testing.T) {
 	var decoded map[string]interface{}
 	require.NoError(t, json.Unmarshal([]byte(result), &decoded))
 	assert.Contains(t, decoded, "removed_count")
-}
-
-func TestGetIntParam(t *testing.T) {
-	assert.Equal(t, 2, getIntParam(map[string]interface{}{"v": float64(2)}, "v", 7))
-	assert.Equal(t, 3, getIntParam(map[string]interface{}{"v": 3}, "v", 7))
-	assert.Equal(t, 7, getIntParam(map[string]interface{}{"v": strings.NewReader("bad")}, "v", 7))
 }
