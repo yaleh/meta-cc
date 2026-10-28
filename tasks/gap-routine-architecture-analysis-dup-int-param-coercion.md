@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-int-param-coercion
 title: "architecture-analysis: Byte-identical 8-line map-key float64/int
   coercion is copied into internal/mcp/response because response cannot import
   executor/dispatch without a cycle (dis"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
