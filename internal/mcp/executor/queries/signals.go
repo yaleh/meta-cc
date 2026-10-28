@@ -166,67 +166,78 @@ func HandleQueryToolErrors(e dispatch.Dispatcher, scope string, args map[string]
 	return mcquery.QueryResult{Entries: projected, Warnings: paired.Warnings}, nil
 }
 
-// HandleQueryTokenUsage implements query_session_signals(type="tokens").
-func HandleQueryTokenUsage(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
-	providerName := dispatch.ProviderParam(args)
-	limit := dispatch.GetIntParam(args, "limit", 0)
-	workingDir := dispatch.GetStringParam(args, "working_dir", "")
-	includeSubagents := dispatch.GetBoolParam(args, "include_subagents", true)
+// queryParams is the argument preamble every convenience query handler shares:
+// the provider routing knobs plus the parsed time range. Collecting them once
+// here means a new parameter is added in one place instead of being
+// synchronized by hand across every handler in signals.go and content.go.
+type queryParams struct {
+	provider         string
+	limit            int
+	workingDir       string
+	includeSubagents bool
+	sessionID        string
+	timeRange        mcquery.ParsedTimeRange
+}
 
-	jqFilter := `select(.type == "assistant" and has("message")) | select(.message | has("usage"))`
-
-	sessionID := dispatch.GetStringParam(args, "session_id", "")
+// parseQueryParams extracts the shared argument preamble. Callers that build a
+// jq pipeline first must still route through dispatchSimpleQuery /
+// dispatchIndexedQuery so the parsed range and routing knobs travel together.
+func parseQueryParams(args map[string]interface{}) (queryParams, error) {
 	tr, err := dispatch.ParseTimeRangeFromArgs(args)
+	if err != nil {
+		return queryParams{}, err
+	}
+	return queryParams{
+		provider:         dispatch.ProviderParam(args),
+		limit:            dispatch.GetIntParam(args, "limit", 0),
+		workingDir:       dispatch.GetStringParam(args, "working_dir", ""),
+		includeSubagents: dispatch.GetBoolParam(args, "include_subagents", true),
+		sessionID:        dispatch.GetStringParam(args, "session_id", ""),
+		timeRange:        tr,
+	}, nil
+}
+
+// dispatchSimpleQuery runs one jq filter through the provider-query path with
+// the shared argument preamble applied.
+func dispatchSimpleQuery(e dispatch.Dispatcher, scope string, args map[string]interface{}, jqFilter string) (mcquery.QueryResult, error) {
+	p, err := parseQueryParams(args)
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
-	return e.DispatchProviderQuery(providerName, scope, jqFilter, limit, workingDir, sessionID, tr, includeSubagents)
+	return e.DispatchProviderQuery(p.provider, scope, jqFilter, p.limit, p.workingDir, p.sessionID, p.timeRange, p.includeSubagents)
+}
+
+// dispatchIndexedQuery is the query_session_content counterpart of
+// dispatchSimpleQuery: same shared preamble, but routed through the
+// indexed-content opt-in with a literal candidate selector.
+func dispatchIndexedQuery(e dispatch.Dispatcher, scope string, args map[string]interface{}, literal, jqFilter string) (mcquery.QueryResult, error) {
+	p, err := parseQueryParams(args)
+	if err != nil {
+		return mcquery.QueryResult{}, err
+	}
+	return e.DispatchIndexedContent(p.provider, scope, literal, jqFilter, p.limit, p.workingDir, p.sessionID, p.timeRange, p.includeSubagents)
+}
+
+// HandleQueryTokenUsage implements query_session_signals(type="tokens").
+func HandleQueryTokenUsage(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+	jqFilter := `select(.type == "assistant" and has("message")) | select(.message | has("usage"))`
+	return dispatchSimpleQuery(e, scope, args, jqFilter)
 }
 
 // HandleQuerySystemErrors implements query_session_signals(type="system_errors").
 func HandleQuerySystemErrors(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
-	providerName := dispatch.ProviderParam(args)
-	limit := dispatch.GetIntParam(args, "limit", 0)
-	workingDir := dispatch.GetStringParam(args, "working_dir", "")
-	includeSubagents := dispatch.GetBoolParam(args, "include_subagents", true)
-
 	jqFilter := `select(.type == "system" and .subtype == "api_error")`
-
-	sessionID := dispatch.GetStringParam(args, "session_id", "")
-	tr, err := dispatch.ParseTimeRangeFromArgs(args)
-	if err != nil {
-		return mcquery.QueryResult{}, err
-	}
-	return e.DispatchProviderQuery(providerName, scope, jqFilter, limit, workingDir, sessionID, tr, includeSubagents)
+	return dispatchSimpleQuery(e, scope, args, jqFilter)
 }
 
 // HandleQueryFileSnapshots implements query_file_activity(type="snapshots").
 func HandleQueryFileSnapshots(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
-	providerName := dispatch.ProviderParam(args)
-	limit := dispatch.GetIntParam(args, "limit", 0)
-	workingDir := dispatch.GetStringParam(args, "working_dir", "")
-	includeSubagents := dispatch.GetBoolParam(args, "include_subagents", true)
-
 	jqFilter := `select(.type == "file-history-snapshot" and has("messageId"))`
-
-	sessionID := dispatch.GetStringParam(args, "session_id", "")
-	return e.DispatchProviderQuery(providerName, scope, jqFilter, limit, workingDir, sessionID, mcquery.ParsedTimeRange{}, includeSubagents)
+	return dispatchSimpleQuery(e, scope, args, jqFilter)
 }
 
 // HandleQueryTimestamps implements query_session_signals(type="timestamps").
 func HandleQueryTimestamps(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
-	providerName := dispatch.ProviderParam(args)
-	limit := dispatch.GetIntParam(args, "limit", 0)
-	workingDir := dispatch.GetStringParam(args, "working_dir", "")
-	includeSubagents := dispatch.GetBoolParam(args, "include_subagents", true)
-
-	tr, err := dispatch.ParseTimeRangeFromArgs(args)
-	if err != nil {
-		return mcquery.QueryResult{}, err
-	}
-
 	jqFilter := `select(.timestamp != null)`
-
-	sessionID := dispatch.GetStringParam(args, "session_id", "")
-	return e.DispatchProviderQuery(providerName, scope, jqFilter, limit, workingDir, sessionID, tr, includeSubagents)
+	return dispatchSimpleQuery(e, scope, args, jqFilter)
 }

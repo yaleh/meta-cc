@@ -10,30 +10,21 @@ import (
 	mcquery "github.com/yaleh/meta-cc/internal/mcp/query"
 )
 
-// HandleQueryUserMessages implements query_session_content(role="user").
-func HandleQueryUserMessages(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
-	providerName := dispatch.ProviderParam(args)
+// userMessagesFilter builds the role=user jq pipeline plus the literal
+// candidate selector used by the indexed-content path.
+func userMessagesFilter(args map[string]interface{}) (jqFilter, literal string, err error) {
 	pattern := dispatch.GetStringParam(args, "pattern", "")
 	contains := dispatch.GetStringParam(args, "contains", "")
 	contentType := dispatch.GetStringParam(args, "content_type", "string")
-	limit := dispatch.GetIntParam(args, "limit", 0)
 	minContentLength := dispatch.GetIntParam(args, "min_content_length", 0)
 	maxContentLength := dispatch.GetIntParam(args, "max_content_length", 0)
-	workingDir := dispatch.GetStringParam(args, "working_dir", "")
 	excludeSystem := dispatch.GetBoolParam(args, "exclude_system_messages", false)
 	excludeCompact := dispatch.GetBoolParam(args, "exclude_compact_summaries", true)
-	includeSubagents := dispatch.GetBoolParam(args, "include_subagents", true)
-
-	tr, err := dispatch.ParseTimeRangeFromArgs(args)
-	if err != nil {
-		return mcquery.QueryResult{}, err
-	}
 
 	if contentType != "string" && (minContentLength > 0 || maxContentLength > 0) {
-		return mcquery.QueryResult{}, fmt.Errorf("content length filtering (min_content_length/max_content_length) only applies to string content type, not %q", contentType)
+		return "", "", fmt.Errorf("content length filtering (min_content_length/max_content_length) only applies to string content type, not %q", contentType)
 	}
 
-	var jqFilter string
 	if contentType == "string" {
 		jqFilter = `select(.type == "user" and (.message.content | type == "string"))`
 	} else {
@@ -67,27 +58,27 @@ func HandleQueryUserMessages(e dispatch.Dispatcher, scope string, args map[strin
 		jqFilter += ` | select(.isCompactSummary != true)`
 	}
 
-	sessionID := dispatch.GetStringParam(args, "session_id", "")
-	literal := contains
+	literal = contains
 	if literal == "" {
 		literal = dispatch.PlainLiteralPattern(pattern)
 	}
-	return e.DispatchIndexedContent(providerName, scope, literal, jqFilter, limit, workingDir, sessionID, tr, includeSubagents)
+	return jqFilter, literal, nil
 }
 
-// HandleQueryConversationFlow implements query_session_content(role="all").
-func HandleQueryConversationFlow(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
-	providerName := dispatch.ProviderParam(args)
-	limit := dispatch.GetIntParam(args, "limit", 0)
-	workingDir := dispatch.GetStringParam(args, "working_dir", "")
-	excludeCompact := dispatch.GetBoolParam(args, "exclude_compact_summaries", true)
-	includeSubagents := dispatch.GetBoolParam(args, "include_subagents", true)
-	contains := dispatch.GetStringParam(args, "contains", "")
-
-	tr, err := dispatch.ParseTimeRangeFromArgs(args)
+// HandleQueryUserMessages implements query_session_content(role="user").
+func HandleQueryUserMessages(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+	jqFilter, literal, err := userMessagesFilter(args)
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
+	return dispatchIndexedQuery(e, scope, args, literal, jqFilter)
+}
+
+// conversationFlowFilter builds the role=all jq pipeline plus its literal
+// candidate selector.
+func conversationFlowFilter(args map[string]interface{}) (jqFilter, literal string) {
+	contains := dispatch.GetStringParam(args, "contains", "")
+	excludeCompact := dispatch.GetBoolParam(args, "exclude_compact_summaries", true)
 
 	// DIR-053: the conversation flow also includes lifecycle records. A Codex
 	// rollout can end in a bare lifecycle event (session_end / turn_aborted /
@@ -100,7 +91,7 @@ func HandleQueryConversationFlow(e dispatch.Dispatcher, scope string, args map[s
 	// observable through query_session_content(role="all") end-to-end, rather
 	// than only at the raw parser layer. Records without these types (the
 	// ordinary user/assistant flow) are unaffected.
-	jqFilter := `select(.type == "user" or .type == "assistant" or .type == "session_end" or .type == "compaction" or .type == "turn_aborted" or .type == "turn_failed" or .type == "turn_completed")`
+	jqFilter = `select(.type == "user" or .type == "assistant" or .type == "session_end" or .type == "compaction" or .type == "turn_aborted" or .type == "turn_failed" or .type == "turn_completed")`
 
 	// DIR-062: honor the documented cross-role `contains` literal-substring
 	// filter for role=all too (previously silently dropped).
@@ -111,26 +102,26 @@ func HandleQueryConversationFlow(e dispatch.Dispatcher, scope string, args map[s
 	if excludeCompact {
 		jqFilter += ` | select(.isCompactSummary != true)`
 	}
-
-	sessionID := dispatch.GetStringParam(args, "session_id", "")
-	return e.DispatchIndexedContent(providerName, scope, contains, jqFilter, limit, workingDir, sessionID, tr, includeSubagents)
+	return jqFilter, contains
 }
 
-// HandleQueryToolBlocks implements query_session_content(role="tool").
-func HandleQueryToolBlocks(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
-	providerName := dispatch.ProviderParam(args)
+// HandleQueryConversationFlow implements query_session_content(role="all").
+func HandleQueryConversationFlow(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+	jqFilter, literal := conversationFlowFilter(args)
+	return dispatchIndexedQuery(e, scope, args, literal, jqFilter)
+}
+
+// toolBlocksFilter builds the role=tool jq pipeline plus its literal candidate
+// selector.
+func toolBlocksFilter(args map[string]interface{}) (jqFilter, literal string, err error) {
 	blockType := dispatch.GetStringParam(args, "block_type", "tool_use")
 	toolName := dispatch.GetStringParam(args, "tool_name", "")
 	contains := dispatch.GetStringParam(args, "contains", "")
-	limit := dispatch.GetIntParam(args, "limit", 0)
-	workingDir := dispatch.GetStringParam(args, "working_dir", "")
-	includeSubagents := dispatch.GetBoolParam(args, "include_subagents", true)
 
 	if blockType != "tool_use" && blockType != "tool_result" {
-		return mcquery.QueryResult{}, fmt.Errorf("invalid block_type: %s (must be 'tool_use' or 'tool_result')", blockType)
+		return "", "", fmt.Errorf("invalid block_type: %s (must be 'tool_use' or 'tool_result')", blockType)
 	}
 
-	var jqFilter string
 	if blockType == "tool_use" {
 		jqFilter = `select(.type == "assistant") | . as $rec | .message.content[] | select(.type == "tool_use")`
 		if toolName != "" {
@@ -153,11 +144,14 @@ func HandleQueryToolBlocks(e dispatch.Dispatcher, scope string, args map[string]
 		}
 		jqFilter += ` | {timestamp: $rec.timestamp, sessionId: $rec.sessionId, turn: $rec.turn} + .`
 	}
+	return jqFilter, contains, nil
+}
 
-	sessionID := dispatch.GetStringParam(args, "session_id", "")
-	tr, err := dispatch.ParseTimeRangeFromArgs(args)
+// HandleQueryToolBlocks implements query_session_content(role="tool").
+func HandleQueryToolBlocks(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
+	jqFilter, literal, err := toolBlocksFilter(args)
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
-	return e.DispatchIndexedContent(providerName, scope, contains, jqFilter, limit, workingDir, sessionID, tr, includeSubagents)
+	return dispatchIndexedQuery(e, scope, args, literal, jqFilter)
 }
