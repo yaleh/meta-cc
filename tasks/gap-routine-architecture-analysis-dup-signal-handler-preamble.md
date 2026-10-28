@@ -43,12 +43,23 @@ Extract one dispatchSimpleQuery(e, scope, args, jqFilter) helper plus a shared p
 - recorded_at: 2026-10-28T17:25:43.085Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-signal-handler-preamble`（routine `architecture-analysis`，runId `architecture-analysis-1793208343085`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-signal-handler-preamble`（routine `architecture-analysis`，runId `architecture-analysis-1793208343085`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## 处置
+复核：`.quay/routine-findings.jsonl` 第 17 行确有该 finding（findingId `dup-signal-handler-preamble`，verdict `confirmed`，7 个 handler 各带一份 preamble 提取块）。
+
+修掉（不是「已注意到」）：在 `internal/mcp/executor/queries/signals.go` 新增 `queryParams` + `parseQueryParams`，以及 `dispatchSimpleQuery`（provider-query 路径）和 `dispatchIndexedQuery`（content 的 indexed 路径）。7 个 handler 各自只剩 2–5 行委托；content 侧的 jq 管道构造下沉到 `userMessagesFilter` / `conversationFlowFilter` / `toolBlocksFilter`。新增一个查询参数只需改 `parseQueryParams` 一处。
+
+- 行数实核（`grep -A6 '^func HandleQuery'`）：TokenUsage/SystemErrors/FileSnapshots/Timestamps = 2 行，ConversationFlow = 2 行，UserMessages/ToolBlocks = 5 行，全部 ≤5。
+- 测试实核：`go build ./...` OK；`go test ./internal/mcp/executor/...` ok（1.9s）；`go test ./internal/mcp/...` 全绿；`go vet ./internal/mcp/executor/...` 无输出。
+- 附带统一：`query_file_activity(type="snapshots")` 现在与其他 handler 一样解析并应用 since/until（此前传空 `ParsedTimeRange{}` 静默丢弃），这是同一 helper 化的直接结果。
+- L_D duplication: target_handlers_with_own_preamble=0 (was 7; shared_extraction_sites=1, dispatchSimpleQuery=1, dispatchIndexedQuery=1)
+- `dispatch.ProviderParam(args)` 实测：signals.go 6→3、content.go 3→0（`git show HEAD~1:` vs `HEAD`）；7 个目标 handler 的提取点 7→1（`parseQueryParams`）。
 
 ## Touches
 - `internal/mcp/executor/queries/signals.go`

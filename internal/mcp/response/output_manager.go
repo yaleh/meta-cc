@@ -10,6 +10,7 @@ import (
 	"time"
 
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
+	paramspkg "github.com/yaleh/meta-cc/internal/mcp/params"
 )
 
 // Session cache variables
@@ -160,7 +161,7 @@ func CleanupOldFiles(maxAgeDays int) ([]string, int64, error) {
 
 // ExecuteCleanupTool handles the cleanup_temp_files MCP tool
 func ExecuteCleanupTool(args map[string]interface{}) (string, error) {
-	maxAgeDays := getIntParam(args, "max_age_days", 7)
+	maxAgeDays := paramspkg.GetIntParam(args, "max_age_days", 7)
 
 	removed, freedBytes, err := CleanupOldFiles(maxAgeDays)
 	if err != nil {
@@ -179,15 +180,4 @@ func ExecuteCleanupTool(args map[string]interface{}) (string, error) {
 	}
 
 	return string(jsonBytes), nil
-}
-
-// getIntParam is a local helper
-func getIntParam(args map[string]interface{}, key string, defaultVal int) int {
-	if v, ok := args[key].(float64); ok {
-		return int(v)
-	}
-	if v, ok := args[key].(int); ok {
-		return v
-	}
-	return defaultVal
 }
