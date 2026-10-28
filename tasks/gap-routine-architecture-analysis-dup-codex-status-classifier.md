@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-codex-status-classifier
 title: 'architecture-analysis: The 7-line body is byte-identical in two packages
   (switch over "", "completed", "success", "ok" returning false, default true),
   so a success status added for'
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
