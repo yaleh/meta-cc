@@ -16,6 +16,7 @@ import (
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/parser"
+	"github.com/yaleh/meta-cc/internal/types"
 )
 
 type schemaVersion int
@@ -576,7 +577,7 @@ func (b *turnBuilder) applyLegacy(line []byte) {
 			b.appendToolCallItem(callID, envelope.Name, input, event.Timestamp)
 		case "function_call_output", "custom_tool_call_output":
 			callID := firstNonEmpty(envelope.CallID, envelope.ID)
-			isError := envelope.IsError || isErrorStatus(envelope.Status) || envelope.Error != ""
+			isError := envelope.IsError || types.IsErrorStatus(envelope.Status) || envelope.Error != ""
 			output := envelope.Output
 			if output == "" {
 				output = envelope.Error
@@ -594,7 +595,7 @@ func (b *turnBuilder) applyLegacy(line []byte) {
 			// ToolCallID, retaining status/error information (error text
 			// surfaces as Output when no regular output is present).
 			callID := firstNonEmpty(envelope.CallID, envelope.ID)
-			isError := envelope.IsError || isErrorStatus(envelope.Status) || envelope.Error != ""
+			isError := envelope.IsError || types.IsErrorStatus(envelope.Status) || envelope.Error != ""
 			output := envelope.Output
 			if output == "" {
 				output = envelope.Error
@@ -929,15 +930,6 @@ func encodeCustomToolInput(input json.RawMessage) json.RawMessage {
 		return json.RawMessage(`{}`)
 	}
 	return data
-}
-
-func isErrorStatus(status string) bool {
-	switch status {
-	case "", "completed", "success", "ok":
-		return false
-	default:
-		return true
-	}
 }
 
 func extractResponseItemText(content json.RawMessage) string {

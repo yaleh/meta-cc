@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/yaleh/meta-cc/internal/types"
 )
 
 // Normalizer converts supported host transcript records into the Claude-like
@@ -192,7 +194,7 @@ func (n *Normalizer) normalizeCodexToolResult(timestamp string, payload map[stri
 	output := stringify(payload["output"])
 	status, _ := firstString(payload, "status")
 	isError, _ := payload["is_error"].(bool)
-	if isCodexErrorStatus(status) {
+	if types.IsErrorStatus(status) {
 		isError = true
 	}
 	if errText, ok := firstString(payload, "error"); ok {
@@ -350,13 +352,4 @@ func ProjectPathInRecord(record map[string]interface{}, projectPath string) bool
 		return true
 	}
 	return false
-}
-
-func isCodexErrorStatus(status string) bool {
-	switch status {
-	case "", "completed", "success", "ok":
-		return false
-	default:
-		return true
-	}
 }
