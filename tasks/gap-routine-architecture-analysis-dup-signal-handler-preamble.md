@@ -4,7 +4,7 @@ title: "architecture-analysis: 4 of the 6 handlers in signals.go carry a
   byte-identical 13-line preamble
   (provider/limit/working_dir/include_subagents/session_id extraction plus
   time-range"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
