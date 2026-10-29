@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-cmd-mcp-server
 title: "architecture-analysis: archguard flags cmd/mcp-server: 13 non-test
   files, 55 functions (> minFunctions=50, reason=tooManyFunctions), fanOut=12,
   fanIn=0; server.go alone is 323 LOC "
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
