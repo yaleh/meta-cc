@@ -1,4 +1,4 @@
-package response
+package shape
 
 import (
 	"fmt"
@@ -344,7 +344,7 @@ func collectLeaves(node *ShapeNode, leaves *[]string) {
 		*leaves = append(*leaves, node.Path)
 		return
 	}
-	for _, k := range sortedKeys(node.Properties) {
+	for _, k := range SortedKeys(node.Properties) {
 		collectLeaves(node.Properties[k], leaves)
 	}
 	if node.Elements != nil {
@@ -355,7 +355,7 @@ func collectLeaves(node *ShapeNode, leaves *[]string) {
 	}
 }
 
-func sortedKeys(m map[string]*ShapeNode) []string {
+func SortedKeys(m map[string]*ShapeNode) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

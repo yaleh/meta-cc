@@ -1,8 +1,10 @@
-package response
+package evidence
 
 import (
 	"fmt"
 	"time"
+
+	"github.com/yaleh/meta-cc/internal/mcp/response/shape"
 )
 
 // DIR-080 / ADR-009: optional issue/task-ready evidence bundle. This is a
@@ -65,7 +67,7 @@ func BuildEvidenceBundle(criteria map[string]interface{}, records []interface{},
 
 	source := records
 	if len(paths) > 0 {
-		projected, err := ProjectRecords(records, paths)
+		projected, err := shape.ProjectRecords(records, paths)
 		if err != nil {
 			return nil, fmt.Errorf("evidence bundle projection failed: %w", err)
 		}
@@ -77,7 +79,7 @@ func BuildEvidenceBundle(criteria map[string]interface{}, records []interface{},
 	excerpts := make([]interface{}, 0, len(source))
 	fieldsRedacted := 0
 	for _, record := range source {
-		sanitized, n := redactAndTruncate(record, 0, maxSampleStringLen)
+		sanitized, n := shape.RedactRecord(record)
 		excerpts = append(excerpts, sanitized)
 		fieldsRedacted += n
 	}
@@ -131,11 +133,11 @@ func diagnosticsZeroValue(key string) interface{} {
 // evidenceProviders reports the distinct provider values observed in the
 // result records (from the derived shape's bounded value enumeration).
 func evidenceProviders(records []interface{}) []string {
-	shape := DeriveResultShape(records)
-	if shape == nil || shape.Root == nil || shape.Root.Properties == nil {
+	derived := shape.DeriveResultShape(records)
+	if derived == nil || derived.Root == nil || derived.Root.Properties == nil {
 		return []string{}
 	}
-	provider := shape.Root.Properties["provider"]
+	provider := derived.Root.Properties["provider"]
 	if provider == nil || len(provider.Values) == 0 {
 		return []string{}
 	}

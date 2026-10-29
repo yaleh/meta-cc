@@ -1,14 +1,14 @@
-package response
+package fixtures
 
 // DIR-080 / ADR-009: representative result fixtures for self-describing
 // file_ref metadata tests (shape description, bounded samples, generated jq
 // recipes, projection). Shapes mirror what the consolidated query tools
 // actually emit so recipes validate against realistic records.
 
-// claudeFixtureRecords returns Claude-style query_session_content records:
+// ClaudeRecords returns Claude-style query_session_content records:
 // nested message objects, array content blocks, optional usage, and provider
 // provenance.
-func claudeFixtureRecords() []interface{} {
+func ClaudeRecords() []interface{} {
 	return []interface{}{
 		map[string]interface{}{
 			"type":      "assistant",
@@ -39,10 +39,10 @@ func claudeFixtureRecords() []interface{} {
 	}
 }
 
-// codexFixtureRecords returns Codex-style normalized records: a nested
+// CodexRecords returns Codex-style normalized records: a nested
 // payload object distinct from Claude's message shape, plus provider
 // provenance.
-func codexFixtureRecords() []interface{} {
+func CodexRecords() []interface{} {
 	return []interface{}{
 		map[string]interface{}{
 			"type":      "response_item",
@@ -69,9 +69,9 @@ func codexFixtureRecords() []interface{} {
 	}
 }
 
-// groupedFixtureRecords returns the shape querypkg.GroupBySession emits:
+// GroupedRecords returns the shape querypkg.GroupBySession emits:
 // session-level aggregates wrapping the flat turns array.
-func groupedFixtureRecords() []interface{} {
+func GroupedRecords() []interface{} {
 	return []interface{}{
 		map[string]interface{}{
 			"session_id":  "sess-a",
@@ -95,10 +95,10 @@ func groupedFixtureRecords() []interface{} {
 	}
 }
 
-// heterogeneousFixtureRecords returns records where the same nested path
+// HeterogeneousRecords returns records where the same nested path
 // (.message.content) is a string on some records and an array on others —
 // the exact shape that breaks naive jq contracts.
-func heterogeneousFixtureRecords() []interface{} {
+func HeterogeneousRecords() []interface{} {
 	return []interface{}{
 		map[string]interface{}{
 			"type":     "user",
@@ -126,9 +126,9 @@ func heterogeneousFixtureRecords() []interface{} {
 	}
 }
 
-// sensitiveFixtureRecords contains secret-looking fields and oversized
+// SensitiveRecords contains secret-looking fields and oversized
 // strings for redaction / truncation tests.
-func sensitiveFixtureRecords() []interface{} {
+func SensitiveRecords() []interface{} {
 	long := make([]byte, 1000)
 	for i := range long {
 		long[i] = 'x'

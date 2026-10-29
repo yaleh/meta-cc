@@ -1,4 +1,4 @@
-package response
+package serialize
 
 import (
 	"encoding/json"
@@ -7,6 +7,8 @@ import (
 	"github.com/yaleh/meta-cc/internal/config"
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
 	filterpkg "github.com/yaleh/meta-cc/internal/filter"
+	"github.com/yaleh/meta-cc/internal/mcp/response/recommend"
+	"github.com/yaleh/meta-cc/internal/mcp/response/shape"
 )
 
 // AdaptResponse adapts data to hybrid mode format (inline or file_ref).
@@ -70,7 +72,7 @@ func BuildFileRefResponse(filePath string, data []interface{}, pagination *filte
 	// pre-existing ≤500-byte serialization contract of its own). This is
 	// additive; the inline/file_ref selection threshold from ADR-004 is
 	// unchanged, and inline/file_ref remain the same logical result.
-	shape := DeriveResultShape(data)
+	resultShape := shape.DeriveResultShape(data)
 
 	fileRefMap := map[string]interface{}{
 		"path":           fileRef.Path,
@@ -78,10 +80,10 @@ func BuildFileRefResponse(filePath string, data []interface{}, pagination *filte
 		"line_count":     fileRef.LineCount,
 		"fields":         fileRef.Fields,
 		"summary":        fileRef.Summary,
-		"schema_version": ShapeSchemaVersion,
-		"shape":          shape,
-		"sample":         BuildBoundedSample(data),
-		"recipes":        GenerateRecipes(shape, data),
+		"schema_version": shape.ShapeSchemaVersion,
+		"shape":          resultShape,
+		"sample":         shape.BuildBoundedSample(data),
+		"recipes":        recommend.GenerateRecipes(resultShape, data),
 	}
 
 	resp := map[string]interface{}{

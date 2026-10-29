@@ -1,4 +1,4 @@
-package response
+package evidence
 
 import (
 	"encoding/json"
@@ -7,6 +7,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/yaleh/meta-cc/internal/mcp/response/internal/fixtures"
+	"github.com/yaleh/meta-cc/internal/mcp/response/shape"
 )
 
 // dir079Diagnostics returns a fully-populated diagnostics map using exactly
@@ -31,7 +34,7 @@ func dir079Diagnostics() map[string]interface{} {
 func TestBuildEvidenceBundle_CompleteContract(t *testing.T) {
 	bundle, err := BuildEvidenceBundle(
 		map[string]interface{}{"tool": "query_session_content", "role": "assistant"},
-		claudeFixtureRecords(),
+		fixtures.ClaudeRecords(),
 		dir079Diagnostics(),
 		[]string{".timestamp", ".provider"},
 	)
@@ -66,7 +69,7 @@ func TestBuildEvidenceBundle_MissingDiagnosticsNoted(t *testing.T) {
 	partial := map[string]interface{}{"provider": "codex", "degraded": true}
 	bundle, err := BuildEvidenceBundle(
 		map[string]interface{}{"tool": "execute_stage2_query"},
-		codexFixtureRecords(),
+		fixtures.CodexRecords(),
 		partial,
 		nil,
 	)
@@ -85,7 +88,7 @@ func TestBuildEvidenceBundle_MissingDiagnosticsNoted(t *testing.T) {
 func TestBuildEvidenceBundle_ExcerptsRedacted(t *testing.T) {
 	bundle, err := BuildEvidenceBundle(
 		map[string]interface{}{"tool": "query_session_signals"},
-		sensitiveFixtureRecords(),
+		fixtures.SensitiveRecords(),
 		dir079Diagnostics(),
 		nil,
 	)
@@ -94,7 +97,7 @@ func TestBuildEvidenceBundle_ExcerptsRedacted(t *testing.T) {
 	serialized, err := json.Marshal(bundle)
 	require.NoError(t, err)
 	assert.NotContains(t, string(serialized), "sk-live-1234567890")
-	assert.Contains(t, string(serialized), redactedMarker)
+	assert.Contains(t, string(serialized), shape.RedactedMarker)
 }
 
 func TestBuildEvidenceBundle_ExcerptCap(t *testing.T) {
@@ -116,7 +119,7 @@ func TestBuildEvidenceBundle_RequiresToolCriteria(t *testing.T) {
 func TestBuildEvidenceBundle_ProjectionErrorsPropagate(t *testing.T) {
 	_, err := BuildEvidenceBundle(
 		map[string]interface{}{"tool": "x"},
-		claudeFixtureRecords(),
+		fixtures.ClaudeRecords(),
 		dir079Diagnostics(),
 		[]string{".not_a_path"},
 	)
@@ -127,7 +130,7 @@ func TestBuildEvidenceBundle_ProjectionErrorsPropagate(t *testing.T) {
 func TestBuildEvidenceBundle_MixedProviderProvenance(t *testing.T) {
 	bundle, err := BuildEvidenceBundle(
 		map[string]interface{}{"tool": "x"},
-		heterogeneousFixtureRecords(),
+		fixtures.HeterogeneousRecords(),
 		dir079Diagnostics(),
 		nil,
 	)

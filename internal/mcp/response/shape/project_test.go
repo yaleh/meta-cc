@@ -1,4 +1,4 @@
-package response
+package shape
 
 import (
 	"encoding/json"
@@ -6,10 +6,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/yaleh/meta-cc/internal/mcp/response/internal/fixtures"
 )
 
 func TestProjectRecords_ReducesPayloadSize(t *testing.T) {
-	records := claudeFixtureRecords()
+	records := fixtures.ClaudeRecords()
 
 	projected, err := ProjectRecords(records, []string{".timestamp", ".provider"})
 	require.NoError(t, err)
@@ -28,7 +30,7 @@ func TestProjectRecords_ReducesPayloadSize(t *testing.T) {
 }
 
 func TestProjectRecords_ArrayIterationPath(t *testing.T) {
-	projected, err := ProjectRecords(groupedFixtureRecords(), []string{".session_id", ".turns[].timestamp"})
+	projected, err := ProjectRecords(fixtures.GroupedRecords(), []string{".session_id", ".turns[].timestamp"})
 	require.NoError(t, err)
 	require.Len(t, projected, 2)
 
@@ -40,7 +42,7 @@ func TestProjectRecords_ArrayIterationPath(t *testing.T) {
 }
 
 func TestProjectRecords_OptionalPathYieldsNull(t *testing.T) {
-	projected, err := ProjectRecords(claudeFixtureRecords(), []string{".message.usage.input_tokens"})
+	projected, err := ProjectRecords(fixtures.ClaudeRecords(), []string{".message.usage.input_tokens"})
 	require.NoError(t, err)
 	require.Len(t, projected, 2)
 	assert.Equal(t, 12.0, projected[0].(map[string]interface{})[".message.usage.input_tokens"])
@@ -49,7 +51,7 @@ func TestProjectRecords_OptionalPathYieldsNull(t *testing.T) {
 }
 
 func TestProjectRecords_HeterogeneousPathAllowed(t *testing.T) {
-	projected, err := ProjectRecords(heterogeneousFixtureRecords(), []string{".message.content"})
+	projected, err := ProjectRecords(fixtures.HeterogeneousRecords(), []string{".message.content"})
 	require.NoError(t, err)
 	require.Len(t, projected, 3)
 	assert.Equal(t, "plain string content", projected[0].(map[string]interface{})[".message.content"])
@@ -58,7 +60,7 @@ func TestProjectRecords_HeterogeneousPathAllowed(t *testing.T) {
 }
 
 func TestProjectRecords_RejectsUnknownPath(t *testing.T) {
-	_, err := ProjectRecords(claudeFixtureRecords(), []string{".definitely_not_here"})
+	_, err := ProjectRecords(fixtures.ClaudeRecords(), []string{".definitely_not_here"})
 	require.Error(t, err)
 	msg := err.Error()
 	assert.Contains(t, msg, "unknown projection path")
@@ -68,7 +70,7 @@ func TestProjectRecords_RejectsUnknownPath(t *testing.T) {
 }
 
 func TestProjectRecords_RejectsScalarDescent(t *testing.T) {
-	_, err := ProjectRecords(claudeFixtureRecords(), []string{".timestamp.deeper"})
+	_, err := ProjectRecords(fixtures.ClaudeRecords(), []string{".timestamp.deeper"})
 	require.Error(t, err)
 	msg := err.Error()
 	assert.Contains(t, msg, "not addressable")
@@ -77,7 +79,7 @@ func TestProjectRecords_RejectsScalarDescent(t *testing.T) {
 }
 
 func TestProjectRecords_RejectsEmptyPaths(t *testing.T) {
-	_, err := ProjectRecords(claudeFixtureRecords(), nil)
+	_, err := ProjectRecords(fixtures.ClaudeRecords(), nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "at least one projection path")
 }

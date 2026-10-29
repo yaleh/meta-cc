@@ -1,14 +1,16 @@
-package response
+package shape
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/yaleh/meta-cc/internal/mcp/response/internal/fixtures"
 )
 
 func TestDeriveResultShape_NestedPathsAndArrays(t *testing.T) {
-	shape := DeriveResultShape(claudeFixtureRecords())
+	shape := DeriveResultShape(fixtures.ClaudeRecords())
 	require.NotNil(t, shape)
 	assert.Equal(t, ShapeSchemaVersion, shape.SchemaVersion)
 	assert.Equal(t, "object", shape.Root.Type)
@@ -34,7 +36,7 @@ func TestDeriveResultShape_NestedPathsAndArrays(t *testing.T) {
 }
 
 func TestDeriveResultShape_NullableAndOptional(t *testing.T) {
-	shape := DeriveResultShape(heterogeneousFixtureRecords())
+	shape := DeriveResultShape(fixtures.HeterogeneousRecords())
 	require.NotNil(t, shape)
 
 	msg := shape.Root.Properties["message"]
@@ -44,7 +46,7 @@ func TestDeriveResultShape_NullableAndOptional(t *testing.T) {
 }
 
 func TestDeriveResultShape_HeterogeneousVariants(t *testing.T) {
-	shape := DeriveResultShape(heterogeneousFixtureRecords())
+	shape := DeriveResultShape(fixtures.HeterogeneousRecords())
 	require.NotNil(t, shape)
 
 	content := shape.Root.Properties["message"].Properties["content"]
@@ -59,7 +61,7 @@ func TestDeriveResultShape_HeterogeneousVariants(t *testing.T) {
 }
 
 func TestDeriveResultShape_ProviderProvenance(t *testing.T) {
-	shape := DeriveResultShape(heterogeneousFixtureRecords())
+	shape := DeriveResultShape(fixtures.HeterogeneousRecords())
 	require.NotNil(t, shape)
 
 	provider := shape.Root.Properties["provider"]
@@ -101,7 +103,7 @@ func TestDeriveResultShape_DepthAndScanBounds(t *testing.T) {
 }
 
 func TestFlattenShapePaths_CoversNestedArrayPaths(t *testing.T) {
-	shape := DeriveResultShape(claudeFixtureRecords())
+	shape := DeriveResultShape(fixtures.ClaudeRecords())
 	paths := shape.FlattenPaths()
 	assert.Contains(t, paths, ".message")
 	assert.Contains(t, paths, ".message.content")

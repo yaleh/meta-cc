@@ -1,4 +1,4 @@
-package response
+package shape
 
 import (
 	"encoding/json"
@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/yaleh/meta-cc/internal/mcp/response/internal/fixtures"
 )
 
 func TestBuildBoundedSample_CapsRecordCount(t *testing.T) {
@@ -15,12 +17,12 @@ func TestBuildBoundedSample_CapsRecordCount(t *testing.T) {
 		records[i] = map[string]interface{}{"id": float64(i)}
 	}
 	sample := BuildBoundedSample(records)
-	assert.LessOrEqual(t, len(sample), maxSampleRecords, "sample must be deterministically bounded")
+	assert.LessOrEqual(t, len(sample), MaxSampleRecords, "sample must be deterministically bounded")
 	assert.NotEmpty(t, sample)
 }
 
 func TestBuildBoundedSample_RedactsSensitiveFields(t *testing.T) {
-	sample := BuildBoundedSample(sensitiveFixtureRecords())
+	sample := BuildBoundedSample(fixtures.SensitiveRecords())
 	require.Len(t, sample, 1)
 
 	serialized, err := json.Marshal(sample)
@@ -30,18 +32,18 @@ func TestBuildBoundedSample_RedactsSensitiveFields(t *testing.T) {
 	for _, leaked := range []string{"sk-live-1234567890", "secret-payload", "tok_abcdef", "shhh", "hunter2"} {
 		assert.NotContains(t, s, leaked, "secret-looking field value must be redacted")
 	}
-	assert.Contains(t, s, redactedMarker)
+	assert.Contains(t, s, RedactedMarker)
 	assert.Contains(t, s, "short", "non-sensitive fields survive redaction")
 
 	rec := sample[0].(map[string]interface{})
-	assert.Equal(t, redactedMarker, rec["api_key"])
-	assert.Equal(t, redactedMarker, rec["Authorization"])
+	assert.Equal(t, RedactedMarker, rec["api_key"])
+	assert.Equal(t, RedactedMarker, rec["Authorization"])
 	nested := rec["nested"].(map[string]interface{})
-	assert.Equal(t, redactedMarker, nested["client_secret"])
+	assert.Equal(t, RedactedMarker, nested["client_secret"])
 }
 
 func TestBuildBoundedSample_TruncatesOversizedStrings(t *testing.T) {
-	sample := BuildBoundedSample(sensitiveFixtureRecords())
+	sample := BuildBoundedSample(fixtures.SensitiveRecords())
 	require.Len(t, sample, 1)
 
 	rec := sample[0].(map[string]interface{})

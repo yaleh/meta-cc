@@ -1,4 +1,4 @@
-package response
+package recommend
 
 import (
 	"fmt"
@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/itchyny/gojq"
+
+	"github.com/yaleh/meta-cc/internal/mcp/response/shape"
 )
 
 // DIR-080 / ADR-009: jq recipes GENERATED FROM the actual emitted result
@@ -39,8 +41,8 @@ type recipeCandidate struct {
 // self-validates each recipe against the records the shape was derived from;
 // any recipe that fails validation is dropped rather than emitted. Returns
 // nil for a nil shape or non-object roots with no object variant.
-func GenerateRecipes(shape *ResultShape, records []interface{}) []Recipe {
-	if shape == nil || shape.Root == nil {
+func GenerateRecipes(resultShape *shape.ResultShape, records []interface{}) []Recipe {
+	if resultShape == nil || resultShape.Root == nil {
 		return nil
 	}
 
@@ -54,13 +56,13 @@ func GenerateRecipes(shape *ResultShape, records []interface{}) []Recipe {
 		candidates = append(candidates, recipeCandidate{jq: jq, nodeType: nodeType})
 	}
 
-	root := shape.Root
+	root := resultShape.Root
 	switch root.Type {
-	case ShapeTypeObject:
+	case shape.ShapeTypeObject:
 		collectRecipeLeaves(root, "", false, emit)
-	case ShapeTypeMixed:
+	case shape.ShapeTypeMixed:
 		for _, variant := range root.Variants {
-			if variant.Type == ShapeTypeObject {
+			if variant.Type == shape.ShapeTypeObject {
 				collectVariantRecipeLeaves(variant, "", true, emit)
 			}
 		}
@@ -98,9 +100,9 @@ func GenerateRecipes(shape *ResultShape, records []interface{}) []Recipe {
 // collectRecipeLeaves walks an object/array shape accumulating leaf-path jq
 // expressions. throughMixed marks paths crossing a heterogeneous node; those
 // get a trailing try operator so they execute across all record variants.
-func collectRecipeLeaves(node *ShapeNode, expr string, throughMixed bool, emit func(string, string)) {
+func collectRecipeLeaves(node *shape.ShapeNode, expr string, throughMixed bool, emit func(string, string)) {
 	if len(node.Properties) > 0 {
-		for _, k := range sortedKeys(node.Properties) {
+		for _, k := range shape.SortedKeys(node.Properties) {
 			childExpr := expr + "." + k
 			collectRecipeLeaves(node.Properties[k], childExpr, throughMixed, emit)
 		}
@@ -124,17 +126,17 @@ func collectRecipeLeaves(node *ShapeNode, expr string, throughMixed bool, emit f
 // path: object variants extend the expression with field access, array
 // variants use safe iteration (records where this path holds the OTHER
 // variant must not make the recipe fail), scalar variants terminate.
-func collectVariantRecipeLeaves(variant *ShapeNode, expr string, throughMixed bool, emit func(string, string)) {
+func collectVariantRecipeLeaves(variant *shape.ShapeNode, expr string, throughMixed bool, emit func(string, string)) {
 	switch variant.Type {
-	case ShapeTypeObject:
+	case shape.ShapeTypeObject:
 		if len(variant.Properties) == 0 {
 			emit(tryExpr(expr, throughMixed), variant.Type)
 			return
 		}
-		for _, k := range sortedKeys(variant.Properties) {
+		for _, k := range shape.SortedKeys(variant.Properties) {
 			collectRecipeLeaves(variant.Properties[k], expr+"."+k, throughMixed, emit)
 		}
-	case ShapeTypeArray:
+	case shape.ShapeTypeArray:
 		if variant.Elements == nil {
 			emit(tryExpr(expr+"[]?", throughMixed), variant.Type)
 			return

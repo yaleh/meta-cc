@@ -1,4 +1,4 @@
-package response
+package serialize
 
 import (
 	"encoding/json"
@@ -10,10 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/config"
+	"github.com/yaleh/meta-cc/internal/mcp/response/internal/fixtures"
+	"github.com/yaleh/meta-cc/internal/mcp/response/recommend"
+	"github.com/yaleh/meta-cc/internal/mcp/response/shape"
 )
 
 func TestBuildFileRefResponse_SelfDescribingMetadata(t *testing.T) {
-	records := claudeFixtureRecords()
+	records := fixtures.ClaudeRecords()
 	path := CreateTempFilePath("dir080", "metadata")
 	require.NoError(t, WriteJSONLFile(path, records))
 	t.Cleanup(func() { os.Remove(path) })
@@ -24,7 +27,7 @@ func TestBuildFileRefResponse_SelfDescribingMetadata(t *testing.T) {
 
 	fileRef, ok := resp["file_ref"].(map[string]interface{})
 	require.True(t, ok)
-	assert.Equal(t, float64(ShapeSchemaVersion), float64(fileRef["schema_version"].(int)))
+	assert.Equal(t, float64(shape.ShapeSchemaVersion), float64(fileRef["schema_version"].(int)))
 
 	// Nested machine-readable shape: enough to construct jq without guessing.
 	serialized, err := json.Marshal(fileRef["shape"])
@@ -38,18 +41,18 @@ func TestBuildFileRefResponse_SelfDescribingMetadata(t *testing.T) {
 	sample, ok := fileRef["sample"].([]interface{})
 	require.True(t, ok)
 	assert.NotEmpty(t, sample)
-	assert.LessOrEqual(t, len(sample), maxSampleRecords)
+	assert.LessOrEqual(t, len(sample), shape.MaxSampleRecords)
 
 	// Recipes present and validated against the very records they ship with.
-	rawRecipes, ok := fileRef["recipes"].([]Recipe)
+	rawRecipes, ok := fileRef["recipes"].([]recommend.Recipe)
 	require.True(t, ok)
 	require.NotEmpty(t, rawRecipes)
-	require.NoError(t, ValidateRecipes(rawRecipes, records))
+	require.NoError(t, recommend.ValidateRecipes(rawRecipes, records))
 }
 
 func TestAdaptResponse_InlineAndFileRefLogicallyEqual(t *testing.T) {
 	cfg := &config.Config{Output: config.OutputConfig{InlineThreshold: DefaultInlineThresholdBytes}}
-	records := claudeFixtureRecords()
+	records := fixtures.ClaudeRecords()
 
 	inlineResp, err := AdaptResponse(cfg, records, map[string]interface{}{"output_mode": OutputModeInline}, "dir080_eq", nil)
 	require.NoError(t, err)
@@ -81,7 +84,7 @@ func TestAdaptResponse_InlineAndFileRefLogicallyEqual(t *testing.T) {
 
 	// file_ref metadata must agree with the data it transports.
 	assert.Equal(t, len(records), fileRef["line_count"].(int))
-	require.NoError(t, ValidateRecipes(fileRef["recipes"].([]Recipe), fileRecords))
+	require.NoError(t, recommend.ValidateRecipes(fileRef["recipes"].([]recommend.Recipe), fileRecords))
 }
 
 func TestAdaptResponse_FileRefMetadataAdditiveThresholdsUnchanged(t *testing.T) {
@@ -114,7 +117,7 @@ func TestBuildFileRefResponse_EmptyData(t *testing.T) {
 	require.NoError(t, err)
 
 	fileRef := resp["file_ref"].(map[string]interface{})
-	assert.Equal(t, ShapeSchemaVersion, fileRef["schema_version"],
+	assert.Equal(t, shape.ShapeSchemaVersion, fileRef["schema_version"],
 		"schema_version is always present so consumers can detect the contract")
 	assert.Nil(t, fileRef["shape"], "no shape for empty results")
 	assert.Empty(t, fileRef["sample"])
@@ -128,7 +131,7 @@ func TestBuildFileRefResponse_EmptyData(t *testing.T) {
 // only in the caller-facing envelope built by BuildFileRefResponse.
 func TestFileReferenceStructStaysLean(t *testing.T) {
 	path := CreateTempFilePath("dir080", "lean")
-	records := claudeFixtureRecords()
+	records := fixtures.ClaudeRecords()
 	require.NoError(t, WriteJSONLFile(path, records))
 	t.Cleanup(func() { os.Remove(path) })
 

@@ -371,6 +371,13 @@ func sourceAnalysisPaths(base string) ([]string, string) {
 		filepath.Join(executorDir, "sessiontools"),
 		filepath.Join(base, "..", "pipeline"),
 		filepath.Join(base, "..", "response"),
+		// The response package is likewise split into sub-packages (see the
+		// gap-routine god-package-internal-mcp-response split); adapter param
+		// reads now live in response/serialize.
+		filepath.Join(base, "..", "response", "shape"),
+		filepath.Join(base, "..", "response", "recommend"),
+		filepath.Join(base, "..", "response", "serialize"),
+		filepath.Join(base, "..", "response", "evidence"),
 		filepath.Join(base, "..", "query"),
 		filepath.Join(base, "..", "..", "analysis"),
 	}, executorDir

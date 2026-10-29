@@ -1,4 +1,4 @@
-package response
+package shape
 
 import (
 	"encoding/json"
@@ -11,8 +11,8 @@ import (
 // complete or authoritative subset of the result.
 
 const (
-	// maxSampleRecords bounds how many records a sample contains.
-	maxSampleRecords = 2
+	// MaxSampleRecords bounds how many records a sample contains.
+	MaxSampleRecords = 2
 	// maxSampleArrayElements bounds array elements retained per array.
 	maxSampleArrayElements = 2
 	// maxSampleDepth bounds object nesting in the sample.
@@ -25,19 +25,19 @@ const (
 	// minSampleStringCap is the smallest string budget the shrink loop uses.
 	minSampleStringCap = 16
 
-	// redactedMarker replaces values of sensitive-looking fields.
-	redactedMarker = "[REDACTED]"
+	// RedactedMarker replaces values of sensitive-looking fields.
+	RedactedMarker = "[REDACTED]"
 )
 
 // sensitiveKeyPatterns mark field names whose values are replaced by
-// redactedMarker. Matched case-insensitively as substrings of the field
+// RedactedMarker. Matched case-insensitively as substrings of the field
 // name, so nested keys (client_secret, X-Api-Key, sessionToken) are covered.
 var sensitiveKeyPatterns = []string{
 	"api_key", "apikey", "token", "secret", "password", "passwd",
 	"credential", "authorization", "private_key", "cookie",
 }
 
-// BuildBoundedSample selects up to maxSampleRecords representative records
+// BuildBoundedSample selects up to MaxSampleRecords representative records
 // and returns sanitized copies: sensitive fields redacted, oversized strings
 // truncated, arrays and depth capped, and the total serialization kept under
 // maxSampleTotalBytes. Deterministic: record 0 plus the record with the most
@@ -47,7 +47,7 @@ func BuildBoundedSample(records []interface{}) []interface{} {
 		return []interface{}{}
 	}
 
-	selected := make([]interface{}, 0, maxSampleRecords)
+	selected := make([]interface{}, 0, MaxSampleRecords)
 	seen := map[int]bool{}
 	for _, idx := range selectSampleIndexes(records) {
 		if seen[idx] {
@@ -126,6 +126,14 @@ func countDistinctPaths(v interface{}, depth, cap int) int {
 	}
 }
 
+// RedactRecord returns a sanitized deep copy of one result record using the
+// same redaction and string-length bounds as BuildBoundedSample, plus the
+// number of sensitive fields redacted. Evidence bundles reuse it so their
+// excerpts obey the sample contract. Inputs are never mutated.
+func RedactRecord(record interface{}) (interface{}, int) {
+	return redactAndTruncate(record, 0, maxSampleStringLen)
+}
+
 // redactAndTruncate returns a sanitized deep copy of v and the number of
 // sensitive fields redacted. Inputs are never mutated.
 func redactAndTruncate(v interface{}, depth, stringCap int) (interface{}, int) {
@@ -138,10 +146,10 @@ func redactAndTruncate(v interface{}, depth, stringCap int) (interface{}, int) {
 		redacted := 0
 		for k, child := range val {
 			if isSensitiveKey(k) {
-				if child != redactedMarker {
+				if child != RedactedMarker {
 					redacted++
 				}
-				out[k] = redactedMarker
+				out[k] = RedactedMarker
 				continue
 			}
 			sanitized, n := redactAndTruncate(child, depth+1, stringCap)

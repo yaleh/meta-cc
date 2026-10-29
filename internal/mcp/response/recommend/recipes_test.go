@@ -1,4 +1,4 @@
-package response
+package recommend
 
 import (
 	"fmt"
@@ -7,18 +7,21 @@ import (
 	"github.com/itchyny/gojq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/yaleh/meta-cc/internal/mcp/response/internal/fixtures"
+	"github.com/yaleh/meta-cc/internal/mcp/response/shape"
 )
 
 func TestGenerateRecipes_ExecuteAgainstAllFixtures(t *testing.T) {
-	fixtures := map[string][]interface{}{
-		"claude":        claudeFixtureRecords(),
-		"codex":         codexFixtureRecords(),
-		"grouped":       groupedFixtureRecords(),
-		"heterogeneous": heterogeneousFixtureRecords(),
+	cases := map[string][]interface{}{
+		"claude":        fixtures.ClaudeRecords(),
+		"codex":         fixtures.CodexRecords(),
+		"grouped":       fixtures.GroupedRecords(),
+		"heterogeneous": fixtures.HeterogeneousRecords(),
 	}
-	for name, records := range fixtures {
+	for name, records := range cases {
 		t.Run(name, func(t *testing.T) {
-			shape := DeriveResultShape(records)
+			shape := shape.DeriveResultShape(records)
 			recipes := GenerateRecipes(shape, records)
 			require.NotEmpty(t, recipes, "every fixture must yield recipes")
 
@@ -35,8 +38,8 @@ func TestGenerateRecipes_ExecuteAgainstAllFixtures(t *testing.T) {
 }
 
 func TestGenerateRecipes_ClaudeNestedArrayPaths(t *testing.T) {
-	records := claudeFixtureRecords()
-	recipes := GenerateRecipes(DeriveResultShape(records), records)
+	records := fixtures.ClaudeRecords()
+	recipes := GenerateRecipes(shape.DeriveResultShape(records), records)
 
 	jqs := map[string]bool{}
 	for _, r := range recipes {
@@ -47,8 +50,8 @@ func TestGenerateRecipes_ClaudeNestedArrayPaths(t *testing.T) {
 }
 
 func TestGenerateRecipes_GroupedTurns(t *testing.T) {
-	records := groupedFixtureRecords()
-	recipes := GenerateRecipes(DeriveResultShape(records), records)
+	records := fixtures.GroupedRecords()
+	recipes := GenerateRecipes(shape.DeriveResultShape(records), records)
 
 	jqs := map[string]bool{}
 	for _, r := range recipes {
@@ -59,8 +62,8 @@ func TestGenerateRecipes_GroupedTurns(t *testing.T) {
 }
 
 func TestGenerateRecipes_HeterogeneousUsesSafeIteration(t *testing.T) {
-	records := heterogeneousFixtureRecords()
-	recipes := GenerateRecipes(DeriveResultShape(records), records)
+	records := fixtures.HeterogeneousRecords()
+	recipes := GenerateRecipes(shape.DeriveResultShape(records), records)
 
 	sawSafe := false
 	for _, r := range recipes {
@@ -78,15 +81,15 @@ func TestGenerateRecipes_Bounded(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		wide[fmt.Sprintf("field_%02d", i)] = float64(i)
 	}
-	recipes := GenerateRecipes(DeriveResultShape([]interface{}{wide}), []interface{}{wide})
+	recipes := GenerateRecipes(shape.DeriveResultShape([]interface{}{wide}), []interface{}{wide})
 	assert.LessOrEqual(t, len(recipes), maxRecipes)
 	assert.NotEmpty(t, recipes)
 }
 
 func TestGenerateRecipes_Deterministic(t *testing.T) {
-	records := claudeFixtureRecords()
-	first := GenerateRecipes(DeriveResultShape(records), records)
-	second := GenerateRecipes(DeriveResultShape(records), records)
+	records := fixtures.ClaudeRecords()
+	first := GenerateRecipes(shape.DeriveResultShape(records), records)
+	second := GenerateRecipes(shape.DeriveResultShape(records), records)
 	require.Equal(t, len(first), len(second))
 	for i := range first {
 		assert.Equal(t, first[i], second[i])
@@ -101,7 +104,7 @@ func TestValidateRecipes_ActionableError(t *testing.T) {
 	// Unsafe iteration over mixed string/array content MUST fail validation
 	// with the recipe and record index named.
 	recipes := []Recipe{{ID: "unsafe", JQ: ".message.content[].text", Scope: "record"}}
-	err := ValidateRecipes(recipes, heterogeneousFixtureRecords())
+	err := ValidateRecipes(recipes, fixtures.HeterogeneousRecords())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsafe")
 	assert.Contains(t, err.Error(), ".message.content[].text")
