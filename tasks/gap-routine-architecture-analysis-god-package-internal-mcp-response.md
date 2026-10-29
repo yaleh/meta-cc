@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-internal-mcp-response
 title: "architecture-analysis: archguard Go Atlas flags internal/mcp/response:
   10 non-test files, 57 functions (> minFunctions=50, reason=tooManyFunctions),
   9 structs; package mixes shape "
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
