@@ -14,6 +14,21 @@ import (
 	responsepkg "github.com/yaleh/meta-cc/internal/mcp/response"
 )
 
+// marshalQueryResult is the single JSON-encode seam shared by the delegating
+// query handlers below. It forwards the delegate's error untouched and wraps
+// a marshal failure with the same message every session tool reports, so the
+// four handlers differ only in the mcquery function they call.
+func marshalQueryResult(result any, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	jsonData, err := json.Marshal(result)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal result: %w", err)
+	}
+	return string(jsonData), nil
+}
+
 // HandleCleanupTempFiles implements cleanup_temp_files.
 func HandleCleanupTempFiles(_ context.Context, _ dispatch.Dispatcher, params map[string]interface{}) (string, error) {
 	return responsepkg.ExecuteCleanupTool(params)
@@ -21,52 +36,20 @@ func HandleCleanupTempFiles(_ context.Context, _ dispatch.Dispatcher, params map
 
 // HandleGetSessionDirectory implements get_session_directory.
 func HandleGetSessionDirectory(ctx context.Context, _ dispatch.Dispatcher, params map[string]interface{}) (string, error) {
-	result, err := mcquery.HandleGetSessionDirectory(ctx, params)
-	if err != nil {
-		return "", err
-	}
-	jsonData, err := json.Marshal(result)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal result: %w", err)
-	}
-	return string(jsonData), nil
+	return marshalQueryResult(mcquery.HandleGetSessionDirectory(ctx, params))
 }
 
 // HandleInspectSessionFiles implements inspect_session_files.
 func HandleInspectSessionFiles(ctx context.Context, _ dispatch.Dispatcher, params map[string]interface{}) (string, error) {
-	result, err := mcquery.HandleInspectSessionFiles(ctx, params)
-	if err != nil {
-		return "", err
-	}
-	jsonData, err := json.Marshal(result)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal result: %w", err)
-	}
-	return string(jsonData), nil
+	return marshalQueryResult(mcquery.HandleInspectSessionFiles(ctx, params))
 }
 
 // HandleExecuteStage2Query implements execute_stage2_query.
 func HandleExecuteStage2Query(ctx context.Context, _ dispatch.Dispatcher, params map[string]interface{}) (string, error) {
-	result, err := mcquery.HandleExecuteStage2Query(ctx, params)
-	if err != nil {
-		return "", err
-	}
-	jsonData, err := json.Marshal(result)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal result: %w", err)
-	}
-	return string(jsonData), nil
+	return marshalQueryResult(mcquery.HandleExecuteStage2Query(ctx, params))
 }
 
 // HandleGetSessionMetadata implements get_session_metadata.
 func HandleGetSessionMetadata(ctx context.Context, _ dispatch.Dispatcher, params map[string]interface{}) (string, error) {
-	result, err := mcquery.HandleGetSessionMetadata(ctx, params)
-	if err != nil {
-		return "", err
-	}
-	jsonData, err := json.Marshal(result)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal result: %w", err)
-	}
-	return string(jsonData), nil
+	return marshalQueryResult(mcquery.HandleGetSessionMetadata(ctx, params))
 }
