@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-json-marshal-handler-wrappers
 title: "architecture-analysis: Four handlers (23-33, 36-46, 49-59, 62-72) are
   structurally identical 10-line delegate wrappers (call mcquery.HandleX,
   json.Marshal, wrap 'failed to marshal "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
