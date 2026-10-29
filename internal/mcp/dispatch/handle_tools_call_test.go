@@ -1,17 +1,18 @@
-package main
+package dispatch
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yaleh/meta-cc/internal/mcp/transport"
 )
 
 // TestHandleToolsCall_ValidRequest tests request structure validation
 func TestHandleToolsCall_ValidRequest(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      1,
 		Method:  "tools/call",
@@ -23,14 +24,11 @@ func TestHandleToolsCall_ValidRequest(t *testing.T) {
 		},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleToolsCall(context.Background(), req)
+	newTestDispatcher().handleToolsCall(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -48,7 +46,7 @@ func TestHandleToolsCall_ValidRequest(t *testing.T) {
 
 // TestHandleToolsCall_MissingName tests error handling for missing tool name (alternate)
 func TestHandleToolsCall_MissingName(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      2,
 		Method:  "tools/call",
@@ -57,14 +55,11 @@ func TestHandleToolsCall_MissingName(t *testing.T) {
 		},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleToolsCall(context.Background(), req)
+	newTestDispatcher().handleToolsCall(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -84,7 +79,7 @@ func TestHandleToolsCall_MissingName(t *testing.T) {
 
 // TestHandleToolsCall_NonExistentTool tests error handling for non-existent tool
 func TestHandleToolsCall_NonExistentTool(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      3,
 		Method:  "tools/call",
@@ -96,14 +91,11 @@ func TestHandleToolsCall_NonExistentTool(t *testing.T) {
 		},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleToolsCall(context.Background(), req)
+	newTestDispatcher().handleToolsCall(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -125,7 +117,7 @@ func TestHandleToolsCall_NonExistentTool(t *testing.T) {
 
 // TestHandleToolsCall_ArgumentDefaults tests that missing arguments are handled
 func TestHandleToolsCall_ArgumentDefaults(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      4,
 		Method:  "tools/call",
@@ -135,14 +127,11 @@ func TestHandleToolsCall_ArgumentDefaults(t *testing.T) {
 		},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleToolsCall(context.Background(), req)
+	newTestDispatcher().handleToolsCall(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -160,7 +149,7 @@ func TestHandleToolsCall_ArgumentDefaults(t *testing.T) {
 
 // TestHandleToolsCall_ResponseTiming tests that execution completes quickly
 func TestHandleToolsCall_ResponseTiming(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      5,
 		Method:  "tools/call",
@@ -172,13 +161,10 @@ func TestHandleToolsCall_ResponseTiming(t *testing.T) {
 		},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
 	start := time.Now()
-	handleToolsCall(context.Background(), req)
+	newTestDispatcher().handleToolsCall(context.Background(), req)
 	elapsed := time.Since(start)
 
 	// Execution should complete reasonably fast (<5 seconds even with command execution)
@@ -186,7 +172,7 @@ func TestHandleToolsCall_ResponseTiming(t *testing.T) {
 		t.Errorf("execution took too long: %v", elapsed)
 	}
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}

@@ -1,45 +1,49 @@
-package main
+package transport_test
 
 import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yaleh/meta-cc/internal/mcp/dispatch"
+	"github.com/yaleh/meta-cc/internal/mcp/transport"
 )
 
-func TestMain(m *testing.M) {
-	os.Exit(m.Run())
-}
-
 // scannerDefaultMaxTokenSize is the implicit 64 KiB cap bufio.Scanner applied
-// before serveRequests replaced it. A frame at or beyond it used to make
+// before ServeRequests replaced it. A frame at or beyond it used to make
 // Scan() fail, ending the read loop and killing the server.
 const scannerDefaultMaxTokenSize = 64 * 1024
 
-// captureStdout swaps the package's outputWriter for a buffer for the duration
-// of fn (the idiom the other tests in this package use) and returns what was
-// written to it.
+// newHandler returns the real MCP dispatcher. These tests exercise the read
+// loop end to end: the initialize and parse-error paths never reach the tool
+// executor, so a nil executor is sufficient.
+func newHandler() transport.Handler {
+	return dispatch.New(nil, nil).HandleRequest
+}
+
+// captureStdout swaps the transport writer for a buffer for the duration of fn
+// and returns what was written to it.
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
 	var buf strings.Builder
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	orig := transport.OutputWriter
+	transport.OutputWriter = &buf
+	defer func() { transport.OutputWriter = orig }()
 	fn()
 	return buf.String()
 }
 
 // decodeResponses decodes the newline-delimited JSON-RPC responses a read loop
 // wrote to stdout.
-func decodeResponses(t *testing.T, raw string) []JSONRPCResponse {
+func decodeResponses(t *testing.T, raw string) []transport.JSONRPCResponse {
 	t.Helper()
-	var out []JSONRPCResponse
+	var out []transport.JSONRPCResponse
 	dec := json.NewDecoder(strings.NewReader(raw))
 	for {
-		var resp JSONRPCResponse
+		var resp transport.JSONRPCResponse
 		err := dec.Decode(&resp)
 		if errors.Is(err, io.EOF) {
 			return out
@@ -80,14 +84,14 @@ func TestServeRequests_OversizedFrameKeepsServing(t *testing.T) {
 
 	var serveErr error
 	raw := captureStdout(t, func() {
-		serveErr = serveRequests(strings.NewReader(input), maxRequestLineBytes)
+		serveErr = transport.ServeRequests(strings.NewReader(input), transport.MaxRequestLineBytes, newHandler())
 	})
 
 	// "Does not drop into the EOF path": the loop returned cleanly at EOF
 	// rather than reporting a terminal read error, and it did not emit the
 	// -32603 input-error response that path writes.
 	if serveErr != nil {
-		t.Fatalf("oversized frame terminated the read loop: serveRequests returned %v", serveErr)
+		t.Fatalf("oversized frame terminated the read loop: ServeRequests returned %v", serveErr)
 	}
 
 	responses := decodeResponses(t, raw)
@@ -113,7 +117,7 @@ func TestServeRequests_OversizedFrameKeepsServing(t *testing.T) {
 }
 
 // TestServeRequests_FrameOverBoundIsRejectedPerRequest covers the branch the
-// real maxRequestLineBytes (64 MiB) is too large to reach in a unit test: a
+// real MaxRequestLineBytes (64 MiB) is too large to reach in a unit test: a
 // frame beyond the bound is rejected with a JSON-RPC error for that frame
 // alone, and the next frame is still served.
 func TestServeRequests_FrameOverBoundIsRejectedPerRequest(t *testing.T) {
@@ -125,11 +129,11 @@ func TestServeRequests_FrameOverBoundIsRejectedPerRequest(t *testing.T) {
 
 	var serveErr error
 	raw := captureStdout(t, func() {
-		serveErr = serveRequests(strings.NewReader(input), bound)
+		serveErr = transport.ServeRequests(strings.NewReader(input), bound, newHandler())
 	})
 
 	if serveErr != nil {
-		t.Fatalf("over-bound frame terminated the read loop: serveRequests returned %v", serveErr)
+		t.Fatalf("over-bound frame terminated the read loop: ServeRequests returned %v", serveErr)
 	}
 
 	responses := decodeResponses(t, raw)
@@ -164,14 +168,15 @@ func TestServeRequests_OverlongLineTailDoesNotSwallowNextFrame(t *testing.T) {
 
 	var serveErr error
 	raw := captureStdout(t, func() {
-		serveErr = serveRequests(
+		serveErr = transport.ServeRequests(
 			strings.NewReader(overlong+"\n"+initializeFrame(t, 7, 0)+"\n"),
 			bound,
+			newHandler(),
 		)
 	})
 
 	if serveErr != nil {
-		t.Fatalf("serveRequests returned %v, want nil", serveErr)
+		t.Fatalf("ServeRequests returned %v, want nil", serveErr)
 	}
 
 	responses := decodeResponses(t, raw)
@@ -204,11 +209,11 @@ func TestServeRequests_NormalFrameHandlingUnchanged(t *testing.T) {
 
 	var serveErr error
 	raw := captureStdout(t, func() {
-		serveErr = serveRequests(strings.NewReader(input), maxRequestLineBytes)
+		serveErr = transport.ServeRequests(strings.NewReader(input), transport.MaxRequestLineBytes, newHandler())
 	})
 
 	if serveErr != nil {
-		t.Fatalf("serveRequests returned %v, want nil", serveErr)
+		t.Fatalf("ServeRequests returned %v, want nil", serveErr)
 	}
 
 	responses := decodeResponses(t, raw)
@@ -245,11 +250,11 @@ func TestServeRequests_NormalFrameHandlingUnchanged(t *testing.T) {
 func TestServeRequests_FinalLineWithoutNewlineIsServed(t *testing.T) {
 	var serveErr error
 	raw := captureStdout(t, func() {
-		serveErr = serveRequests(strings.NewReader(`{"jsonrpc":"2.0","id":9,"method":"initialize","params":{}}`), maxRequestLineBytes)
+		serveErr = transport.ServeRequests(strings.NewReader(`{"jsonrpc":"2.0","id":9,"method":"initialize","params":{}}`), transport.MaxRequestLineBytes, newHandler())
 	})
 
 	if serveErr != nil {
-		t.Fatalf("serveRequests returned %v, want nil", serveErr)
+		t.Fatalf("ServeRequests returned %v, want nil", serveErr)
 	}
 	responses := decodeResponses(t, raw)
 	if len(responses) != 1 {

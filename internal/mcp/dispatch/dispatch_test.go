@@ -1,4 +1,4 @@
-package main
+package dispatch
 
 import (
 	"bytes"
@@ -6,25 +6,41 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/mcp/executor"
+	"github.com/yaleh/meta-cc/internal/mcp/schema"
+	"github.com/yaleh/meta-cc/internal/mcp/tools"
+	"github.com/yaleh/meta-cc/internal/mcp/transport"
 	"github.com/yaleh/meta-cc/internal/version"
 )
 
+func newTestDispatcher() *Dispatcher {
+	return New(executor.NewToolExecutor(), nil)
+}
+
+// captureOutput redirects the transport writer to a buffer for the duration of
+// the test.
+func captureOutput(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	buf := &bytes.Buffer{}
+	orig := transport.OutputWriter
+	transport.OutputWriter = buf
+	t.Cleanup(func() { transport.OutputWriter = orig })
+	return buf
+}
+
 func TestHandleInitialize(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      1,
 		Method:  "initialize",
 		Params:  map[string]interface{}{},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleInitialize(context.Background(), req)
+	newTestDispatcher().handleInitialize(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -58,21 +74,18 @@ func TestHandleInitialize(t *testing.T) {
 // truth for the current release version (DIR-025). If this ever drifts
 // (e.g. someone reintroduces a hardcoded literal), this test fails.
 func TestHandleInitialize_ServerInfoMatchesCanonicalVersion(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      1,
 		Method:  "initialize",
 		Params:  map[string]interface{}{},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleInitialize(context.Background(), req)
+	newTestDispatcher().handleInitialize(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -96,21 +109,18 @@ func TestHandleInitialize_ServerInfoMatchesCanonicalVersion(t *testing.T) {
 }
 
 func TestHandleToolsList(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      2,
 		Method:  "tools/list",
 		Params:  map[string]interface{}{},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleToolsList(context.Background(), req)
+	newTestDispatcher().handleToolsList(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -157,21 +167,18 @@ func TestHandleToolsList(t *testing.T) {
 }
 
 func TestHandleRequest_UnknownMethod(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      3,
 		Method:  "unknown/method",
 		Params:  map[string]interface{}{},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleRequest(req)
+	newTestDispatcher().HandleRequest(req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -186,18 +193,15 @@ func TestHandleRequest_UnknownMethod(t *testing.T) {
 }
 
 func TestWriteResponse(t *testing.T) {
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
 	result := map[string]interface{}{
 		"test": "value",
 	}
 
-	writeResponse(123, result)
+	transport.WriteResponse(123, result)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -226,14 +230,11 @@ func TestWriteResponse(t *testing.T) {
 }
 
 func TestWriteError(t *testing.T) {
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	writeError(456, -32600, "Invalid Request")
+	transport.WriteError(456, -32600, "Invalid Request")
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -261,7 +262,7 @@ func TestWriteError(t *testing.T) {
 }
 
 func TestHandleToolsCall_MissingToolName(t *testing.T) {
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      1,
 		Method:  "tools/call",
@@ -271,14 +272,11 @@ func TestHandleToolsCall_MissingToolName(t *testing.T) {
 		},
 	}
 
-	var buf bytes.Buffer
-	origStdout := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origStdout }()
+	buf := captureOutput(t)
 
-	handleToolsCall(context.Background(), req)
+	newTestDispatcher().handleToolsCall(context.Background(), req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse response: %v", err)
 	}
@@ -313,21 +311,18 @@ func TestHandleRequest_AllMethods(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := JSONRPCRequest{
+			req := transport.JSONRPCRequest{
 				JSONRPC: "2.0",
 				ID:      1,
 				Method:  tt.method,
 				Params:  map[string]interface{}{},
 			}
 
-			var buf bytes.Buffer
-			origStdout := outputWriter
-			outputWriter = &buf
-			defer func() { outputWriter = origStdout }()
+			buf := captureOutput(t)
 
-			handleRequest(req)
+			newTestDispatcher().HandleRequest(req)
 
-			var resp JSONRPCResponse
+			var resp transport.JSONRPCResponse
 			if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 				t.Fatalf("failed to parse response: %v", err)
 			}
@@ -349,19 +344,14 @@ func TestHandleRequest_AllMethods(t *testing.T) {
 // guard: a panic raised anywhere inside request handling must be recovered and
 // turned into a JSON-RPC internal-error response, not crash the process. A nil
 // executor forces a deterministic nil-pointer dereference inside
-// handleToolsCall (executor.ExecuteTool reads the embedded *execpkg.ToolExecutor
-// field on a nil receiver), exercising the real dispatch → recover path.
+// handleToolsCall, exercising the real dispatch → recover path.
 func TestHandleRequest_RecoversFromPanic(t *testing.T) {
-	var buf bytes.Buffer
-	origWriter := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origWriter }()
+	buf := captureOutput(t)
 
-	origExecutor := executor
-	executor = nil // force a panic inside handleToolsCall
-	defer func() { executor = origExecutor }()
+	d := newTestDispatcher()
+	d.Executor = nil // force a panic inside handleToolsCall
 
-	req := JSONRPCRequest{
+	req := transport.JSONRPCRequest{
 		JSONRPC: "2.0",
 		ID:      99,
 		Method:  "tools/call",
@@ -374,12 +364,12 @@ func TestHandleRequest_RecoversFromPanic(t *testing.T) {
 	// Must not let the panic escape.
 	defer func() {
 		if r := recover(); r != nil {
-			t.Fatalf("handleRequest let a panic escape the dispatch guard: %v", r)
+			t.Fatalf("HandleRequest let a panic escape the dispatch guard: %v", r)
 		}
 	}()
-	handleRequest(req)
+	d.HandleRequest(req)
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("expected a JSON-RPC error response after recovered panic, got parse error: %v (raw=%q)", err, buf.String())
 	}
@@ -398,14 +388,11 @@ func TestHandleRequest_RecoversFromPanic(t *testing.T) {
 // isolation: it must emit a well-formed JSON-RPC -32603 error carrying the
 // request id and a message describing the recovered value.
 func TestWritePanicError(t *testing.T) {
-	var buf bytes.Buffer
-	origWriter := outputWriter
-	outputWriter = &buf
-	defer func() { outputWriter = origWriter }()
+	buf := captureOutput(t)
 
-	writePanicError(7, "tools/call", "runtime error: slice bounds out of range")
+	transport.WritePanicError(7, "tools/call", "runtime error: slice bounds out of range")
 
-	var resp JSONRPCResponse
+	var resp transport.JSONRPCResponse
 	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to parse panic error response: %v", err)
 	}
@@ -424,12 +411,12 @@ func TestWritePanicError(t *testing.T) {
 }
 
 func TestQuerySessionContentHasOutputWarning(t *testing.T) {
-	tools := getToolDefinitions()
+	defs := tools.GetToolDefinitions()
 
-	var querySessionContentTool *Tool
-	for _, tool := range tools {
-		if tool.Name == "query_session_content" {
-			querySessionContentTool = &tool
+	var querySessionContentTool *schema.Tool
+	for i := range defs {
+		if defs[i].Name == "query_session_content" {
+			querySessionContentTool = &defs[i]
 			break
 		}
 	}

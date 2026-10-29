@@ -568,6 +568,7 @@ func TestParseJSONL(t *testing.T) {
 
 // Test DataToJSONL function (now in pipeline package)
 func TestDataToJSONL(t *testing.T) {
+	executor := NewToolExecutor()
 	tests := []struct {
 		name      string
 		data      []interface{}

@@ -360,6 +360,8 @@ func BenchmarkLargeQueryFileWrite(b *testing.B) {
 		"output_mode": "file_ref",
 	}
 
+	cfg, _ := config.Load()
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		response, err := adaptResponse(cfg, data, params, "query_session_signals", nil)
