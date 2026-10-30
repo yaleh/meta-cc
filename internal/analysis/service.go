@@ -608,13 +608,19 @@ func (s *Service) AnalyzeErrors(args map[string]interface{}) (string, error) {
 	return marshalResult(result)
 }
 
-// QualityScan implements the quality_scan MCP tool.
-// QualityScan's result is already aggregate-only (four scored dimensions,
-// no per-item example text); the stats_only short-circuit
-// (analyzer.QualityScanStatsOnly) exists so this method still honors the
-// documented stats_only contract explicitly rather than silently ignoring it
-// (DIR-042).
-func (s *Service) QualityScan(args map[string]interface{}) (string, error) {
+// runAggregate collapses the pipeline shared by the aggregate-only tools:
+// load session data → clip to the requested time window → dispatch to either
+// the stats_only aggregation or the full analyzer → attach load warnings →
+// marshal the result. T is the tool's result type; each tool's Stats type
+// aliases its full result type, so statsOnly and full agree on T.
+func runAggregate[T any](
+	s *Service,
+	args map[string]interface{},
+	statsOnly func([]types.SessionEntry, []types.ToolCall) (T, error),
+	full func([]types.SessionEntry, []types.ToolCall) (T, error),
+	setWarnings func(T, []string),
+	label string,
+) (string, error) {
 	entries, toolCalls, warnings, err := s.loadData(args)
 	if err != nil {
 		return "", fmt.Errorf("failed to load session data: %w", err)
@@ -623,20 +629,39 @@ func (s *Service) QualityScan(args map[string]interface{}) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	var result T
 	if boolArg(args, "stats_only") {
-		stats, err := analyzer.QualityScanStatsOnly(entries, toolCalls)
-		if err != nil {
-			return "", fmt.Errorf("quality scan failed: %w", err)
-		}
-		stats.Warnings = warnings
-		return marshalResult(stats)
+		result, err = statsOnly(entries, toolCalls)
+	} else {
+		result, err = full(entries, toolCalls)
 	}
-	result, err := s.analyzers.QualityScanner.QualityScan(entries, toolCalls)
 	if err != nil {
-		return "", fmt.Errorf("quality scan failed: %w", err)
+		return "", fmt.Errorf("%s failed: %w", label, err)
 	}
-	result.Warnings = warnings
+	setWarnings(result, warnings)
 	return marshalResult(result)
+}
+
+// setQualityScanWarnings and setWorkPatternsWarnings attach load warnings to
+// their tool's aggregate result. The two result structs are distinct types, so
+// the field assignment cannot be shared.
+func setQualityScanWarnings(result *analyzer.QualityScanResult, warnings []string) {
+	result.Warnings = warnings
+}
+
+func setWorkPatternsWarnings(result *analyzer.WorkPatternsResult, warnings []string) {
+	result.Warnings = warnings
+}
+
+// QualityScan implements the quality_scan MCP tool.
+// QualityScan's result is already aggregate-only (four scored dimensions,
+// no per-item example text); the stats_only short-circuit
+// (analyzer.QualityScanStatsOnly) exists so this method still honors the
+// documented stats_only contract explicitly rather than silently ignoring it
+// (DIR-042).
+func (s *Service) QualityScan(args map[string]interface{}) (string, error) {
+	return runAggregate(s, args, analyzer.QualityScanStatsOnly,
+		s.analyzers.QualityScanner.QualityScan, setQualityScanWarnings, "quality scan")
 }
 
 // GetWorkPatterns implements the get_work_patterns MCP tool.
@@ -646,28 +671,8 @@ func (s *Service) QualityScan(args map[string]interface{}) (string, error) {
 // exists so this method still honors the documented stats_only contract
 // explicitly rather than silently ignoring it (DIR-042).
 func (s *Service) GetWorkPatterns(args map[string]interface{}) (string, error) {
-	entries, toolCalls, warnings, err := s.loadData(args)
-	if err != nil {
-		return "", fmt.Errorf("failed to load session data: %w", err)
-	}
-	entries, toolCalls, err = applyTimeWindow(entries, toolCalls, args)
-	if err != nil {
-		return "", err
-	}
-	if boolArg(args, "stats_only") {
-		stats, err := analyzer.GetWorkPatternsStatsOnly(entries, toolCalls)
-		if err != nil {
-			return "", fmt.Errorf("get work patterns failed: %w", err)
-		}
-		stats.Warnings = warnings
-		return marshalResult(stats)
-	}
-	result, err := s.analyzers.WorkPatterns.GetWorkPatterns(entries, toolCalls)
-	if err != nil {
-		return "", fmt.Errorf("get work patterns failed: %w", err)
-	}
-	result.Warnings = warnings
-	return marshalResult(result)
+	return runAggregate(s, args, analyzer.GetWorkPatternsStatsOnly,
+		s.analyzers.WorkPatterns.GetWorkPatterns, setWorkPatternsWarnings, "get work patterns")
 }
 
 // timelineAutoStatsThreshold is the entry count above which get_timeline switches to
