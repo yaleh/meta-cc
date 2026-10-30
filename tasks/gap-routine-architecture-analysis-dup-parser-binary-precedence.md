@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-parser-binary-precedence
 title: "architecture-analysis: Go AST normalized-body scan: parseOr (34-53) and
   parseAnd (55-74) are 20-line/13-statement Type-2 clones differing only in
   keyword (OR/AND), sub-parser (pars"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -30,6 +30,15 @@ Go AST normalized-body scan: parseOr (34-53) and parseAnd (55-74) are 20-line/13
 ## Requested action
 Extract parseBinaryLevel(next func() (Expression,error), keyword, op string) and make parseOr/parseAnd one-line specializations; AC: parser tests pass and the duplicated loop exists once.
 
+## 处置结论
+已修复。`parseOr`/`parseAnd` 原为 20 行/13 语句 Type-2 克隆（仅 keyword、sub-parser、operator literal 不同），现抽取 `parseBinaryLevel(next func() (Expression, error), keyword, op string)`，二者成为单行特化；重复的二元解析循环在全文件中只存在一处（`parser.go:44`）。不是「已有机制在管」，也不存在未处置的失败步骤。
+
+## 复核实跑
+- `go test ./internal/filter/` → `ok github.com/yaleh/meta-cc/internal/filter`
+- `grep -n "for p.matchKeyword" internal/filter/parser.go` → 仅 `44: for p.matchKeyword(keyword)`
+- `parseOr` / `parseAnd` 各 3 行，均为 `return p.parseBinaryLevel(...)` 单行特化
+- L_D: codeAdded=14 codeDeleted=23 duplicate_loop_sites_after=1 window=develop...HEAD（源码 `internal/filter/parser.go`，不含任务记录文件）
+
 ## Effect Prediction
 - metric: concept_recurs_after_merge
 - expected: false
@@ -37,12 +46,12 @@ Extract parseBinaryLevel(next func() (Expression,error), keyword, op string) and
 - recorded_at: 2026-10-30T17:26:23.335Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-parser-binary-precedence`（routine `architecture-analysis`，runId `architecture-analysis-1793381183335`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-parser-binary-precedence`（routine `architecture-analysis`，runId `architecture-analysis-1793381183335`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
 - `internal/filter/parser.go`

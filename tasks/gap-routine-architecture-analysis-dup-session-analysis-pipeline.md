@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-session-analysis-pipeline
 title: "architecture-analysis: Go AST normalized-body scan: QualityScan
   (617-640) and GetWorkPatterns (648-671) are 24-line/23-statement Type-2 clones
   (loadData -> applyTimeWindow -> stats"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -37,12 +37,18 @@ Extract runAggregate(analyzerFn, statsOnlyFn, label) and collapse both methods t
 - recorded_at: 2026-10-30T17:26:23.335Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-session-analysis-pipeline`（routine `architecture-analysis`，runId `architecture-analysis-1793381183335`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-session-analysis-pipeline`（routine `architecture-analysis`，runId `architecture-analysis-1793381183335`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## Execution record
+- 复核：finding 属实 —— `QualityScan` 与 `GetWorkPatterns` 各含 24 行同形流水线（loadData → applyTimeWindow → stats_only 分支 → analyzer 调用 → Warnings → marshalResult），差异仅在分析器函数与错误标签。
+- 处置：已在 `internal/analysis/service.go` 抽出泛型 `runAggregate`，两个方法体均收敛为 1 条 return 委派语句（body statements 1 ≤ 3），stats_only 仍绕过注入分析器、load warnings 仍写回结果。
+- 验证：`go test ./internal/analysis/...` → `ok github.com/yaleh/meta-cc/internal/analysis 1.959s`；`go build ./...` → OK；`go vet ./internal/analysis/...` → OK（commit 58c9fb1）。
+- L_D duplication: shared_runAggregate_sites=1 duplicate_pipeline_blocks_after=0 body_statements_per_method=1 codeAdded=43 codeDeleted=38 window=develop...HEAD（源码 internal/analysis/service.go，不含任务记录文件）
 
 ## Touches
 - `internal/analysis/service.go`
