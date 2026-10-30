@@ -379,6 +379,13 @@ func sourceAnalysisPaths(base string) ([]string, string) {
 		filepath.Join(base, "..", "response", "serialize"),
 		filepath.Join(base, "..", "response", "evidence"),
 		filepath.Join(base, "..", "query"),
+		// The query package is likewise split into sub-packages (see the
+		// gap-routine coupling-hub-internal-mcp-query split); handler argument
+		// reads now live in query/stage, with data shaping in query/discovery
+		// and the jq engine in query/engine.
+		filepath.Join(base, "..", "query", "stage"),
+		filepath.Join(base, "..", "query", "discovery"),
+		filepath.Join(base, "..", "query", "engine"),
 		filepath.Join(base, "..", "..", "analysis"),
 	}, executorDir
 }

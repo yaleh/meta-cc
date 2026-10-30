@@ -1,4 +1,4 @@
-package query
+package engine
 
 import (
 	"bufio"
