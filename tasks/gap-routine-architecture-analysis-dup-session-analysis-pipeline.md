@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-session-analysis-pipeline
 title: "architecture-analysis: Go AST normalized-body scan: QualityScan
   (617-640) and GetWorkPatterns (648-671) are 24-line/23-statement Type-2 clones
   (loadData -> applyTimeWindow -> stats"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
