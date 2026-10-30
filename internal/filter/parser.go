@@ -31,19 +31,23 @@ func (p *ExpressionParser) parse() (Expression, error) {
 	return p.parseOr()
 }
 
-func (p *ExpressionParser) parseOr() (Expression, error) {
-	left, err := p.parseAnd()
+// parseBinaryLevel parses a left-associative chain of one binary keyword level.
+// next parses a single operand at the level below; keyword is the operator
+// keyword matched between operands; op is the Operator recorded on the
+// resulting BinaryExpression.
+func (p *ExpressionParser) parseBinaryLevel(next func() (Expression, error), keyword, op string) (Expression, error) {
+	left, err := next()
 	if err != nil {
 		return nil, err
 	}
 
-	for p.matchKeyword("OR") {
-		right, err := p.parseAnd()
+	for p.matchKeyword(keyword) {
+		right, err := next()
 		if err != nil {
 			return nil, err
 		}
 		left = &BinaryExpression{
-			Operator: "OR",
+			Operator: op,
 			Left:     left,
 			Right:    right,
 		}
@@ -52,25 +56,12 @@ func (p *ExpressionParser) parseOr() (Expression, error) {
 	return left, nil
 }
 
+func (p *ExpressionParser) parseOr() (Expression, error) {
+	return p.parseBinaryLevel(p.parseAnd, "OR", "OR")
+}
+
 func (p *ExpressionParser) parseAnd() (Expression, error) {
-	left, err := p.parseUnary()
-	if err != nil {
-		return nil, err
-	}
-
-	for p.matchKeyword("AND") {
-		right, err := p.parseUnary()
-		if err != nil {
-			return nil, err
-		}
-		left = &BinaryExpression{
-			Operator: "AND",
-			Left:     left,
-			Right:    right,
-		}
-	}
-
-	return left, nil
+	return p.parseBinaryLevel(p.parseUnary, "AND", "AND")
 }
 
 func (p *ExpressionParser) parseUnary() (Expression, error) {

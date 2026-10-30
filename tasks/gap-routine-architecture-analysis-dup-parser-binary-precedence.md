@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-parser-binary-precedence
 title: "architecture-analysis: Go AST normalized-body scan: parseOr (34-53) and
   parseAnd (55-74) are 20-line/13-statement Type-2 clones differing only in
   keyword (OR/AND), sub-parser (pars"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
