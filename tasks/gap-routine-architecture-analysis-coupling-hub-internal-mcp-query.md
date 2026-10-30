@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-coupling-hub-internal-mcp-query
 title: "architecture-analysis: internal/mcp/query is a bidirectional hub:
   fanIn=7 AND fanOut=11, 1,481 non-test LOC in 2 files (query.go 655, stage.go
   826), 27 package-level functions (38 "
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
