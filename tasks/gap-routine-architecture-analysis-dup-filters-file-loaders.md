@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-filters-file-loaders
 title: "architecture-analysis: internal/mcp/filters re-implements GetJSONLFiles
   verbatim (same ReadDir/Ext/Info/modTime sort) and LoadTurnsForSession minus
   the session.Normalizer step, so "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
