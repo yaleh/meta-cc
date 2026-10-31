@@ -1,12 +1,9 @@
 package engine
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -18,9 +15,8 @@ import (
 	"github.com/itchyny/gojq"
 
 	"github.com/yaleh/meta-cc/internal/locator"
-	"github.com/yaleh/meta-cc/internal/parser"
 	querycommon "github.com/yaleh/meta-cc/internal/query/common"
-	"github.com/yaleh/meta-cc/internal/session"
+	"github.com/yaleh/meta-cc/internal/query/stream"
 )
 
 // ParsedTimeRange specifies optional lower and upper bounds for timestamp filtering.
@@ -230,82 +226,33 @@ func (e *QueryExecutor) ProcessFileWithTimeRange(ctx context.Context, filepath s
 // processFile is the shared implementation behind ProcessFile and
 // ProcessFileWithTimeRange. A nil tr disables timestamp filtering.
 func (e *QueryExecutor) processFile(ctx context.Context, filepath string, code *gojq.Code, tr *ParsedTimeRange) ([]interface{}, error) {
-	file, err := os.Open(filepath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file %s: %w", filepath, err)
-	}
-	defer file.Close()
-
 	var results []interface{}
-	r := bufio.NewReader(file)
-	normalizer := session.NewNormalizer()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return results, nil
-		default:
-		}
-
-		rawLine, _, readErr := parser.ReadLineFiltered(r, parser.StrategyDefault)
-		trimmed := bytes.TrimSpace(rawLine)
-		if len(trimmed) == 0 {
-			if readErr == io.EOF {
-				break
-			}
-			if readErr != nil {
-				return results, fmt.Errorf("error reading file %s: %w", filepath, readErr)
-			}
-			continue
-		}
-
-		var rawEntry map[string]interface{}
-		if err := json.Unmarshal(trimmed, &rawEntry); err != nil {
-			if readErr == io.EOF {
-				break
-			}
-			if readErr != nil {
-				return results, fmt.Errorf("error reading file %s: %w", filepath, readErr)
-			}
-			continue
-		}
-
-		for _, entry := range normalizer.NormalizeRecord(rawEntry) {
-			if tr != nil && (tr.Since != nil || tr.Until != nil) {
-				if ts, ok := entry["timestamp"].(string); ok {
-					if t, err := time.Parse(time.RFC3339, ts); err == nil {
-						if tr.Since != nil && t.Before(*tr.Since) {
-							continue
-						}
-						if tr.Until != nil && !t.Before(*tr.Until) {
-							continue
-						}
+	// The JSONL→normalized-record stream and the gojq run/next loop are the
+	// shared implementations in internal/query/stream; this engine keeps only
+	// its per-record time-range filter and query-runner semantics.
+	err := stream.Scan(ctx, filepath, stream.Options{Malformed: stream.MalformedSkip}, func(entry stream.Record) bool {
+		if tr != nil && (tr.Since != nil || tr.Until != nil) {
+			if ts, ok := entry["timestamp"].(string); ok {
+				if t, parseErr := time.Parse(time.RFC3339, ts); parseErr == nil {
+					if tr.Since != nil && t.Before(*tr.Since) {
+						return true
+					}
+					if tr.Until != nil && !t.Before(*tr.Until) {
+						return true
 					}
 				}
 			}
-
-			iter := code.Run(entry)
-			for {
-				value, ok := iter.Next()
-				if !ok {
-					break
-				}
-				if err, ok := value.(error); ok {
-					_ = err
-					continue
-				}
-				results = append(results, value)
-			}
 		}
 
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			return results, fmt.Errorf("error reading file %s: %w", filepath, readErr)
-		}
+		results, _, _ = stream.Drain(code.Run(entry), results, 0, nil)
+		return true
+	})
+	// A cancelled context stops the scan but is not a read failure: the caller
+	// keeps the partial results collected so far.
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return nil, err
 	}
-
 	return results, nil
 }
 
@@ -530,46 +477,16 @@ func LoadTurnsForSession(baseDir, sessionID string) ([]interface{}, error) {
 	for _, file := range files {
 		var turns []interface{}
 
-		f, err := os.Open(file)
-		if err != nil {
-			continue
-		}
-
-		r := bufio.NewReader(f)
-		normalizer := session.NewNormalizer()
-		for {
-			line, skipped, readErr := parser.ReadLineFiltered(r, parser.StrategyDefault)
-			if skipped {
-				if readErr == io.EOF {
-					break
-				}
-				continue
+		// Per-file read failures are skipped (turns collected so far are still
+		// returned), matching the pre-delegation behavior. The JSONL →
+		// normalized-record loop is the shared stream.Scan implementation.
+		_ = stream.Scan(context.Background(), file, stream.Options{Malformed: stream.MalformedSkip}, func(record stream.Record) bool {
+			sid, _ := record["sessionId"].(string)
+			if sid == sessionID {
+				turns = append(turns, record)
 			}
-			if len(line) > 0 {
-				lineStr := string(line)
-				if len(lineStr) > 0 && lineStr[len(lineStr)-1] == '\n' {
-					lineStr = lineStr[:len(lineStr)-1]
-				}
-				if lineStr != "" {
-					var obj map[string]interface{}
-					if err := json.Unmarshal([]byte(lineStr), &obj); err == nil {
-						for _, normalized := range normalizer.NormalizeRecord(obj) {
-							sid, _ := normalized["sessionId"].(string)
-							if sid == sessionID {
-								turns = append(turns, normalized)
-							}
-						}
-					}
-				}
-			}
-			if readErr == io.EOF {
-				break
-			}
-			if readErr != nil {
-				break
-			}
-		}
-		f.Close()
+			return true
+		})
 
 		if len(turns) > 0 {
 			return turns, nil

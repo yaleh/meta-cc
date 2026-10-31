@@ -1,19 +1,15 @@
 package engine
 
 import (
-	"bufio"
-	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/itchyny/gojq"
 
-	"github.com/yaleh/meta-cc/internal/parser"
 	querycommon "github.com/yaleh/meta-cc/internal/query/common"
-	"github.com/yaleh/meta-cc/internal/session"
+	"github.com/yaleh/meta-cc/internal/query/stream"
 )
 
 const (
@@ -184,33 +180,27 @@ func streamFilesWithJQ(files []string, compiled *gojq.Query, limit int) ([]inter
 		metadata.TotalRecordsScanned += len(records)
 		diag.RecordsScanned += len(records)
 
-		iter := compiled.Run(records)
-		for {
-			if limit > 0 && metadata.ResultsReturned >= limit {
-				metadata.Truncated = true
-				diag.Truncated = true
-				diag.MatchesReturned = len(results)
-				return results, metadata, diag, nil
-			}
+		// The gojq run/next/limit loop lives in the shared stream package so
+		// this engine and the MCP query engine cannot drift apart.
+		drained, truncated, drainErr := stream.Drain(
+			compiled.Run(records),
+			results,
+			limit,
+			func(runErr error) error {
+				return fmt.Errorf("jq execution error: %w", runErr)
+			},
+		)
+		if drainErr != nil {
+			return nil, nil, nil, drainErr
+		}
+		results = drained
+		metadata.ResultsReturned = len(results)
 
-			value, ok := iter.Next()
-			if !ok {
-				break
-			}
-
-			if err, ok := value.(error); ok {
-				return nil, nil, nil, fmt.Errorf("jq execution error: %w", err)
-			}
-
-			results = append(results, value)
-			metadata.ResultsReturned++
-
-			if limit > 0 && metadata.ResultsReturned >= limit {
-				metadata.Truncated = true
-				diag.Truncated = true
-				diag.MatchesReturned = len(results)
-				return results, metadata, diag, nil
-			}
+		if truncated {
+			metadata.Truncated = true
+			diag.Truncated = true
+			diag.MatchesReturned = len(results)
+			return results, metadata, diag, nil
 		}
 	}
 
@@ -349,74 +339,16 @@ func recordTypeKey(rec interface{}) string {
 
 // readJSONLFileBounded reads and normalizes up to max records from a JSONL
 // file, stopping once the cap is reached so the Stage 2 preflight stays
-// bounded even for very large session files.
+// bounded even for very large session files. Malformed lines are skipped.
 func readJSONLFileBounded(filepath string, max int) ([]interface{}, error) {
-	file, err := os.Open(filepath)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	r := bufio.NewReader(file)
-	rawMessages, err := parser.ReadAllFiltered(r, parser.StrategyDefault)
-	if err != nil {
-		return nil, fmt.Errorf("error reading file: %w", err)
-	}
-
-	records := make([]interface{}, 0, max)
-	normalizer := session.NewNormalizer()
-	for _, raw := range rawMessages {
-		if len(records) >= max {
-			break
-		}
-		line := strings.TrimSpace(string(raw))
-		if line == "" {
-			continue
-		}
-		var record map[string]interface{}
-		if err := json.Unmarshal([]byte(line), &record); err != nil {
-			continue
-		}
-		for _, normalized := range normalizer.NormalizeRecord(record) {
-			records = append(records, normalized)
-			if len(records) >= max {
-				break
-			}
-		}
-	}
-	return records, nil
+	return stream.ReadFile(filepath, stream.Options{
+		Malformed:  stream.MalformedSkip,
+		MaxRecords: max,
+	})
 }
 
+// readJSONLFile loads and normalizes every record in a JSONL file. The
+// JSONL→normalized-record pipeline itself lives in the shared stream package.
 func readJSONLFile(filepath string) ([]interface{}, error) {
-	file, err := os.Open(filepath)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	r := bufio.NewReader(file)
-	rawMessages, err := parser.ReadAllFiltered(r, parser.StrategyDefault)
-	if err != nil {
-		return nil, fmt.Errorf("error reading file: %w", err)
-	}
-
-	lineNum := 0
-	records := make([]interface{}, 0, len(rawMessages))
-	normalizer := session.NewNormalizer()
-	for _, raw := range rawMessages {
-		lineNum++
-		line := strings.TrimSpace(string(raw))
-		if line == "" {
-			continue
-		}
-		var record map[string]interface{}
-		if err := json.Unmarshal([]byte(line), &record); err != nil {
-			return nil, fmt.Errorf("invalid JSON at line %d: %w", lineNum, err)
-		}
-		for _, normalized := range normalizer.NormalizeRecord(record) {
-			records = append(records, normalized)
-		}
-	}
-
-	return records, nil
+	return stream.ReadFile(filepath, stream.Options{})
 }
