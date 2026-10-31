@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-processfile-timerange-clone
 title: "architecture-analysis: ProcessFileWithTimeRange (307-398) is ProcessFile
   (239-306) plus a 16-line timestamp guard, and StreamFilesWithTimeRange
   (211-239) is StreamFiles (181-210) w"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
