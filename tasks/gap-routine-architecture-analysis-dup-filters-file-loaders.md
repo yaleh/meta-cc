@@ -39,12 +39,21 @@ Delete the private copies and call mcquery.GetJSONLFiles / LoadTurnsForSession (
 - recorded_at: 2026-10-31T17:26:40.719Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-filters-file-loaders`（routine `architecture-analysis`，runId `architecture-analysis-1793467600719`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-filters-file-loaders`（routine `architecture-analysis`，runId `architecture-analysis-1793467600719`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## Verification
+- 复核：`internal/mcp/filters/filters.go` 确有私有 `getJSONLFiles`（`os.ReadDir`/扩展名/`entry.Info`/modTime 降序，与引擎逐字一致）与私有 `loadTurnsForSession`（用 `parser.ReadAllFiltered` 直读，**缺** `session.NewNormalizer()`），引擎侧 `GetJSONLFiles`/`LoadTurnsForSession` 为规范实现（当前 develop 行号 486/524，finding 记录为 561/599，因同类合并漂移）。
+- 处置：删除私有 `getJSONLFiles` 与私有加载循环，`loadTurnsForSession` 改为一行委托 `engine.LoadTurnsForSession`，filters 与 query 共用同一套文件排序、image 剥离与 Codex 记录归一化；`engine` 不 import `filters`，无环。
+- 实跑：`go build ./internal/mcp/filters/... ./internal/mcp/query/... ./cmd/mcp-server/...` exit 0；`go test -count=1 ./internal/mcp/filters/... ./internal/mcp/query/...` 全部 ok；`go test ./cmd/mcp-server/...` ok；`go vet ./internal/mcp/filters/...` exit 0。
+- Diff：`internal/mcp/filters/filters.go | 7 insertions(+), 97 deletions(-)`，commit `7d37ca7`。
+
+## Axis Record
+- L_D: codeAdded=7 codeDeleted=97 docLines=0 ratio=0.000 window=develop...HEAD（源码 `internal/mcp/filters/filters.go`；不含 task_write 追加的任务记录文件）
 
 ## Touches
 - `internal/mcp/filters/filters.go`
