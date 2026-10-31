@@ -1,14 +1,10 @@
 package filters
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sort"
 
-	"github.com/yaleh/meta-cc/internal/parser"
+	"github.com/yaleh/meta-cc/internal/mcp/query/engine"
 )
 
 const (
@@ -358,97 +354,11 @@ func ExpandContextTurns(rawData []interface{}, N int, baseDir string, excludeCom
 }
 
 // loadTurnsForSession reads all JSONL files in baseDir and returns the turns
-// (entries) that belong to sessionID. Each JSONL file is scanned for entries
-// where obj["sessionId"] == sessionID. Returns nil, nil if no entries are found.
+// (entries) that belong to sessionID. Returns nil, nil if no entries are found.
+//
+// It delegates to the query engine rather than keeping a private copy, so the
+// filters and query code paths apply the same file ordering and Codex record
+// normalization (session.Normalizer) instead of drifting apart.
 func loadTurnsForSession(baseDir, sessionID string) ([]interface{}, error) {
-	files, err := getJSONLFiles(baseDir)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, file := range files {
-		var turns []interface{}
-
-		f, err := os.Open(file)
-		if err != nil {
-			continue
-		}
-
-		r := bufio.NewReader(f)
-		rawMessages, readErr := parser.ReadAllFiltered(r, parser.StrategyDefault)
-		f.Close()
-		if readErr != nil {
-			continue
-		}
-
-		for _, raw := range rawMessages {
-			if len(raw) == 0 {
-				continue
-			}
-			var obj map[string]interface{}
-			if err := json.Unmarshal(raw, &obj); err != nil {
-				continue
-			}
-			sid, _ := obj["sessionId"].(string)
-			if sid == sessionID {
-				turns = append(turns, obj)
-			}
-		}
-
-		if len(turns) > 0 {
-			return turns, nil
-		}
-	}
-
-	return nil, nil
-}
-
-// getJSONLFiles returns all .jsonl files in a directory (non-recursive)
-// Files are sorted by modification time (newest first) to prioritize recent sessions
-func getJSONLFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read directory: %w", err)
-	}
-
-	// Collect file info with modification times
-	type fileInfo struct {
-		path    string
-		modTime int64 // Unix timestamp for easier sorting
-	}
-	var fileInfos []fileInfo
-
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		if filepath.Ext(entry.Name()) == ".jsonl" {
-			fullPath := filepath.Join(dir, entry.Name())
-
-			// Get file stat for modification time
-			info, err := entry.Info()
-			if err != nil {
-				// Skip files we can't stat
-				continue
-			}
-
-			fileInfos = append(fileInfos, fileInfo{
-				path:    fullPath,
-				modTime: info.ModTime().Unix(),
-			})
-		}
-	}
-
-	// Sort by modification time (newest first = descending order)
-	sort.Slice(fileInfos, func(i, j int) bool {
-		return fileInfos[i].modTime > fileInfos[j].modTime
-	})
-
-	// Extract paths
-	var files []string
-	for _, fi := range fileInfos {
-		files = append(files, fi.path)
-	}
-
-	return files, nil
+	return engine.LoadTurnsForSession(baseDir, sessionID)
 }
