@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-jsonl-gojq-engines
 title: "architecture-analysis: Two reachable engines implement the same
   JSONL→json.Unmarshal→session.NewNormalizer().NormalizeRecord→gojq
   Run/Next→limit loop: internal/query/engine/stage2."
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
