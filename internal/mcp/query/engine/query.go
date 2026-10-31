@@ -179,35 +179,17 @@ func (e *QueryExecutor) CompileExpression(expr string) (*gojq.Code, error) {
 
 // StreamFiles processes multiple JSONL files with streaming
 func (e *QueryExecutor) StreamFiles(ctx context.Context, files []string, code *gojq.Code, limit int) QueryResult {
-	var result QueryResult
-
-	for _, file := range files {
-		select {
-		case <-ctx.Done():
-			return result
-		default:
-		}
-
-		fileResults, err := e.ProcessFile(ctx, file, code)
-		if err != nil {
-			slog.Warn("skipping file due to read error", "file", file, "error", err)
-			result.Warnings = append(result.Warnings, fmt.Sprintf("skipped %s: %s", file, err.Error()))
-			continue
-		}
-
-		result.Entries = append(result.Entries, fileResults...)
-
-		if limit > 0 && len(result.Entries) >= limit {
-			result.Entries = result.Entries[:limit]
-			return result
-		}
-	}
-
-	return result
+	return e.streamFiles(ctx, files, code, limit, nil)
 }
 
 // StreamFilesWithTimeRange is like StreamFiles but applies TimeRange filtering before jq execution.
 func (e *QueryExecutor) StreamFilesWithTimeRange(ctx context.Context, files []string, code *gojq.Code, limit int, tr ParsedTimeRange) QueryResult {
+	return e.streamFiles(ctx, files, code, limit, &tr)
+}
+
+// streamFiles is the shared implementation behind StreamFiles and
+// StreamFilesWithTimeRange. A nil tr disables timestamp filtering.
+func (e *QueryExecutor) streamFiles(ctx context.Context, files []string, code *gojq.Code, limit int, tr *ParsedTimeRange) QueryResult {
 	var result QueryResult
 
 	for _, file := range files {
@@ -217,7 +199,7 @@ func (e *QueryExecutor) StreamFilesWithTimeRange(ctx context.Context, files []st
 		default:
 		}
 
-		fileResults, err := e.ProcessFileWithTimeRange(ctx, file, code, tr)
+		fileResults, err := e.processFile(ctx, file, code, tr)
 		if err != nil {
 			slog.Warn("skipping file due to read error", "file", file, "error", err)
 			result.Warnings = append(result.Warnings, fmt.Sprintf("skipped %s: %s", file, err.Error()))
@@ -237,74 +219,17 @@ func (e *QueryExecutor) StreamFilesWithTimeRange(ctx context.Context, files []st
 
 // ProcessFile processes a single JSONL file
 func (e *QueryExecutor) ProcessFile(ctx context.Context, filepath string, code *gojq.Code) ([]interface{}, error) {
-	file, err := os.Open(filepath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file %s: %w", filepath, err)
-	}
-	defer file.Close()
-
-	var results []interface{}
-	r := bufio.NewReader(file)
-	normalizer := session.NewNormalizer()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return results, nil
-		default:
-		}
-
-		rawLine, _, readErr := parser.ReadLineFiltered(r, parser.StrategyDefault)
-		trimmed := bytes.TrimSpace(rawLine)
-		if len(trimmed) == 0 {
-			if readErr == io.EOF {
-				break
-			}
-			if readErr != nil {
-				return results, fmt.Errorf("error reading file %s: %w", filepath, readErr)
-			}
-			continue
-		}
-
-		var rawEntry map[string]interface{}
-		if err := json.Unmarshal(trimmed, &rawEntry); err != nil {
-			if readErr == io.EOF {
-				break
-			}
-			if readErr != nil {
-				return results, fmt.Errorf("error reading file %s: %w", filepath, readErr)
-			}
-			continue
-		}
-
-		for _, entry := range normalizer.NormalizeRecord(rawEntry) {
-			iter := code.Run(entry)
-			for {
-				value, ok := iter.Next()
-				if !ok {
-					break
-				}
-				if err, ok := value.(error); ok {
-					_ = err
-					continue
-				}
-				results = append(results, value)
-			}
-		}
-
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			return results, fmt.Errorf("error reading file %s: %w", filepath, readErr)
-		}
-	}
-
-	return results, nil
+	return e.processFile(ctx, filepath, code, nil)
 }
 
 // ProcessFileWithTimeRange is like ProcessFile but filters by timestamp.
 func (e *QueryExecutor) ProcessFileWithTimeRange(ctx context.Context, filepath string, code *gojq.Code, tr ParsedTimeRange) ([]interface{}, error) {
+	return e.processFile(ctx, filepath, code, &tr)
+}
+
+// processFile is the shared implementation behind ProcessFile and
+// ProcessFileWithTimeRange. A nil tr disables timestamp filtering.
+func (e *QueryExecutor) processFile(ctx context.Context, filepath string, code *gojq.Code, tr *ParsedTimeRange) ([]interface{}, error) {
 	file, err := os.Open(filepath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open file %s: %w", filepath, err)
@@ -346,7 +271,7 @@ func (e *QueryExecutor) ProcessFileWithTimeRange(ctx context.Context, filepath s
 		}
 
 		for _, entry := range normalizer.NormalizeRecord(rawEntry) {
-			if tr.Since != nil || tr.Until != nil {
+			if tr != nil && (tr.Since != nil || tr.Until != nil) {
 				if ts, ok := entry["timestamp"].(string); ok {
 					if t, err := time.Parse(time.RFC3339, ts); err == nil {
 						if tr.Since != nil && t.Before(*tr.Since) {
