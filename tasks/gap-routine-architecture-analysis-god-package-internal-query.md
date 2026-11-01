@@ -40,7 +40,7 @@ Move each builder family (prompts/, context/, projectstate/, signals/, files/) i
 
 Fixed by this task (commit `d54b127` on `task/gap-routine-architecture-analysis-god-package-internal-query`).
 
-复核（动手前的基线读数，逐项对得上 finding）：`internal/query` 顶层 12 个非测试 `.go` 文件、42 个导出符号、38 个函数，`BuildToolDefinitions` 等八个观测符号都在顶层。
+复核（动手前的基线读数，逐项对得上 finding）：`internal/query` 顶层 12 个非测试 `.go` 文件、42 个导出符号、38 个函数；`BuildContextQuery`/`BuildFileAccessQuery`/`BuildProjectState`/`BuildSessionStats`/`BuildSuccessfulPrompts`/`ProjectErrorSignals`/`RunToolsQuery`/`RunUserMessagesQuery` 八个观测符号都在顶层。
 
 处置：按 builder family 拆到子包，顶层只留一个 re-export facade。
 
