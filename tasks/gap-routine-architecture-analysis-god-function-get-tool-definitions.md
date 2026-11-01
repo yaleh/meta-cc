@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-function-get-tool-definitions
 title: "architecture-analysis: GetToolDefinitions spans lines 305-726 (422
   lines) and constructs 15 tool schemas inline via BuildTool/BuildAnalysisTool
   plus 2 full Tool literals, with per-"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
