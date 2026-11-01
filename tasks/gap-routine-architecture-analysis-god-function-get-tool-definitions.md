@@ -68,6 +68,9 @@ Extract one schema builder per tool family into separate files and make GetToolD
 - `internal/mcp/tools/tooldefs_sequences.go` (new)
 - `internal/mcp/tools/schema_param_wiring_test.go`
 - `internal/mcp/tools/tools_test.go`
+- `cmd/mcp-server/temp_file_manager_test.go`
+- `cmd/mcp-server/integration_test.go`
+- `internal/mcp/response/serialize/output_manager_test.go`
 - `tasks/gap-routine-architecture-analysis-god-function-get-tool-definitions.md`
 
 ## Blocker
@@ -77,3 +80,4 @@ Extract one schema builder per tool family into separate files and make GetToolD
 - 未落地原因：step=suite: 2026/11/02 01:35:42 ERROR tool execution failed tool_name=query_session_signals error="failed to get query files: failed to locate current session: no sessions found for project \"/data/home/yale/work/meta-cc-worktrees/gap-god-function-get-tool-definitions/cmd/mcp-server\" (hash: -data-home-yale-work-meta-cc-worktrees-gap-god-function-get-tool-definitions-cmd-mcp-server): checked transcript roots: claude=/tmp/TestQueryToolsDoNotUseCLI116331023/001/.claude/projects (project-hash), codex=/tmp/TestQueryToolsDoNotUseCLI116331023/002/codex-home/sessions" error_type=general_error
 - run_id：wk-prod-anchor
 - session_id：f3da90a5-ed0b-4fa3-a6db-c7814c303491
+- 真因复核（2026-11-02）：上面点名的 query_session_signals 日志不是失败腿；per-file FAIL 是 `cmd/mcp-server` 的 `TestCleanupOldFiles`。/tmp 里固定名 fixture 与 `CleanupOldFiles(1)`（`internal/mcp/response/serialize` 同轮并发包）及并发 worktree 共享同一 glob，fixture 在建好与断言之间被删，故 removed=0 / freed=0。已在本分支用私有 TMPDIR 隔离三个用例修复；两个测试二进制并发 ×25 复跑全绿，无断言放宽。
