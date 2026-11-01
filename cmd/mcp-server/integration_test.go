@@ -148,6 +148,8 @@ func TestQueryToolsFileRefMode(t *testing.T) {
 
 // TestCleanupTempFilesE2E tests the cleanup_temp_files tool end-to-end
 func TestCleanupTempFilesE2E(t *testing.T) {
+	isolateTempDir(t)
+
 	// Create test temp files with different ages
 	sessionHash := "test-session"
 	now := time.Now()

@@ -10,6 +10,19 @@ import (
 	"time"
 )
 
+// isolateTempDir points os.TempDir() at a private directory for the duration of
+// the test. cleanupOldFiles() globs every meta-cc-mcp-*.jsonl in the shared
+// os.TempDir(), so without isolation these fixtures are visible to — and
+// deletable by — concurrently running test binaries, including sibling
+// packages whose CleanupOldFiles(1) removes any file older than a day.
+func isolateTempDir(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
+}
+
 func TestCreateTempFilePath(t *testing.T) {
 	sessionHash := "abc12345"
 	queryType := "query_session_signals"
@@ -43,6 +56,7 @@ func TestCreateTempFilePath(t *testing.T) {
 }
 
 func TestWriteJSONLFile(t *testing.T) {
+	isolateTempDir(t)
 	data := []interface{}{
 		map[string]interface{}{"id": 1, "name": "test1"},
 		map[string]interface{}{"id": 2, "name": "test2"},
@@ -80,6 +94,8 @@ func TestWriteJSONLFile(t *testing.T) {
 }
 
 func TestCleanupOldFiles(t *testing.T) {
+	isolateTempDir(t)
+
 	// Create temp files with different ages
 	now := time.Now()
 
