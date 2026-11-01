@@ -70,6 +70,16 @@ func TestWriteJSONLFileReportsCreateAndEncodeErrors(t *testing.T) {
 }
 
 func TestCleanupOldFilesAndToolResult(t *testing.T) {
+	// CleanupOldFiles globs every meta-cc-mcp-*.jsonl in the shared
+	// os.TempDir(); CleanupOldFiles(1) below would therefore delete fixtures
+	// owned by other packages and by concurrently running test binaries (e.g.
+	// cmd/mcp-server's TestCleanupOldFiles stages a 5-day-old file that must
+	// survive). Isolate this test in a private TMPDIR.
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
+
 	oldPath := CreateTempFilePath("cleanup-old", "test")
 	newPath := CreateTempFilePath("cleanup-new", "test")
 	require.NoError(t, os.WriteFile(oldPath, []byte("old"), 0o600))
