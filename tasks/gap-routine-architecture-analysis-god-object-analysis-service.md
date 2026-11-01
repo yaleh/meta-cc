@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-object-analysis-service
 title: "architecture-analysis: One 992-line file / single Service type owns 8
   unrelated analysis entry points plus provider and session loading; AnalyzeBugs
   spans 203 lines, loadProviderDa"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
