@@ -277,11 +277,40 @@ func unwiredParams(tool string, props []string, entry registryEntry, funcs map[s
 	return gaps, nil
 }
 
-// extractBuildToolProperties parses toolsGoPath and returns, for every
-// BuildTool(...) call, the tool name and the set of Property keys declared
-// directly in that call's own properties map literal (i.e. NOT including
-// names merged in later by MergeParameters/StandardToolParameters).
-func extractBuildToolProperties(toolsGoPath string) (map[string][]string, error) {
+// extractBuildToolProperties parses every non-test .go file under dir and
+// returns, for every BuildTool(...) call, the tool name and the set of
+// Property keys declared directly in that call's own properties map literal
+// (i.e. NOT including names merged in later by MergeParameters/
+// StandardToolParameters).
+//
+// Tool schemas live in per-family files (tooldefs_*.go), not only tools.go, so
+// scanning tools.go alone would silently find zero BuildTool calls and make
+// the gate above vacuous.
+func extractBuildToolProperties(dir string) (map[string][]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	result := map[string][]string{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		props, err := extractBuildToolPropertiesFromFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		for tool, keys := range props {
+			result[tool] = keys
+		}
+	}
+	return result, nil
+}
+
+// extractBuildToolPropertiesFromFile parses one Go file and returns its
+// BuildTool(...) schema properties.
+func extractBuildToolPropertiesFromFile(toolsGoPath string) (map[string][]string, error) {
 	src, err := os.ReadFile(toolsGoPath)
 	if err != nil {
 		return nil, err
@@ -415,10 +444,10 @@ func TestSchemaGateRejectsQueryOnlyParamOnAnalysisTool(t *testing.T) {
 }
 
 // TestSchemaParamsAreWired is the DIR-045 gate: every tool-specific Property
-// declared in a BuildTool(...) call in tools.go must have a corresponding
-// read reachable from that tool's registered handler (directly, or via the
-// central pipeline stage for query-handler-registry tools), unless the
-// parameter name is on the documented allowedGenericParams list above.
+// declared in a BuildTool(...) call in this package (tooldefs_*.go) must have a
+// corresponding read reachable from that tool's registered handler (directly,
+// or via the central pipeline stage for query-handler-registry tools), unless
+// the parameter name is on the documented allowedGenericParams list above.
 func TestSchemaParamsAreWired(t *testing.T) {
 	base := thisDir(t)
 	dirs, executorDir := sourceAnalysisPaths(base)
@@ -428,7 +457,7 @@ func TestSchemaParamsAreWired(t *testing.T) {
 		t.Fatalf("analyzing handler/pipeline sources: %v", err)
 	}
 
-	toolProps, err := extractBuildToolProperties(filepath.Join(base, "tools.go"))
+	toolProps, err := extractBuildToolProperties(base)
 	if err != nil {
 		t.Fatalf("extracting BuildTool(...) schema properties: %v", err)
 	}
@@ -445,7 +474,7 @@ func TestSchemaParamsAreWired(t *testing.T) {
 		toolProps[definition.Name] = keys
 	}
 	if len(toolProps) == 0 {
-		t.Fatal("extracted zero BuildTool(...) tools from tools.go -- parser is almost certainly broken")
+		t.Fatal("extracted zero BuildTool(...) tools from the tools package -- parser is almost certainly broken")
 	}
 
 	var toolNames []string
@@ -459,7 +488,7 @@ func TestSchemaParamsAreWired(t *testing.T) {
 		entry, ok := registry[tool]
 		if !ok {
 			gaps = append(gaps, fmt.Sprintf(
-				"tool %q: declared via BuildTool(...) in tools.go but no registerHandler/registerQueryHandler "+
+				"tool %q: declared via BuildTool(...) in tooldefs_*.go but no registerHandler/registerQueryHandler "+
 					"registration was found for it in internal/mcp/executor -- schema/dispatch wiring is missing entirely",
 				tool))
 		} else {

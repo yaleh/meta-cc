@@ -2,6 +2,12 @@ package tools_test
 
 import (
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -284,6 +290,46 @@ func TestGetToolDefinitions(t *testing.T) {
 			t.Errorf("tool %s failed to serialize: %v", tool.Name, err)
 		}
 	}
+}
+
+// TestGetToolDefinitionsStaysThin is the god-function regression guard: the
+// whole 422-line schema table used to live in GetToolDefinitions. Each tool
+// family now lives in its own tooldefs_*.go file, and this function must stay
+// a short concatenation. Parsing the AST (rather than grepping the source)
+// keeps comments and string literals from inflating the measured span.
+func TestGetToolDefinitionsStaysThin(t *testing.T) {
+	defs := tools.GetToolDefinitions()
+	if len(defs) != 17 {
+		t.Fatalf("expected 17 tool definitions, got %d", len(defs))
+	}
+
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed to resolve this test file's path")
+	}
+	toolsGoPath := filepath.Join(filepath.Dir(file), "tools.go")
+	src, err := os.ReadFile(toolsGoPath)
+	if err != nil {
+		t.Fatalf("reading %s: %v", toolsGoPath, err)
+	}
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, toolsGoPath, src, 0)
+	if err != nil {
+		t.Fatalf("parsing %s: %v", toolsGoPath, err)
+	}
+	for _, decl := range parsed.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if !ok || fd.Name.Name != "GetToolDefinitions" {
+			continue
+		}
+		start := fset.Position(fd.Pos()).Line
+		end := fset.Position(fd.End()).Line
+		if span := end - start + 1; span > 50 {
+			t.Fatalf("GetToolDefinitions spans %d lines (lines %d-%d); it must stay a <=50-line concatenation of the tooldefs_* family builders", span, start, end)
+		}
+		return
+	}
+	t.Fatal("GetToolDefinitions not found in tools.go")
 }
 
 func TestBuildToolSchemaIndex(t *testing.T) {
