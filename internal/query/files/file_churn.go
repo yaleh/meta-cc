@@ -1,4 +1,4 @@
-package query
+package files
 
 import (
 	"github.com/yaleh/meta-cc/internal/analyzer"

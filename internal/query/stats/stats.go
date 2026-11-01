@@ -1,5 +1,7 @@
 // Package stats provides JSONL statistics generation functions extracted from
-// internal/query. These are pure stdlib functions with no internal dependencies.
+// internal/query. GenerateStats and GroupBySession are pure stdlib functions
+// with no internal dependencies; session-stats helpers (BuildSessionStats,
+// AnalyzeTimeSeries) live in stats_helpers.go and do use internal packages.
 package stats
 
 import (

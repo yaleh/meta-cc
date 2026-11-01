@@ -1,4 +1,4 @@
-package query
+package context
 
 import (
 	"fmt"
@@ -13,10 +13,40 @@ import (
 const (
 	// TurnPreviewMaxLength is the maximum length for turn preview text
 	TurnPreviewMaxLength = 100
-
-	// SecondsPerMinute is the conversion factor from seconds to minutes
-	SecondsPerMinute = 60
 )
+
+// ContextQuery represents context query results
+type ContextQuery struct {
+	ErrorSignature string              `json:"error_signature,omitempty"`
+	Occurrences    []ContextOccurrence `json:"occurrences"`
+}
+
+// ContextOccurrence represents a single occurrence with context
+type ContextOccurrence struct {
+	Turn          int           `json:"turn"`
+	ContextBefore []TurnPreview `json:"context_before"`
+	ErrorTurn     ErrorDetail   `json:"error_turn"`
+	ContextAfter  []TurnPreview `json:"context_after"`
+}
+
+// TurnPreview represents a brief summary of a turn
+type TurnPreview struct {
+	Turn      int      `json:"turn"`
+	Role      string   `json:"role"`
+	Preview   string   `json:"preview,omitempty"`
+	Tools     []string `json:"tools,omitempty"`
+	Timestamp int64    `json:"timestamp"`
+}
+
+// ErrorDetail represents detailed error information
+type ErrorDetail struct {
+	Turn      int    `json:"turn"`
+	Tool      string `json:"tool"`
+	Command   string `json:"command,omitempty"`
+	Error     string `json:"error"`
+	File      string `json:"file,omitempty"`
+	Timestamp int64  `json:"timestamp"`
+}
 
 // BuildContextQuery builds a context query for a specific error signature
 func BuildContextQuery(entries []types.SessionEntry, errorSignature string, window int) (*ContextQuery, error) {

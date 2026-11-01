@@ -1,4 +1,4 @@
-package query
+package files
 
 import (
 	"fmt"
@@ -9,6 +9,25 @@ import (
 	"github.com/yaleh/meta-cc/internal/query/turnindex"
 	"github.com/yaleh/meta-cc/internal/types"
 )
+
+// SecondsPerMinute is the conversion factor from seconds to minutes.
+const SecondsPerMinute = 60
+
+// FileAccessQuery represents file access history query results
+type FileAccessQuery struct {
+	File          string            `json:"file"`
+	TotalAccesses int               `json:"total_accesses"`
+	Operations    map[string]int    `json:"operations"`
+	Timeline      []FileAccessEvent `json:"timeline"`
+	TimeSpanMin   int               `json:"time_span_minutes"`
+}
+
+// FileAccessEvent represents a single file access event
+type FileAccessEvent struct {
+	Turn      int    `json:"turn"`
+	Action    string `json:"action"` // Read/Edit/Write
+	Timestamp int64  `json:"timestamp"`
+}
 
 // BuildFileAccessQuery builds a file access history query
 func BuildFileAccessQuery(entries []types.SessionEntry, filePath string) (*FileAccessQuery, error) {
