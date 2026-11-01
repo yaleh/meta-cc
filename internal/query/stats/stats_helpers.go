@@ -1,10 +1,11 @@
-package query
+package stats
 
 import (
 	"fmt"
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
 	"github.com/yaleh/meta-cc/internal/filter"
+	"github.com/yaleh/meta-cc/internal/query/resources"
 	"github.com/yaleh/meta-cc/internal/stats"
 	"github.com/yaleh/meta-cc/internal/types"
 )
@@ -21,7 +22,7 @@ func AnalyzeTimeSeries(toolCalls []types.ToolCall, metric, interval, filterExpr 
 	if filterExpr != "" {
 		expr, err := filter.ParseExpression(filterExpr)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrFilterInvalid, err)
+			return nil, fmt.Errorf("%w: %v", resources.ErrFilterInvalid, err)
 		}
 
 		var evalCalls []types.ToolCall
@@ -35,7 +36,7 @@ func AnalyzeTimeSeries(toolCalls []types.ToolCall, metric, interval, filterExpr 
 
 			match, evalErr := expr.Evaluate(record)
 			if evalErr != nil {
-				return nil, fmt.Errorf("%w: %v", ErrFilterInvalid, evalErr)
+				return nil, fmt.Errorf("%w: %v", resources.ErrFilterInvalid, evalErr)
 			}
 
 			if match {
