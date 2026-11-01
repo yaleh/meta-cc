@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-internal-query
 title: "architecture-analysis: internal/query still holds 12 non-test files /
   2155 lines / 17 structs / 38 functions mixing seven unrelated builder
   families, although 10 subpackages (catal"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
