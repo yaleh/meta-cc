@@ -69,3 +69,11 @@ Extract one schema builder per tool family into separate files and make GetToolD
 - `internal/mcp/tools/schema_param_wiring_test.go`
 - `internal/mcp/tools/tools_test.go`
 - `tasks/gap-routine-architecture-analysis-god-function-get-tool-definitions.md`
+
+## Blocker
+
+**2026-11-01T17:35:48.796Z — worker 未落地（exited-not-landed）**
+
+- 未落地原因：step=suite: 2026/11/02 01:35:42 ERROR tool execution failed tool_name=query_session_signals error="failed to get query files: failed to locate current session: no sessions found for project \"/data/home/yale/work/meta-cc-worktrees/gap-god-function-get-tool-definitions/cmd/mcp-server\" (hash: -data-home-yale-work-meta-cc-worktrees-gap-god-function-get-tool-definitions-cmd-mcp-server): checked transcript roots: claude=/tmp/TestQueryToolsDoNotUseCLI116331023/001/.claude/projects (project-hash), codex=/tmp/TestQueryToolsDoNotUseCLI116331023/002/codex-home/sessions" error_type=general_error
+- run_id：wk-prod-anchor
+- session_id：f3da90a5-ed0b-4fa3-a6db-c7814c303491
