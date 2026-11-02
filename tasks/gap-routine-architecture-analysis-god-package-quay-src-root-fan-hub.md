@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-quay-src-root-fan-hub
 title: "architecture-analysis: archguard flags packages/quay/src at fanIn 398 /
   fanOut 424 across 30 files / 298 entities (highest non-leaf hub in scope
   075f2c0c); observation.ts is 3,907 "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
