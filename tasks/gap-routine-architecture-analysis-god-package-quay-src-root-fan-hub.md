@@ -48,8 +48,4 @@ Continue DIR-133 extension-point slicing (observation.ts's remaining seams, mcp-
 - [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
-- `packages/quay/src/observation.ts`
-- `packages/quay/src/init.ts`
-- `packages/quay/src/mcp-handlers.ts`
-- `packages/quay/src/config-validate.ts`
 - `tasks/gap-routine-architecture-analysis-god-package-quay-src-root-fan-hub.md`
