@@ -48,6 +48,4 @@ Execute the already-scoped first slice from gap-worker-driver-resident-loop-deco
 - [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
-- `plugin/scripts/worker-driver.ts`
-- `plugin/scripts/worker-fan-in.ts`
 - `tasks/gap-routine-architecture-analysis-god-module-worker-driver-resident-loop.md`
