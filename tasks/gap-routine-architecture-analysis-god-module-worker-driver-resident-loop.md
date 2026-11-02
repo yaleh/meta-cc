@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-module-worker-driver-resident-loop
 title: "architecture-analysis: worker-driver.ts is 7,156 lines / 176 exports;
   runResidentLoop alone starts at :5829 and contains the round-ledger closures
   writeRound (:5984) and writeError"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
