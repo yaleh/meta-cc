@@ -48,9 +48,4 @@ First add a zero-file-move domain-declaration conformance check, then make build
 - [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
-- `plugin/scripts/worker-driver.ts`
-- `plugin/scripts/full-suite-runner.ts`
-- `plugin/scripts/open-semantic-discovery-routine.ts`
-- `plugin/scripts/goal-driver.ts`
-- `plugin/scripts/driver-runtime.ts`
 - `tasks/gap-routine-architecture-analysis-god-package-plugin-scripts-flat-namespace.md`
