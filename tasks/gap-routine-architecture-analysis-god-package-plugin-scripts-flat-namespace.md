@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-plugin-scripts-flat-namespace
 title: "architecture-analysis: archguard scope 4747cc54 flags plugin/scripts as
   one (root) package of 317 top-level .ts files / 4776 entities / 204,421 lines
   with no domain subdirectories;"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
