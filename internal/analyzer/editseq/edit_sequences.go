@@ -93,6 +93,25 @@ type EditSequencesResult struct {
 	Unresolved []string `json:"unresolved"`
 }
 
+// fileEvent is one filtered file-access tool call awaiting per-file aggregation.
+type fileEvent struct {
+	timestamp string
+	sessionID string
+	tool      string
+	input     map[string]interface{}
+}
+
+// docStats counts reads and edits for one document path.
+type docStats struct{ reads, edits int }
+
+// docAggregates holds the cross-session indexes used by the co-access,
+// DocVoid, and SpecPrecisionGap phases.
+type docAggregates struct {
+	globalDocStats    map[string]*docStats
+	sessionToFiles    map[string]map[string]bool
+	sessionToDocReads map[string]map[string]int
+}
+
 // classifyFileType returns "doc", "source", "config", or "other" based on extension.
 func classifyFileType(path string) string {
 	ext := strings.ToLower(filepath.Ext(path))
@@ -169,36 +188,37 @@ func computePatternHint(reads, edits int) string {
 	return "C"
 }
 
-// BuildEditSequences analyzes session entries and returns file edit sequences.
-func BuildEditSequences(entries []types.SessionEntry, files []string, includeContent bool, limitPerFile int) EditSequencesResult {
-	if limitPerFile <= 0 {
-		limitPerFile = 50
+// readEditRatio returns reads/edits when edits exist, else the raw read count.
+func readEditRatio(reads, edits int) float64 {
+	if edits > 0 {
+		return float64(reads) / float64(edits)
 	}
+	return float64(reads)
+}
 
-	// Build file filter set
+// buildFileSet returns the set of queried paths; an empty set means "no filter".
+func buildFileSet(files []string) map[string]bool {
 	fileSet := make(map[string]bool, len(files))
 	for _, f := range files {
 		fileSet[f] = true
 	}
+	return fileSet
+}
 
-	// Build uuid→sessionID lookup
+// indexSessionIDs maps each entry UUID to its session id, so a tool call can be
+// attributed to the session of the entry that carried it.
+func indexSessionIDs(entries []types.SessionEntry) map[string]string {
 	uuidToSession := make(map[string]string)
 	for _, e := range entries {
 		uuidToSession[e.UUID] = e.SessionID
 	}
+	return uuidToSession
+}
 
-	// Extract tool calls
-	toolCalls := types.ExtractToolCalls(entries)
-
-	// Group raw events by file path
-	type rawEvent struct {
-		timestamp string
-		sessionID string
-		tool      string
-		input     map[string]interface{}
-	}
-	fileEvents := make(map[string][]rawEvent)
-
+// groupFileEvents extracts file-access tool calls and buckets them by file path,
+// applying the optional queried-file filter.
+func groupFileEvents(toolCalls []types.ToolCall, fileSet map[string]bool, uuidToSession map[string]string) map[string][]fileEvent {
+	fileEvents := make(map[string][]fileEvent)
 	for _, tc := range toolCalls {
 		action := types.FileActionType(tc.ToolName)
 		if action == "" {
@@ -211,29 +231,34 @@ func BuildEditSequences(entries []types.SessionEntry, files []string, includeCon
 		if len(fileSet) > 0 && !fileSet[fp] {
 			continue
 		}
-		sid := uuidToSession[tc.UUID]
-		fileEvents[fp] = append(fileEvents[fp], rawEvent{
+		fileEvents[fp] = append(fileEvents[fp], fileEvent{
 			timestamp: tc.Timestamp,
-			sessionID: sid,
+			sessionID: uuidToSession[tc.UUID],
 			tool:      action,
 			input:     tc.Input,
 		})
 	}
+	return fileEvents
+}
 
-	result := EditSequencesResult{
+// newEditSequencesResult builds the result shell with every map non-nil.
+func newEditSequencesResult(numFiles int) EditSequencesResult {
+	return EditSequencesResult{
 		Files:      make(map[string]FileEditSequence),
 		DataSource: provenance.DataSourceMeasured,
 		Summary: EditSequenceSummary{
 			PatternDistribution: map[string]int{"A": 0, "B": 0, "C": 0},
 		},
-		Resolution: make(map[string]FileResolution, len(files)),
+		Resolution: make(map[string]FileResolution, numFiles),
 		Unresolved: []string{},
 	}
+}
 
-	// Classify each queried path before building the per-file sequences: a path
-	// that cannot be read must never share an output with a readable path that
-	// simply had no events. Paths with events always win — the events are a real
-	// reading even if the file has since been removed.
+// resolveQueriedPaths classifies each queried path before any per-file sequence
+// is built: a path that cannot be read must never share an output with a
+// readable path that simply had no events. Paths with events always win — the
+// events are a real reading even if the file has since been removed.
+func resolveQueriedPaths(result *EditSequencesResult, files []string, fileEvents map[string][]fileEvent) {
 	for _, f := range files {
 		if _, hasEvents := fileEvents[f]; hasEvents {
 			result.Resolution[f] = ResolutionWithEvents
@@ -247,102 +272,79 @@ func BuildEditSequences(entries []types.SessionEntry, files []string, includeCon
 		result.Resolution[f] = ResolutionNoEvents
 	}
 	sort.Strings(result.Unresolved)
+}
 
-	// Build per-file sequences
-	for fp, evs := range fileEvents {
-		sort.Slice(evs, func(i, j int) bool { return evs[i].timestamp < evs[j].timestamp })
+// buildFileSequence aggregates one file's raw events into its sequence: sorted
+// events, session/read/edit counts, pattern hint, doc role, and the per-file
+// event limit.
+func buildFileSequence(fp string, evs []fileEvent, includeContent bool, limitPerFile int) FileEditSequence {
+	sort.Slice(evs, func(i, j int) bool { return evs[i].timestamp < evs[j].timestamp })
 
-		ft := classifyFileType(fp)
-		sessions := make(map[string]bool)
-		reads, edits := 0, 0
+	ft := classifyFileType(fp)
+	sessions := make(map[string]bool)
+	reads, edits := 0, 0
 
-		var events []EditEvent
-		for _, ev := range evs {
-			sessions[ev.sessionID] = true
-			hint := buildContentHint(ev.tool, ev.input, includeContent)
-			event := EditEvent{
-				Timestamp:   ev.timestamp,
-				SessionID:   ev.sessionID,
-				Tool:        ev.tool,
-				ContentHint: hint,
-				FileType:    ft,
-			}
-			switch ev.tool {
-			case "Read":
-				reads++
-			case "Edit", "Write":
-				edits++
-			}
-			events = append(events, event)
+	var events []EditEvent
+	for _, ev := range evs {
+		sessions[ev.sessionID] = true
+		hint := buildContentHint(ev.tool, ev.input, includeContent)
+		event := EditEvent{
+			Timestamp:   ev.timestamp,
+			SessionID:   ev.sessionID,
+			Tool:        ev.tool,
+			ContentHint: hint,
+			FileType:    ft,
 		}
-
-		pattern := computePatternHint(reads, edits)
-		docRole := ""
-		if ft == "doc" {
-			docRole = computeDocRole(reads, edits)
+		switch ev.tool {
+		case "Read":
+			reads++
+		case "Edit", "Write":
+			edits++
 		}
-
-		// Denormalize fileType and docRole onto all events
-		for i := range events {
-			events[i].FileType = ft
-			if ft == "doc" {
-				events[i].DocRole = docRole
-			}
-		}
-
-		// Apply limitPerFile
-		if len(events) > limitPerFile {
-			events = events[:limitPerFile]
-		}
-
-		seq := FileEditSequence{
-			SessionCount: len(sessions),
-			TotalReads:   reads,
-			TotalEdits:   edits,
-			ReadEditRatio: func() float64 {
-				if edits > 0 {
-					return float64(reads) / float64(edits)
-				}
-				return float64(reads)
-			}(),
-			PatternHint: pattern,
-			Events:      events,
-		}
-		result.Files[fp] = seq
-		result.Summary.PatternDistribution[pattern]++
+		events = append(events, event)
 	}
 
-	// ─── Phase C: CoAccessedDocs + DocVoid + SpecPrecisionGap ────────────────
+	pattern := computePatternHint(reads, edits)
+	docRole := ""
+	if ft == "doc" {
+		docRole = computeDocRole(reads, edits)
+	}
 
-	// Build globalDocStats: doc file path → {reads, edits} across ALL tool calls
-	// (not just the filtered files). This allows DocRole to be computed for doc
-	// files that were co-accessed but NOT in the input files list.
-	type docStats struct{ reads, edits int }
-	globalDocStats := make(map[string]*docStats)
+	// Denormalize fileType and docRole onto all events
+	for i := range events {
+		events[i].FileType = ft
+		if ft == "doc" {
+			events[i].DocRole = docRole
+		}
+	}
+
+	// Apply limitPerFile
+	if len(events) > limitPerFile {
+		events = events[:limitPerFile]
+	}
+
+	return FileEditSequence{
+		SessionCount:  len(sessions),
+		TotalReads:    reads,
+		TotalEdits:    edits,
+		ReadEditRatio: readEditRatio(reads, edits),
+		PatternHint:   pattern,
+		Events:        events,
+	}
+}
+
+// buildDocAggregates builds the cross-session indexes used by the co-access
+// phase: per-doc read/edit totals across ALL tool calls (not just the filtered
+// files), session→files, and session→doc-read counts.
+func buildDocAggregates(toolCalls []types.ToolCall, uuidToSession map[string]string) docAggregates {
+	agg := docAggregates{
+		globalDocStats:    make(map[string]*docStats),
+		sessionToFiles:    make(map[string]map[string]bool),
+		sessionToDocReads: make(map[string]map[string]int),
+	}
 	for _, tc := range toolCalls {
 		action := types.FileActionType(tc.ToolName)
 		if action == "" {
-			continue
-		}
-		fp, _ := tc.Input["file_path"].(string)
-		if fp == "" || classifyFileType(fp) != "doc" {
-			continue
-		}
-		if globalDocStats[fp] == nil {
-			globalDocStats[fp] = &docStats{}
-		}
-		switch action {
-		case "Read":
-			globalDocStats[fp].reads++
-		case "Edit", "Write":
-			globalDocStats[fp].edits++
-		}
-	}
-
-	// Build sessionToFiles: sessionID → set of file paths touched
-	sessionToFiles := make(map[string]map[string]bool)
-	for _, tc := range toolCalls {
-		if types.FileActionType(tc.ToolName) == "" {
 			continue
 		}
 		fp, _ := tc.Input["file_path"].(string)
@@ -350,101 +352,150 @@ func BuildEditSequences(entries []types.SessionEntry, files []string, includeCon
 			continue
 		}
 		sid := uuidToSession[tc.UUID]
-		if sessionToFiles[sid] == nil {
-			sessionToFiles[sid] = make(map[string]bool)
+		if agg.sessionToFiles[sid] == nil {
+			agg.sessionToFiles[sid] = make(map[string]bool)
 		}
-		sessionToFiles[sid][fp] = true
-	}
+		agg.sessionToFiles[sid][fp] = true
 
-	// Build sessionToDocReads: sessionID → docFilePath → read count
-	sessionToDocReads := make(map[string]map[string]int)
-	for _, tc := range toolCalls {
-		if tc.ToolName != "Read" {
+		if classifyFileType(fp) != "doc" {
 			continue
 		}
-		fp, _ := tc.Input["file_path"].(string)
-		if fp == "" || classifyFileType(fp) != "doc" {
-			continue
+		if agg.globalDocStats[fp] == nil {
+			agg.globalDocStats[fp] = &docStats{}
 		}
-		sid := uuidToSession[tc.UUID]
-		if sessionToDocReads[sid] == nil {
-			sessionToDocReads[sid] = make(map[string]int)
+		switch action {
+		case "Read":
+			agg.globalDocStats[fp].reads++
+		case "Edit", "Write":
+			agg.globalDocStats[fp].edits++
 		}
-		sessionToDocReads[sid][fp]++
+		if tc.ToolName == "Read" {
+			if agg.sessionToDocReads[sid] == nil {
+				agg.sessionToDocReads[sid] = make(map[string]int)
+			}
+			agg.sessionToDocReads[sid][fp]++
+		}
 	}
+	return agg
+}
 
-	// For each file sequence, compute CoAccessedDocs, DocVoid, SpecPrecisionGap
+// applyCoAccess annotates each built file sequence with co-accessed documents
+// and the DocVoid / SpecPrecisionGap signals derived from them.
+func applyCoAccess(result *EditSequencesResult, fileEvents map[string][]fileEvent, agg docAggregates) {
 	for fp, seq := range result.Files {
-		// Collect sessions where this file was touched
-		fileSessions := make(map[string]bool)
-		for _, ev := range seq.Events {
-			fileSessions[ev.SessionID] = true
-		}
-		// Also include sessions beyond the limitPerFile cut
-		for _, ev := range fileEvents[fp] {
-			fileSessions[ev.sessionID] = true
-		}
-
-		// Aggregate co-accessed docs
-		docCoAccess := make(map[string]*CoAccessedDoc)
-		for sid := range fileSessions {
-			for docFP := range sessionToFiles[sid] {
-				if classifyFileType(docFP) != "doc" {
-					continue
-				}
-				if docFP == fp {
-					continue
-				}
-				if docCoAccess[docFP] == nil {
-					// Determine docRole: prefer the doc's own FileEditSequence (if it was
-					// in the queried files list), otherwise fall back to globalDocStats so
-					// that non-queried doc files still get a computed role.
-					docDocRole := ""
-					if docSeq, ok := result.Files[docFP]; ok {
-						docDocRole = computeDocRole(docSeq.TotalReads, docSeq.TotalEdits)
-					} else if gs, ok := globalDocStats[docFP]; ok {
-						docDocRole = computeDocRole(gs.reads, gs.edits)
-					}
-					docCoAccess[docFP] = &CoAccessedDoc{FilePath: docFP, DocRole: docDocRole}
-				}
-				docCoAccess[docFP].CoAccessCount++
-				docCoAccess[docFP].TotalDocReads += sessionToDocReads[sid][docFP]
-			}
-		}
-
-		// Build sorted slice
-		var coAccessed []CoAccessedDoc
-		for _, d := range docCoAccess {
-			coAccessed = append(coAccessed, *d)
-		}
-		sort.Slice(coAccessed, func(i, j int) bool {
-			if coAccessed[i].CoAccessCount != coAccessed[j].CoAccessCount {
-				return coAccessed[i].CoAccessCount > coAccessed[j].CoAccessCount
-			}
-			return coAccessed[i].FilePath < coAccessed[j].FilePath
-		})
-
-		// Compute DocVoid: pattern B + no co-accessed docs + reads < edits*0.8
-		docVoid := seq.PatternHint == "B" &&
-			len(coAccessed) == 0 &&
-			float64(seq.TotalReads) < float64(seq.TotalEdits)*0.8
-
-		// Compute SpecPrecisionGap: pattern B + co-accessed spec doc with totalDocReads ≥ 3
-		specPrecisionGap := false
-		if seq.PatternHint == "B" {
-			for _, d := range coAccessed {
-				if d.DocRole == "spec" && d.TotalDocReads >= 3 {
-					specPrecisionGap = true
-					break
-				}
-			}
-		}
+		fileSessions := collectFileSessions(fp, seq, fileEvents)
+		coAccessed := computeCoAccessedDocs(fp, fileSessions, result, agg)
 
 		seq.CoAccessedDocs = coAccessed
-		seq.DocVoid = docVoid
-		seq.SpecPrecisionGap = specPrecisionGap
+		seq.DocVoid = computeDocVoid(seq, coAccessed)
+		seq.SpecPrecisionGap = computeSpecPrecisionGap(seq, coAccessed)
 		result.Files[fp] = seq
 	}
+}
+
+// collectFileSessions returns every session that touched fp, including events
+// beyond the per-file limit cut.
+func collectFileSessions(fp string, seq FileEditSequence, fileEvents map[string][]fileEvent) map[string]bool {
+	fileSessions := make(map[string]bool)
+	for _, ev := range seq.Events {
+		fileSessions[ev.SessionID] = true
+	}
+	for _, ev := range fileEvents[fp] {
+		fileSessions[ev.sessionID] = true
+	}
+	return fileSessions
+}
+
+// computeCoAccessedDocs aggregates the docs co-accessed with fp across the
+// sessions that touched it, sorted by co-access count then path.
+func computeCoAccessedDocs(fp string, fileSessions map[string]bool, result *EditSequencesResult, agg docAggregates) []CoAccessedDoc {
+	docCoAccess := make(map[string]*CoAccessedDoc)
+	for sid := range fileSessions {
+		for docFP := range agg.sessionToFiles[sid] {
+			if classifyFileType(docFP) != "doc" {
+				continue
+			}
+			if docFP == fp {
+				continue
+			}
+			if docCoAccess[docFP] == nil {
+				docCoAccess[docFP] = &CoAccessedDoc{
+					FilePath: docFP,
+					DocRole:  resolveDocRole(docFP, result, agg),
+				}
+			}
+			docCoAccess[docFP].CoAccessCount++
+			docCoAccess[docFP].TotalDocReads += agg.sessionToDocReads[sid][docFP]
+		}
+	}
+
+	var coAccessed []CoAccessedDoc
+	for _, d := range docCoAccess {
+		coAccessed = append(coAccessed, *d)
+	}
+	sort.Slice(coAccessed, func(i, j int) bool {
+		if coAccessed[i].CoAccessCount != coAccessed[j].CoAccessCount {
+			return coAccessed[i].CoAccessCount > coAccessed[j].CoAccessCount
+		}
+		return coAccessed[i].FilePath < coAccessed[j].FilePath
+	})
+	return coAccessed
+}
+
+// resolveDocRole prefers the doc's own FileEditSequence when it was queried,
+// otherwise falls back to global stats so non-queried docs still get a role.
+func resolveDocRole(docFP string, result *EditSequencesResult, agg docAggregates) string {
+	if docSeq, ok := result.Files[docFP]; ok {
+		return computeDocRole(docSeq.TotalReads, docSeq.TotalEdits)
+	}
+	if gs, ok := agg.globalDocStats[docFP]; ok {
+		return computeDocRole(gs.reads, gs.edits)
+	}
+	return ""
+}
+
+// computeDocVoid reports pattern-B files with no co-accessed doc and a read
+// count below 80% of edits.
+func computeDocVoid(seq FileEditSequence, coAccessed []CoAccessedDoc) bool {
+	return seq.PatternHint == "B" &&
+		len(coAccessed) == 0 &&
+		float64(seq.TotalReads) < float64(seq.TotalEdits)*0.8
+}
+
+// computeSpecPrecisionGap reports pattern-B files co-accessed with a spec doc
+// read at least three times.
+func computeSpecPrecisionGap(seq FileEditSequence, coAccessed []CoAccessedDoc) bool {
+	if seq.PatternHint != "B" {
+		return false
+	}
+	for _, d := range coAccessed {
+		if d.DocRole == "spec" && d.TotalDocReads >= 3 {
+			return true
+		}
+	}
+	return false
+}
+
+// BuildEditSequences analyzes session entries and returns file edit sequences.
+func BuildEditSequences(entries []types.SessionEntry, files []string, includeContent bool, limitPerFile int) EditSequencesResult {
+	if limitPerFile <= 0 {
+		limitPerFile = 50
+	}
+
+	toolCalls := types.ExtractToolCalls(entries)
+	uuidToSession := indexSessionIDs(entries)
+	fileEvents := groupFileEvents(toolCalls, buildFileSet(files), uuidToSession)
+
+	result := newEditSequencesResult(len(files))
+	resolveQueriedPaths(&result, files, fileEvents)
+
+	for fp, evs := range fileEvents {
+		seq := buildFileSequence(fp, evs, includeContent, limitPerFile)
+		result.Files[fp] = seq
+		result.Summary.PatternDistribution[seq.PatternHint]++
+	}
+
+	applyCoAccess(&result, fileEvents, buildDocAggregates(toolCalls, uuidToSession))
 
 	result.Summary.TotalFiles = len(result.Files)
 	result.EstimatedFields = editSequencesEstimatedFields(result)
