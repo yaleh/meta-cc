@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
+	"github.com/yaleh/meta-cc/internal/mcp/params"
 )
 
 // resolveFilePaths converts any relative paths in the slice to absolute paths
@@ -61,8 +62,8 @@ func (s *Service) QueryEditSequences(args map[string]interface{}) (string, error
 		files = resolveFilePaths(files, gitProjectRoot())
 	}
 
-	includeContent := boolArg(args, "include_content")
-	limitPerFile := intArg(args, "limit_per_file")
+	includeContent := params.GetBoolParam(args, "include_content", false)
+	limitPerFile := params.GetIntParam(args, "limit_per_file", 0)
 
 	entries, _, warnings, err := s.loader.Load(args)
 	if err != nil {
@@ -87,9 +88,9 @@ func (s *Service) QueryEditSequences(args map[string]interface{}) (string, error
 // internal/query/sequences was deleted.
 func (s *Service) QueryToolSequences(args map[string]interface{}) (string, error) {
 	opts := analyzer.ToolSequenceOptions{
-		MinLength:      intArgDefault(args, "min_length", 2),
-		MinOccurrences: intArgDefault(args, "min_occurrences", 2),
-		Pattern:        stringArg(args, "pattern"),
+		MinLength:      params.GetIntParam(args, "min_length", 2),
+		MinOccurrences: params.GetIntParam(args, "min_occurrences", 2),
+		Pattern:        params.GetStringParam(args, "pattern", ""),
 		IncludeBuiltin: true,
 	}
 	// include_builtin defaults to true, so only an explicit boolean flips it.
