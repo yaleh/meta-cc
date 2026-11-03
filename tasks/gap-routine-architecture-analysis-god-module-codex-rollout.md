@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-module-codex-rollout
 title: "architecture-analysis: rollout.go is 950 lines with 32 func declarations
   and a 16-method turnBuilder (archguard summary methodCount=16); applyLegacy
   alone is 201 lines, inside the "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
