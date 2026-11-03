@@ -36,13 +36,23 @@ Extract the setup, grouping and aggregation phases into private helpers and add 
 - recorded_at: 2026-11-03T17:27:37.206Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `god-fn-build-edit-sequences`（routine `architecture-analysis`，runId `architecture-analysis-1793726857206`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `god-fn-build-edit-sequences`（routine `architecture-analysis`，runId `architecture-analysis-1793726857206`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## Evidence
+- 复核：finding 记录于 `.quay/routine-findings.jsonl`（`findingId=god-fn-build-edit-sequences`，`verdict=confirmed`）。`BuildEditSequences` 原为 `internal/analyzer/editseq/edit_sequences.go:173` 起的 280 行函数，确实内联 file-set 构造、uuid→session 索引、tool-call 提取、per-file 事件分组、sequence/stat 聚合五个阶段。
+- 处置：按阶段拆为 14 个私有 helper（`buildFileSet`、`indexSessionIDs`、`groupFileEvents`、`newEditSequencesResult`、`resolveQueriedPaths`、`buildFileSequence`、`readEditRatio`、`buildDocAggregates`、`applyCoAccess`、`collectFileSessions`、`computeCoAccessedDocs`、`resolveDocRole`、`computeDocVoid`、`computeSpecPrecisionGap`）；`BuildEditSequences` 现为 24 行（≤80）。
+- 验证：`go test ./internal/analyzer/editseq/...` 既有测试文件未改动即通过（行为不变）；新增 `edit_sequences_phase_test.go` 的 7 个表驱动测试分别覆盖 setup / grouping / aggregation / signal 各阶段。
+- 全仓构建：`go build ./...` 与 `go test ./internal/analyzer/...` 通过。
 
 ## Touches
 - `internal/analyzer/editseq/edit_sequences.go`
+- `internal/analyzer/editseq/edit_sequences_phase_test.go`
 - `tasks/gap-routine-architecture-analysis-god-fn-build-edit-sequences.md`
+
+## ADR-007 record
+- L_G archguard: BuildEditSequences_lines_before=280 BuildEditSequences_lines_after=24 limit_lines=80 helpers_extracted=14 table_tests=7 window=develop...HEAD
