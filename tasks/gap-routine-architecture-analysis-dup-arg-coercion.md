@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-arg-coercion
 title: "architecture-analysis: internal/analysis re-implements the MCP param
   coercion that the leaf internal/mcp/params already owns
   (stringArg/intArg/boolArg are semantic copies of GetStr"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
