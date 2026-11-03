@@ -24,7 +24,11 @@ func GetBoolParam(args map[string]interface{}, key string, defaultVal bool) bool
 	return defaultVal
 }
 
-// GetIntParam extracts an int parameter from args map.
+// GetIntParam extracts an int parameter from args map. A key that is absent
+// (or holds a non-numeric value) yields defaultVal, while an explicit JSON 0
+// decodes as float64(0) and is returned as 0 — so callers whose 0 is a
+// meaningful sentinel ("unlimited") can pass a non-zero default without the
+// absent case being confused with it.
 func GetIntParam(args map[string]interface{}, key string, defaultVal int) int {
 	if v, ok := args[key].(float64); ok {
 		return int(v)

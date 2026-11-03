@@ -10,6 +10,7 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/mcp/params"
 	"github.com/yaleh/meta-cc/internal/parser"
 	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
@@ -41,7 +42,7 @@ func resolveLoadRequest(args map[string]interface{}) loadRequest {
 		req.scope = v
 	}
 
-	req.workingDir = stringArg(args, "working_dir")
+	req.workingDir = params.GetStringParam(args, "working_dir", "")
 	if req.workingDir == "" {
 		var err error
 		req.workingDir, err = os.Getwd()
@@ -50,7 +51,7 @@ func resolveLoadRequest(args map[string]interface{}) loadRequest {
 		}
 	}
 
-	req.providerName = stringArg(args, "provider")
+	req.providerName = params.GetStringParam(args, "provider", "")
 	// DIR-073: an omitted/empty provider resolves to the process host
 	// default (config.OmittedProviderDefault), never a hard-coded claude.
 	if req.providerName == "" {
@@ -60,7 +61,7 @@ func resolveLoadRequest(args map[string]interface{}) loadRequest {
 	// DIR-030: session_id, when set, is an exact-thread selector distinct
 	// from scope="session" ("most recent session") — it takes precedence
 	// over scope entirely and reads only the one requested session.
-	req.sessionID = stringArg(args, "session_id")
+	req.sessionID = params.GetStringParam(args, "session_id", "")
 	return req
 }
 

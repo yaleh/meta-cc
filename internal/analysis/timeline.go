@@ -6,6 +6,7 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
+	"github.com/yaleh/meta-cc/internal/mcp/params"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -24,8 +25,8 @@ func (s *Service) GetTimeline(args map[string]interface{}) (string, error) {
 		return "", fmt.Errorf("failed to load session data: %w", err)
 	}
 
-	since := stringArg(args, "since")
-	until := stringArg(args, "until")
+	since := params.GetStringParam(args, "since", "")
+	until := params.GetStringParam(args, "until", "")
 
 	// Apply since/until time-clipping if provided. GetTimeline ignored the
 	// toolCalls load returned even before DIR-095, so the re-derived slice
@@ -35,7 +36,7 @@ func (s *Service) GetTimeline(args map[string]interface{}) (string, error) {
 		return "", err
 	}
 
-	if boolArg(args, "stats_only") {
+	if params.GetBoolParam(args, "stats_only", false) {
 		stats := analyzer.GetTimelineStats(entries)
 		stats.Warnings = warnings
 		return marshalResult(stats)
@@ -49,9 +50,9 @@ func (s *Service) GetTimeline(args map[string]interface{}) (string, error) {
 		return marshalResult(stats)
 	}
 
-	limit := intArg(args, "limit")
+	limit := params.GetIntParam(args, "limit", 0)
 	// Auto-limit large project-scope queries to prevent context overflow.
-	if limit == 0 && stringArg(args, "scope") != "session" && len(entries) > 2000 {
+	if limit == 0 && params.GetStringParam(args, "scope", "") != "session" && len(entries) > 2000 {
 		limit = 500
 	}
 
@@ -73,8 +74,8 @@ func (s *Service) GetTimeline(args map[string]interface{}) (string, error) {
 // A call with neither parameter set returns its input untouched, so the
 // unwindowed path is exactly the pre-DIR-095 behavior.
 func applyTimeWindow(entries []types.SessionEntry, toolCalls []types.ToolCall, args map[string]interface{}) ([]types.SessionEntry, []types.ToolCall, error) {
-	since := stringArg(args, "since")
-	until := stringArg(args, "until")
+	since := params.GetStringParam(args, "since", "")
+	until := params.GetStringParam(args, "until", "")
 	if since == "" && until == "" {
 		return entries, toolCalls, nil
 	}
