@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
+	"github.com/yaleh/meta-cc/internal/mcp/params"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -20,7 +21,7 @@ func (s *Service) AnalyzeErrors(args map[string]interface{}) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if boolArg(args, "stats_only") {
+	if params.GetBoolParam(args, "stats_only", false) {
 		stats, err := analyzer.AnalyzeErrorsStats(entries, toolCalls)
 		if err != nil {
 			return "", fmt.Errorf("failed to analyze errors: %w", err)
@@ -28,7 +29,7 @@ func (s *Service) AnalyzeErrors(args map[string]interface{}) (string, error) {
 		stats.Warnings = warnings
 		return marshalResult(stats)
 	}
-	result, err := s.analyzers.ErrorAnalyzer.AnalyzeErrors(entries, toolCalls, intArg(args, "limit"))
+	result, err := s.analyzers.ErrorAnalyzer.AnalyzeErrors(entries, toolCalls, params.GetIntParam(args, "limit", 0))
 	if err != nil {
 		return "", fmt.Errorf("failed to analyze errors: %w", err)
 	}
@@ -58,7 +59,7 @@ func runAggregate[T any](
 		return "", err
 	}
 	var result T
-	if boolArg(args, "stats_only") {
+	if params.GetBoolParam(args, "stats_only", false) {
 		result, err = statsOnly(entries, toolCalls)
 	} else {
 		result, err = full(entries, toolCalls)

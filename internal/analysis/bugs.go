@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
+	"github.com/yaleh/meta-cc/internal/mcp/params"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -99,7 +100,7 @@ func (s *Service) AnalyzeBugs(args map[string]interface{}) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if boolArg(args, "stats_only") {
+	if params.GetBoolParam(args, "stats_only", false) {
 		stats, err := analyzer.AnalyzeBugsStats(entries, toolCalls)
 		if err != nil {
 			return "", fmt.Errorf("analyze bugs failed: %w", err)
@@ -109,13 +110,13 @@ func (s *Service) AnalyzeBugs(args map[string]interface{}) (string, error) {
 	}
 	// The effective per-pattern example limit is the response's, so the
 	// injected analyzer is asked for exactly what will be emitted.
-	perPattern := intArgDefault(args, "limit", defaultBugExamplesPerPattern)
+	perPattern := params.GetIntParam(args, "limit", defaultBugExamplesPerPattern)
 	result, err := s.analyzers.BugAnalyzer.AnalyzeBugs(entries, toolCalls, perPattern)
 	if err != nil {
 		return "", fmt.Errorf("analyze bugs failed: %w", err)
 	}
 	result.Warnings = warnings
-	return marshalResult(shapeBugAnalysis(result, entries, toolCalls, perPattern, intArgDefault(args, "max_patterns", defaultBugMaxPatterns)))
+	return marshalResult(shapeBugAnalysis(result, entries, toolCalls, perPattern, params.GetIntParam(args, "max_patterns", defaultBugMaxPatterns)))
 }
 
 // shapeBugAnalysis converts the analyzer's raw result into the bounded,

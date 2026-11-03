@@ -7,7 +7,9 @@
 // object: loader.go owns provider/session loading, and each analysis family
 // (bugs, aggregates, timeline, tech debt, sequences) has its own handler
 // file. This file holds only the facade: the injected analyzers, the Service
-// constructor, and the shared argument/marshaling helpers.
+// constructor, and the result-marshaling helper. MCP argument coercion is
+// shared with the other MCP layers through the leaf package internal/mcp/params
+// (notably params.GetIntParam preserves the absent-vs-explicit-zero distinction).
 package analysis
 
 import (
@@ -76,40 +78,6 @@ func NewWithAnalyzers(a Analyzers) *Service {
 		a.TechDebt = d
 	}
 	return &Service{analyzers: a}
-}
-
-func stringArg(args map[string]interface{}, key string) string {
-	if v, ok := args[key].(string); ok {
-		return v
-	}
-	return ""
-}
-
-func intArg(args map[string]interface{}, key string) int {
-	if v, ok := args[key].(float64); ok {
-		return int(v)
-	}
-	return 0
-}
-
-// intArgDefault returns args[key] when the caller supplied it as a number, and
-// def otherwise. Unlike intArg it can tell "absent" from an explicit 0, which
-// is what max_patterns/limit need: 0 is their documented "unlimited" sentinel,
-// so it must never be silently reinterpreted as "use the default".
-func intArgDefault(args map[string]interface{}, key string, def int) int {
-	if v, ok := args[key]; ok && v != nil {
-		if f, ok := v.(float64); ok {
-			return int(f)
-		}
-	}
-	return def
-}
-
-func boolArg(args map[string]interface{}, key string) bool {
-	if v, ok := args[key].(bool); ok {
-		return v
-	}
-	return false
 }
 
 func marshalResult(v interface{}) (string, error) {
