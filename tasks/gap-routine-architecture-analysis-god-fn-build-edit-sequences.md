@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-fn-build-edit-sequences
 title: "architecture-analysis: BuildEditSequences is a 280-line function in a
   495-line file that inlines file-set construction, uuid->session indexing,
   tool-call extraction, per-file event"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
