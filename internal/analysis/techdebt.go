@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
+	"github.com/yaleh/meta-cc/internal/mcp/params"
 )
 
 // GetTechDebt implements the get_tech_debt MCP tool.
@@ -30,7 +31,7 @@ func (s *Service) GetTechDebt(args map[string]interface{}) (string, error) {
 		return "", fmt.Errorf("get tech debt failed: %w", err)
 	}
 
-	sourceDir := stringArg(args, "source_dir")
+	sourceDir := params.GetStringParam(args, "source_dir", "")
 	var scanWarning string
 	if sourceDir != "" {
 		if srcResult, scanErr := s.analyzers.TechDebt.ScanSourceDir(sourceDir); scanErr == nil {
@@ -48,7 +49,7 @@ func (s *Service) GetTechDebt(args map[string]interface{}) (string, error) {
 		result.Warnings = append(result.Warnings, scanWarning)
 	}
 
-	if boolArg(args, "stats_only") {
+	if params.GetBoolParam(args, "stats_only", false) {
 		return marshalResult(analyzer.TechDebtResultStats(result))
 	}
 

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/yaleh/meta-cc/internal/mcp/params"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -61,19 +62,27 @@ func TestParseEntryTimestampFormats(t *testing.T) {
 	assert.Contains(t, err.Error(), "unrecognized timestamp format")
 }
 
-func TestArgumentHelpers(t *testing.T) {
+// TestSharedParamCoercion pins the contract internal/analysis now shares with
+// the other MCP layers through internal/mcp/params. It covers the three input
+// shapes JSON/callers produce -- int, float64, and absent -- and the
+// absent-vs-explicit-zero distinction the old intArgDefault had to preserve:
+// an explicit 0 must come back as 0, never as the caller's default.
+func TestSharedParamCoercion(t *testing.T) {
 	args := map[string]interface{}{
+		"int":    int(7),
+		"float":  float64(42),
+		"zero":   float64(0),
 		"string": "value",
-		"number": float64(42),
 		"bool":   true,
-		"wrong":  "not requested type",
 	}
-	assert.Equal(t, "value", stringArg(args, "string"))
-	assert.Empty(t, stringArg(args, "missing"))
-	assert.Equal(t, 42, intArg(args, "number"))
-	assert.Zero(t, intArg(args, "wrong"))
-	assert.True(t, boolArg(args, "bool"))
-	assert.False(t, boolArg(args, "wrong"))
+	assert.Equal(t, 7, params.GetIntParam(args, "int", -1))
+	assert.Equal(t, 42, params.GetIntParam(args, "float", -1))
+	assert.Equal(t, 0, params.GetIntParam(args, "zero", -1))
+	assert.Equal(t, -1, params.GetIntParam(args, "absent", -1))
+	assert.Equal(t, "value", params.GetStringParam(args, "string", ""))
+	assert.Empty(t, params.GetStringParam(args, "missing", ""))
+	assert.True(t, params.GetBoolParam(args, "bool", false))
+	assert.False(t, params.GetBoolParam(args, "wrong", false))
 }
 
 func TestResolveFilePaths(t *testing.T) {

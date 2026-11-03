@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-arg-coercion
 title: "architecture-analysis: internal/analysis re-implements the MCP param
   coercion that the leaf internal/mcp/params already owns
   (stringArg/intArg/boolArg are semantic copies of GetStr"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -40,14 +40,29 @@ Delete the local coercers and call internal/mcp/params (or relocate coercion to 
 - recorded_at: 2026-11-03T17:27:37.206Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-arg-coercion`（routine `architecture-analysis`，runId `architecture-analysis-1793726857206`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-arg-coercion`（routine `architecture-analysis`，runId `architecture-analysis-1793726857206`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+
+## Verification
+- Deleted `stringArg` / `intArg` / `intArgDefault` / `boolArg` from `internal/analysis`; every former call site now calls `internal/mcp/params` directly. `grep -rn "func stringArg\|func intArg\|func boolArg" internal/analysis/` returns nothing.
+- `intArgDefault`'s absent-vs-explicit-zero semantics are preserved by `params.GetIntParam(args, key, def)` (explicit JSON `0` → `0`; absent key → `def`), covered by `TestSharedParamCoercion` (int / float64 / absent / explicit zero).
+- `go test ./internal/analysis/... ./internal/mcp/...` passes.
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## ADR-007 Dark Axis
+该轴仍暗,理由:本任务只删除重复的参数强转实现并补齐单测,未采集 archguard L_D/L_G 数值读数。
 
 ## Touches
 - `internal/analysis/service.go`
+- `internal/analysis/timeline.go`
+- `internal/analysis/techdebt.go`
+- `internal/analysis/aggregates.go`
+- `internal/analysis/bugs.go`
+- `internal/analysis/loader.go`
+- `internal/analysis/sequences.go`
+- `internal/analysis/service_time_range_test.go`
 - `internal/mcp/params/params.go`
 - `tasks/gap-routine-architecture-analysis-dup-arg-coercion.md`
