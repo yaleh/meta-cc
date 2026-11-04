@@ -1,6 +1,7 @@
 // Package turnindex provides shared helpers for building turn indices from
-// session entries. It is a neutral sub-package that may be imported by any
-// package in internal/query/ without creating import cycles.
+// session entries. It is a neutral top-level package so that both
+// internal/analyzer and internal/query can import it without creating an
+// import cycle between those subsystems.
 package turnindex
 
 import (

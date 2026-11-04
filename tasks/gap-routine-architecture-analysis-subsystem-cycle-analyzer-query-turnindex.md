@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-subsystem-cycle-analyzer-query-turnindex
 title: "architecture-analysis: Subsystem SCC internal/analyzer <->
   internal/query: 4 analyzer files import internal/query/turnindex (1 file, 2
   funcs) while query/files, query/stats, query/"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
