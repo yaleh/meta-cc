@@ -48,7 +48,7 @@ func (f SessionFilter) Matches(s Session) bool {
 	if f.Archived != nil && s.Archived != *f.Archived {
 		return false
 	}
-	if len(f.SourceKinds) > 0 && !containsFold(f.SourceKinds, s.SourceKind) {
+	if len(f.SourceKinds) > 0 && !ContainsFold(f.SourceKinds, s.SourceKind) {
 		return false
 	}
 	if f.ModelProvider != "" && !strings.EqualFold(s.ModelProvider, f.ModelProvider) {
@@ -140,7 +140,11 @@ func statusFor(archived bool) string {
 	return "active"
 }
 
-func containsFold(list []string, v string) bool {
+// ContainsFold reports whether list contains v, comparing case-insensitively.
+// It is the single shared implementation of this membership test: callers in
+// other packages (e.g. the query_sessions filter validation) MUST use this
+// helper rather than keeping a byte-identical private copy.
+func ContainsFold(list []string, v string) bool {
 	for _, item := range list {
 		if strings.EqualFold(item, v) {
 			return true

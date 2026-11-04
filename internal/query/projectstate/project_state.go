@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yaleh/meta-cc/internal/query/turnindex"
+	"github.com/yaleh/meta-cc/internal/turnindex"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 

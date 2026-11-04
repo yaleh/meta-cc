@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-contains-fold
 title: "architecture-analysis: Byte-identical 8-line case-insensitive
   slice-membership helper implemented twice under two names; the normalized-body
   scan matches exactly, and the 2026-11-0"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -37,12 +37,20 @@ Export one helper (e.g. conversation.ContainsFold) and delete the copy; AC: exac
 - recorded_at: 2026-11-04T17:27:56.394Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-contains-fold`（routine `architecture-analysis`，runId `architecture-analysis-1793813276394`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-contains-fold`（routine `architecture-analysis`，runId `architecture-analysis-1793813276394`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## 处置
+复核 + 修掉（不是「已注意到」）：`.quay/routine-findings.jsonl:76` 确有该 finding（findingId `dup-contains-fold`，runId `architecture-analysis-1793813276394`，symbols `containsFold`/`containsFoldSlice`，verdict `confirmed`），且 develop 上两份实现逐字相同（仅函数名不同）。
+
+- 修法：把 `internal/conversation/filter.go` 的私有 `containsFold` 导出为 `ContainsFold`（带说明注释，声明为唯一共享实现），`internal/mcp/executor/querysessions/filter.go` 改为调用 `conversation.ContainsFold` 并删除 `containsFoldSlice`。querysessions 已 import `conversation`，未新增依赖。
+- 单一实现实核：`grep -rn 'func [A-Za-z]*[Cc]ontainsFold' internal --include=*.go` → 仅 `internal/conversation/filter.go:147 func ContainsFold`；`containsFoldSlice` 全仓零命中。
+- 测试实核：`go test ./internal/conversation/... ./internal/mcp/executor/...` → ok（conversation / executor / sessiontools 全绿）；`go vet` 同两包无输出；`gofmt -l` 无输出。
+- L_D duplication: duplicate_helper_impls_before=2 duplicate_helper_impls_after=1 shared_impl_sites=1 codeAdded=7 codeDeleted=12 window=develop...HEAD（源码 internal/conversation/filter.go + internal/mcp/executor/querysessions/filter.go，不含 task_write 追加的任务记录文件）
 
 ## Touches
 - `internal/conversation/filter.go`

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/yaleh/meta-cc/internal/parser"
-	"github.com/yaleh/meta-cc/internal/query/turnindex"
+	"github.com/yaleh/meta-cc/internal/turnindex"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
