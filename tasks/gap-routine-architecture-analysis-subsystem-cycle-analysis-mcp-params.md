@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-subsystem-cycle-analysis-mcp-params
 title: "architecture-analysis: Subsystem SCC internal/analysis <-> internal/mcp:
   6 analysis files import internal/mcp/params (77 LOC, 6 arg getters) while
   internal/mcp/executor/dispatch im"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
