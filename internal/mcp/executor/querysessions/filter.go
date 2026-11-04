@@ -51,7 +51,7 @@ func buildSessionFilterFromArgs(args map[string]interface{}) (conversation.Sessi
 
 	if len(filter.SourceKinds) > 0 {
 		for _, sk := range filter.SourceKinds {
-			if !containsFoldSlice(codexprovider.KnownSourceKinds, sk) {
+			if !conversation.ContainsFold(codexprovider.KnownSourceKinds, sk) {
 				return filter, fmt.Errorf("invalid source_kind %q: must be one of %s", sk, strings.Join(codexprovider.KnownSourceKinds, ", "))
 			}
 		}
@@ -84,13 +84,4 @@ func parseOptionalRFC3339(args map[string]interface{}, key string) (*time.Time, 
 		return nil, fmt.Errorf("invalid %s value %q: must be RFC3339 (e.g. 2026-03-07T00:00:00Z)", key, raw)
 	}
 	return &t, nil
-}
-
-func containsFoldSlice(list []string, v string) bool {
-	for _, item := range list {
-		if strings.EqualFold(item, v) {
-			return true
-		}
-	}
-	return false
 }
