@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-contains-fold
 title: "architecture-analysis: Byte-identical 8-line case-insensitive
   slice-membership helper implemented twice under two names; the normalized-body
   scan matches exactly, and the 2026-11-0"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
