@@ -5,7 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
-	"github.com/yaleh/meta-cc/internal/mcp/params"
+	"github.com/yaleh/meta-cc/internal/params"
 )
 
 // GetTechDebt implements the get_tech_debt MCP tool.

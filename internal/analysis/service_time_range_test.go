@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/yaleh/meta-cc/internal/mcp/params"
+	"github.com/yaleh/meta-cc/internal/params"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -63,7 +63,7 @@ func TestParseEntryTimestampFormats(t *testing.T) {
 }
 
 // TestSharedParamCoercion pins the contract internal/analysis now shares with
-// the other MCP layers through internal/mcp/params. It covers the three input
+// the other MCP layers through internal/params. It covers the three input
 // shapes JSON/callers produce -- int, float64, and absent -- and the
 // absent-vs-explicit-zero distinction the old intArgDefault had to preserve:
 // an explicit 0 must come back as 0, never as the caller's default.

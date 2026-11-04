@@ -10,7 +10,7 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/locator"
-	"github.com/yaleh/meta-cc/internal/mcp/params"
+	"github.com/yaleh/meta-cc/internal/params"
 	"github.com/yaleh/meta-cc/internal/parser"
 	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"

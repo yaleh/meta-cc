@@ -8,8 +8,9 @@
 // (bugs, aggregates, timeline, tech debt, sequences) has its own handler
 // file. This file holds only the facade: the injected analyzers, the Service
 // constructor, and the result-marshaling helper. MCP argument coercion is
-// shared with the other MCP layers through the leaf package internal/mcp/params
-// (notably params.GetIntParam preserves the absent-vs-explicit-zero distinction).
+// shared with the other MCP layers through the leaf package internal/params,
+// which sits outside the MCP transport subtree (notably params.GetIntParam
+// preserves the absent-vs-explicit-zero distinction).
 package analysis
 
 import (

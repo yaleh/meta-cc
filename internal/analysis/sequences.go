@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
-	"github.com/yaleh/meta-cc/internal/mcp/params"
+	"github.com/yaleh/meta-cc/internal/params"
 )
 
 // resolveFilePaths converts any relative paths in the slice to absolute paths

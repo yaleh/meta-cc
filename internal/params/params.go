@@ -6,6 +6,12 @@
 // every layer (response's output-mode tool, dispatch's handlers, the executor
 // and its per-family subpackages) share one implementation instead of
 // maintaining byte-identical copies that can silently diverge.
+//
+// The package deliberately lives outside internal/mcp: internal/analysis (the
+// domain layer) also needs these coercers, and internal/mcp/executor/dispatch
+// imports internal/analysis. Had the helpers stayed under internal/mcp, the
+// domain layer would have depended on the transport subtree and formed a
+// package-level cycle with dispatch.
 package params
 
 // GetStringParam extracts a string parameter from args map.

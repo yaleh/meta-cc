@@ -10,7 +10,7 @@ import (
 	"time"
 
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
-	paramspkg "github.com/yaleh/meta-cc/internal/mcp/params"
+	paramspkg "github.com/yaleh/meta-cc/internal/params"
 )
 
 // Session cache variables

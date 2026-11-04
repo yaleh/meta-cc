@@ -6,7 +6,7 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/analyzer"
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
-	"github.com/yaleh/meta-cc/internal/mcp/params"
+	"github.com/yaleh/meta-cc/internal/params"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 

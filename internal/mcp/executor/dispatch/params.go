@@ -2,7 +2,7 @@ package dispatch
 
 import (
 	"github.com/yaleh/meta-cc/internal/config"
-	paramspkg "github.com/yaleh/meta-cc/internal/mcp/params"
+	paramspkg "github.com/yaleh/meta-cc/internal/params"
 )
 
 // ProviderParam resolves the `provider` tool argument (DIR-073): an explicit
@@ -18,11 +18,13 @@ func ProviderParam(args map[string]interface{}) string {
 	return config.OmittedProviderDefault()
 }
 
-// The Get*Param coercion helpers are implemented once in internal/mcp/params,
-// the leaf package that both this family and internal/mcp/response can import
+// The Get*Param coercion helpers are implemented once in internal/params, the
+// leaf package that both this family and internal/mcp/response can import
 // (response sits below dispatch in the dispatch -> pipeline -> response chain
-// and could not otherwise share them). These wrappers preserve dispatch's
-// long-standing exported API and its callers' unqualified references.
+// and could not otherwise share them). It lives outside internal/mcp so the
+// domain layer (internal/analysis) can use it without depending on the MCP
+// transport subtree. These wrappers preserve dispatch's long-standing exported
+// API and its callers' unqualified references.
 
 // GetStringParam extracts a string parameter from args map.
 func GetStringParam(args map[string]interface{}, key, defaultVal string) string {
