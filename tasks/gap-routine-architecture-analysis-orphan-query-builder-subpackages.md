@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-orphan-query-builder-subpackages
 title: "architecture-analysis: 615 non-test LOC across three builder packages
   with zero non-test importers: the go list import graph shows nothing outside
   them imports internal/query/{cont"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
