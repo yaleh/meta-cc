@@ -113,7 +113,7 @@ func mapTurn(t Turn) conversation.Turn {
 	for _, item := range t.Items {
 		out.Items = append(out.Items, mapItems(item, out.Timestamp)...)
 	}
-	projectLegacyFields(&out)
+	conversation.ProjectLegacyFields(&out)
 	return out
 }
 
@@ -335,40 +335,4 @@ func mapItemStatus(status string) conversation.ItemStatus {
 	default:
 		return conversation.StatusUnspecified
 	}
-}
-
-// projectLegacyFields derives Turn.UserText/AssistantText/ToolCalls from
-// Items, mirroring internal/provider/codex/rollout.go's projection so both
-// Codex backends (files and app_server) populate the same compatibility
-// fields the same way. Duplicated rather than shared because appserver must
-// not import the codex package (codex imports appserver, not vice versa).
-func projectLegacyFields(t *conversation.Turn) {
-	var userParts, assistantParts []string
-	var calls []conversation.ToolCall
-	callIndex := make(map[string]int)
-	for _, item := range t.Items {
-		switch item.Kind {
-		case conversation.ItemKindUserMessage:
-			userParts = append(userParts, item.Text)
-		case conversation.ItemKindAgentMessage:
-			assistantParts = append(assistantParts, item.Text)
-		case conversation.ItemKindToolCall:
-			callIndex[item.ToolCallID] = len(calls)
-			calls = append(calls, conversation.ToolCall{
-				ID: item.ToolCallID, Name: item.ToolName, Input: item.Input, Timestamp: item.Timestamp,
-			})
-		case conversation.ItemKindToolResult:
-			if idx, ok := callIndex[item.ToolCallID]; ok {
-				calls[idx].Output = item.Output
-				calls[idx].IsError = item.IsError
-			}
-		}
-	}
-	if len(userParts) > 0 {
-		t.UserText = strings.Join(userParts, "\n")
-	}
-	if len(assistantParts) > 0 {
-		t.AssistantText = strings.Join(assistantParts, "\n")
-	}
-	t.ToolCalls = calls
 }

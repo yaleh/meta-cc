@@ -2,7 +2,6 @@ package rollout
 
 import (
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
@@ -107,48 +106,12 @@ func (b *turnBuilder) appendTextItem(kind conversation.ItemKind, role, phase, so
 	return len(b.current.Items) - 1
 }
 
-// projectLegacyFields derives the backward-compatible
-// UserText/AssistantText/ToolCalls fields from the turn's Items, rather
-// than re-parsing the rollout. Message items are joined per role in
-// encounter order (matching the historical dedupSegments.merge() join
-// behavior); tool call/result items are paired by ToolCallID.
-func (b *turnBuilder) projectLegacyFields() {
-	var userParts, assistantParts []string
-	var calls []conversation.ToolCall
-	callIndex := make(map[string]int)
-	for _, item := range b.current.Items {
-		switch item.Kind {
-		case conversation.ItemKindUserMessage:
-			userParts = append(userParts, item.Text)
-		case conversation.ItemKindAgentMessage:
-			assistantParts = append(assistantParts, item.Text)
-		case conversation.ItemKindToolCall:
-			callIndex[item.ToolCallID] = len(calls)
-			calls = append(calls, conversation.ToolCall{
-				ID:        item.ToolCallID,
-				Name:      item.ToolName,
-				Input:     item.Input,
-				Timestamp: item.Timestamp,
-			})
-		case conversation.ItemKindToolResult:
-			if idx, ok := callIndex[item.ToolCallID]; ok {
-				calls[idx].Output = item.Output
-				calls[idx].IsError = item.IsError
-			}
-		}
-	}
-	if len(userParts) > 0 {
-		b.current.UserText = strings.Join(userParts, "\n")
-	}
-	if len(assistantParts) > 0 {
-		b.current.AssistantText = strings.Join(assistantParts, "\n")
-	}
-	b.current.ToolCalls = calls
-}
-
+// projectLegacyFields moved to conversation.ProjectLegacyFields so the
+// rollout/files and app_server Codex backends share exactly one Items
+// projection; see internal/conversation/projection.go.
 func (b *turnBuilder) flush() {
 	if b.current != nil {
-		b.projectLegacyFields()
+		conversation.ProjectLegacyFields(b.current)
 	}
 	if b.current != nil && len(b.unknown) > 0 {
 		ext, _ := json.Marshal(map[string][]json.RawMessage{

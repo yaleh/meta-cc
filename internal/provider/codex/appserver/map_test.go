@@ -94,7 +94,7 @@ func TestProjectLegacyFieldsExcludesSearchAndMetadataItems(t *testing.T) {
 			{Kind: conversation.ItemKindWebSearch, Query: "golang generics", Timestamp: now},
 		},
 	}
-	projectLegacyFields(&turn)
+	conversation.ProjectLegacyFields(&turn)
 	if len(turn.ToolCalls) != 0 {
 		t.Fatalf("search/web-search/metadata items must not duplicate into ToolCalls: %#v", turn.ToolCalls)
 	}
