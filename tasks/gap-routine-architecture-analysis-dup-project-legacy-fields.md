@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-project-legacy-fields
 title: "architecture-analysis: Normalized go/ast token scan matches the two
   Items->UserText/AssistantText/ToolCalls projection bodies at 0.98 Jaccard /
   1.00 containment (~230 tokens each);"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
