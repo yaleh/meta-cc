@@ -1,12 +1,11 @@
-package projection
+package conversation
 
 import (
 	"encoding/json"
 	"fmt"
-
-	"github.com/yaleh/meta-cc/internal/conversation"
 )
 
+// ContentKind identifies which canonical message a Content describes.
 type ContentKind uint8
 
 const (
@@ -15,14 +14,17 @@ const (
 	ToolResults
 )
 
+// Content is one canonical message.content value emitted for a turn.
 type Content struct {
 	Kind  ContentKind
 	Value interface{}
 }
 
 // Contents constructs the message.content values emitted for one canonical
-// turn. records.Normalize and the index candidate projection both consume it.
-func Contents(turn conversation.Turn) []Content {
+// turn. records.Normalize and the fts index candidate projection both consume
+// it. It lives in this leaf package so that neither consumer has to import the
+// other's subsystem.
+func Contents(turn Turn) []Content {
 	var out []Content
 	if turn.UserText != "" {
 		out = append(out, Content{Kind: UserMessage, Value: turn.UserText})
@@ -64,7 +66,7 @@ func Contents(turn conversation.Turn) []Content {
 
 // SearchStrings returns the exact message.content tostring values emitted by
 // records.Normalize for one canonical turn.
-func SearchStrings(turn conversation.Turn) ([]string, error) {
+func SearchStrings(turn Turn) ([]string, error) {
 	contents := Contents(turn)
 	out := make([]string, 0, len(contents))
 	for _, content := range contents {
