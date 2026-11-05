@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/provider/projection"
 )
 
 func TestNormalizeMessageContentMatchesCanonicalSearchProjection(t *testing.T) {
@@ -23,13 +22,13 @@ func TestNormalizeMessageContentMatchesCanonicalSearchProjection(t *testing.T) {
 	got := make([]string, 0, len(records))
 	for _, record := range records {
 		message := record["message"].(map[string]interface{})
-		text, err := projection.Tostring(message["content"])
+		text, err := conversation.Tostring(message["content"])
 		if err != nil {
 			t.Fatal(err)
 		}
 		got = append(got, text)
 	}
-	want, err := projection.SearchStrings(turn)
+	want, err := conversation.SearchStrings(turn)
 	if err != nil {
 		t.Fatal(err)
 	}
