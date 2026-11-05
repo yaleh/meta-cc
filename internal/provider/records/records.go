@@ -8,7 +8,6 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/conversation"
 	providerpkg "github.com/yaleh/meta-cc/internal/provider"
-	"github.com/yaleh/meta-cc/internal/provider/projection"
 )
 
 func Build(ctx context.Context, registry *providerpkg.Registry, filters []conversation.ProviderID, scope, projectPath string) ([]map[string]interface{}, []string, error) {
@@ -158,10 +157,10 @@ func Normalize(session conversation.Session, turns []conversation.Turn) []map[st
 		// turnStartSeq snapshots the output position before this turn emits
 		// anything, so lifecycle-only turns can still produce a record below.
 		turnStartSeq := seq
-		contents := projection.Contents(turn)
+		contents := conversation.Contents(turn)
 		for _, projected := range contents {
 			switch projected.Kind {
-			case projection.UserMessage:
+			case conversation.UserMessage:
 				emit(map[string]interface{}{
 					"type":       "user",
 					"provider":   session.Provider,
@@ -174,7 +173,7 @@ func Normalize(session conversation.Session, turns []conversation.Turn) []map[st
 						"content": projected.Value,
 					},
 				}, turnIndex, turn.ID)
-			case projection.AssistantMessage:
+			case conversation.AssistantMessage:
 				message := map[string]interface{}{
 					"role":    "assistant",
 					"model":   session.Model,
@@ -194,7 +193,7 @@ func Normalize(session conversation.Session, turns []conversation.Turn) []map[st
 					"timestamp":  ts,
 					"message":    message,
 				}, turnIndex, turn.ID)
-			case projection.ToolResults:
+			case conversation.ToolResults:
 				emit(map[string]interface{}{
 					"type":       "user",
 					"provider":   session.Provider,

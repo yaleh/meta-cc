@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/provider/projection"
 )
 
 // rawSearchableText extracts the pre-privacy-cap text to index for an Item,
@@ -68,7 +67,7 @@ func itemBody(item conversation.Item, limit int) (string, bool) {
 }
 
 func canonicalSearchProjection(turn conversation.Turn, limit int) (string, bool, error) {
-	values, err := projection.SearchStrings(turn)
+	values, err := conversation.SearchStrings(turn)
 	if err != nil {
 		return "", false, err
 	}
