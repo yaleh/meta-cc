@@ -1,8 +1,8 @@
 // Package query is the compatibility facade for the query builders. Each
-// builder family lives in its own subpackage (context, files, prompts,
-// projectstate, signals, stats, resources); this package only re-exports the
-// names callers used before the split, so internal/query itself stays a thin
-// surface instead of a god package.
+// builder family that still has callers lives in its own subpackage (files,
+// signals, stats, resources); this package only re-exports the names callers
+// used before the split, so internal/query itself stays a thin surface instead
+// of a god package.
 package query
 
 import (
