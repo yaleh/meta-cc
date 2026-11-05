@@ -31,6 +31,12 @@ extra: {}
 ## Requested action
 Delete the three packages (or re-export and wire them to a real consumer); AC: `go list ./... | grep -E 'internal/query/(context|projectstate|prompts)$'` is empty, or each package has >=1 non-test importer, and `go test ./...` passes.
 
+## 复核与处置
+- 复核结论（2026-11-06，在 task worktree 上实跑）：finding 成立。`go list ./... | grep -E 'internal/query/(context|projectstate|prompts)$'` 列出三个包；`grep -rn` 显示除这三个包自身及其测试外，没有任何 Go 文件导入它们；`internal/query/reexport.go` 只 re-export `resources` + `signals`。对应 MCP 工具 `query_context` / `query_project_state` / `query_successful_prompts` 已在 phase-25 cleanup 中移除（`internal/release/doc_contract_test.go` 的 §Removed Tools 把它们映射到 two-stage workflow），因此这些 builder 已无生产消费者。
+- 处置：删除 `internal/query/{context,projectstate,prompts}` 的 6 个文件（615 非测试 LOC + 测试，共 910 行），并从 `internal/query/reexport.go` 的包注释中移除这三个包名。未选择「re-export 并接线」：那会为一个已经删除的 MCP 工具面复活死 API。
+- 验证（worktree 全量实跑）：`go list ./... | grep -E 'internal/query/(context|projectstate|prompts)$'` 输出为空（grep exit 1）；`go build ./...` 通过；`go test ./...` 通过（exit 0）。
+- L_D diff: docLines=0 codeLines=918 ratio=0.000 verdict=PASS（`phase-declare --ld-reading` 对 `git diff --numstat develop...HEAD` 的读数）
+
 ## Effect Prediction
 - metric: concept_recurs_after_merge
 - expected: false
@@ -38,15 +44,19 @@ Delete the three packages (or re-export and wire them to a real consumer); AC: `
 - recorded_at: 2026-11-05T17:28:00.741Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `orphan-query-builder-subpackages`（routine `architecture-analysis`，runId `architecture-analysis-1793899680741`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `orphan-query-builder-subpackages`（routine `architecture-analysis`，runId `architecture-analysis-1793899680741`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
 - `internal/query/context/context.go`
+- `internal/query/context/context_test.go`
 - `internal/query/projectstate/project_state.go`
+- `internal/query/projectstate/project_state_test.go`
 - `internal/query/prompts/prompts.go`
+- `internal/query/prompts/prompts_test.go`
+- `internal/query/reexport.go`
 - `tasks/gap-routine-architecture-analysis-orphan-query-builder-subpackages.md`
