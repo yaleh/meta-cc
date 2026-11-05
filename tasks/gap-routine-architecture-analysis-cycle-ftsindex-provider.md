@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-cycle-ftsindex-provider
 title: "architecture-analysis: Subsystem SCC internal/ftsindex <->
   internal/provider: ftsindex imports provider/projection only for SearchStrings
   (itembody.go:71) while provider/records Bu"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
