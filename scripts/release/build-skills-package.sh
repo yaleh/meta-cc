@@ -93,6 +93,7 @@ if [ ! -f "$PROJECT_ROOT/lib/meta-utils.sh" ]; then
     exit 1
 fi
 cp "$PROJECT_ROOT/lib/meta-utils.sh" "$PKG_STAGING/lib/"
+cp "$PROJECT_ROOT/scripts/lib/check-helpers.sh" "$PKG_STAGING/lib/"
 
 # Copy install-skills.sh
 echo "[4/5] Copying install-skills.sh..."

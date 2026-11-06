@@ -12,16 +12,13 @@ NC='\033[0m'
 TESTS_PASSED=0
 TESTS_FAILED=0
 
-# Test result tracking
-pass() {
-    echo -e "${GREEN}✓${NC} $1"
-    TESTS_PASSED=$((TESTS_PASSED + 1))
-}
-
-fail() {
-    echo -e "${RED}✗${NC} $1"
-    TESTS_FAILED=$((TESTS_FAILED + 1))
-}
+# Test result tracking (shared implementation: scripts/lib/check-helpers.sh)
+CHECK_FAIL_MODE=count
+CHECK_PASS_MODE=count
+CHECK_PASS_VAR=TESTS_PASSED
+CHECK_FAIL_VAR=TESTS_FAILED
+# shellcheck source=../scripts/lib/check-helpers.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../scripts/lib/check-helpers.sh"
 
 # Test 1: Workflow YAML syntax validation
 test_workflow_syntax() {

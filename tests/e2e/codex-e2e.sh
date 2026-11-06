@@ -15,14 +15,11 @@ RED='\033[0;31m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-fail() {
-    echo -e "${RED}FAILED:${NC} $1" >&2
-    exit 1
-}
-
-pass() {
-    echo -e "  ${GREEN}PASS${NC} - $1"
-}
+# Shared reporting helpers: e2e output shape, fail() exits 1.
+CHECK_FORMAT=e2e
+CHECK_FAIL_MODE=exit
+# shellcheck source=../../scripts/lib/check-helpers.sh
+. "$PROJECT_DIR/scripts/lib/check-helpers.sh"
 
 require_file() {
     [ -f "$1" ] || fail "missing file: $1"
@@ -148,6 +145,7 @@ echo -e "${BLUE}Test 2: Install full archive Codex plugin files into temp CODEX_
 FULL_PKG="$TMP_DIR/full-package"
 mkdir -p "$FULL_PKG/bin" "$FULL_PKG/commands" "$FULL_PKG/skills" "$FULL_PKG/lib" \
     "$FULL_PKG/.claude-plugin" "$FULL_PKG/.codex-plugin"
+cp "$PROJECT_DIR/scripts/lib/check-helpers.sh" "$FULL_PKG/lib/"
 cp "$BINARY" "$FULL_PKG/bin/meta-cc-mcp"
 cp -r "$PROJECT_DIR/plugin-src/commands/." "$FULL_PKG/commands/"
 cp -r "$PROJECT_DIR/plugin-src/skills/." "$FULL_PKG/skills/"

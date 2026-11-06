@@ -301,6 +301,7 @@ if [ -f "scripts/smoke-tests.sh" ]; then
         cp -r plugin-src/agents/*.md build/test-package/meta-cc-plugin-linux-amd64/agents/ 2>/dev/null || true
         cp -r plugin-src/skills/* build/test-package/meta-cc-plugin-linux-amd64/skills/ 2>/dev/null || true
         cp -r lib/* build/test-package/meta-cc-plugin-linux-amd64/lib/ 2>/dev/null || true
+        cp scripts/lib/check-helpers.sh build/test-package/meta-cc-plugin-linux-amd64/lib/ 2>/dev/null || true
         cp scripts/install.sh build/test-package/meta-cc-plugin-linux-amd64/
         cp scripts/uninstall.sh build/test-package/meta-cc-plugin-linux-amd64/ 2>/dev/null || true
         cp README.md build/test-package/meta-cc-plugin-linux-amd64/

@@ -171,6 +171,7 @@ jobs:
             cp -r dist/commands/* $PKG_DIR/commands/
             cp -r plugin-src/skills/* $PKG_DIR/skills/
             cp -r lib/* $PKG_DIR/lib/
+            cp scripts/lib/check-helpers.sh $PKG_DIR/lib/
 
             # Copy plugin.json from plugin-src into archive .claude-plugin/
             cp plugin-src/.claude-plugin/plugin.json $PKG_DIR/.claude-plugin/
