@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-context-expansion-window
 title: "architecture-analysis: Two ~160-line implementations of the same
   group-by-session / +/-N window / overlap-merge / compact-summary-exclusion
   algorithm (155 and 167 lines, normalized"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
