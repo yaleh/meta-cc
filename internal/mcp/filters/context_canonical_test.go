@@ -2,6 +2,7 @@ package filters
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -241,5 +242,83 @@ func TestExpandContextTurnsCanonical_AcceptsFloat64Seq(t *testing.T) {
 	}
 	if len(result) != 3 {
 		t.Fatalf("expected 3 results, got %d", len(result))
+	}
+}
+
+// TestExpandContextTurnsCanonical_ClaudeUUIDAndCanonicalSeqParity feeds the
+// same logical five-record history through the two identity forms the two
+// provider arguments produce — raw Claude records (uuid identity) and
+// normalized records (session_id+seq identity) — and proves the single shared
+// implementation yields the same ordered window membership and context flags
+// for both. This is the drift regression the dedup fixes: window semantics can
+// no longer diverge between provider=claude and provider=codex/all.
+func TestExpandContextTurnsCanonical_ClaudeUUIDAndCanonicalSeqParity(t *testing.T) {
+	const sessionID = "parity-sess"
+	labels := []string{"turn-0", "turn-1", "turn-2", "turn-3", "turn-4"}
+
+	claudeStream := make([]interface{}, 0, len(labels))
+	canonicalStream := make([]interface{}, 0, len(labels))
+	for i, label := range labels {
+		claudeStream = append(claudeStream, map[string]interface{}{
+			"uuid": fmt.Sprintf("u%d", i), "sessionId": sessionID, "label": label,
+		})
+		canonicalStream = append(canonicalStream, mkRec(sessionID, i, map[string]interface{}{"label": label}))
+	}
+
+	// The middle record is matched in both projections.
+	claudeRaw := []interface{}{
+		map[string]interface{}{"uuid": "u2", "sessionId": sessionID, "label": labels[2]},
+	}
+	canonicalRaw := []interface{}{
+		mkRec(sessionID, 2, map[string]interface{}{"label": labels[2]}),
+	}
+
+	claudeResult, claudeWarnings, err := ExpandContextTurnsCanonical(
+		claudeRaw, 1, staticLoader(map[string][]interface{}{sessionID: claudeStream}), false)
+	if err != nil {
+		t.Fatalf("claude identity: unexpected error: %v", err)
+	}
+	canonicalResult, canonicalWarnings, err := ExpandContextTurnsCanonical(
+		canonicalRaw, 1, staticLoader(map[string][]interface{}{sessionID: canonicalStream}), false)
+	if err != nil {
+		t.Fatalf("canonical identity: unexpected error: %v", err)
+	}
+	if len(claudeWarnings) != 0 || len(canonicalWarnings) != 0 {
+		t.Fatalf("unexpected warnings: claude=%v canonical=%v", claudeWarnings, canonicalWarnings)
+	}
+
+	type observed struct {
+		label   string
+		context bool
+	}
+	observe := func(records []interface{}) []observed {
+		out := make([]observed, 0, len(records))
+		for _, rec := range records {
+			m, ok := rec.(map[string]interface{})
+			if !ok {
+				t.Fatalf("non-map record: %#v", rec)
+			}
+			label, _ := m["label"].(string)
+			ctx, _ := m["context"].(bool)
+			out = append(out, observed{label: label, context: ctx})
+		}
+		return out
+	}
+
+	gotClaude := observe(claudeResult)
+	gotCanonical := observe(canonicalResult)
+	want := []observed{
+		{label: labels[1], context: true},
+		{label: labels[2], context: false},
+		{label: labels[3], context: true},
+	}
+	if !reflect.DeepEqual(gotClaude, want) {
+		t.Errorf("claude/uuid window = %#v, want %#v", gotClaude, want)
+	}
+	if !reflect.DeepEqual(gotCanonical, want) {
+		t.Errorf("canonical/seq window = %#v, want %#v", gotCanonical, want)
+	}
+	if !reflect.DeepEqual(gotClaude, gotCanonical) {
+		t.Errorf("provider arms disagree: claude=%#v canonical=%#v", gotClaude, gotCanonical)
 	}
 }
