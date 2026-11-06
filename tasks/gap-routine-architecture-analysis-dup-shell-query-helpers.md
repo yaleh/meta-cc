@@ -39,12 +39,18 @@ Delete internal/query/shell_helpers/ (or move it to scripts/legacy/) and drop th
 - recorded_at: 2026-11-06T17:28:40.879Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-shell-query-helpers`（routine `architecture-analysis`，runId `architecture-analysis-1793986120879`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-shell-query-helpers`（routine `architecture-analysis`，runId `architecture-analysis-1793986120879`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## Evidence
+- 复核：`git grep -nF -e shell_helpers -e query_helper.sh -e query_user_messages.sh -e query_tool_errors.sh` 在代码/构建/CI 文件中零命中（仅任务记录自身引用）；`internal/query/shell_helpers/` 只有三个 shell 脚本、没有 Go 文件，也没有任何 `.go`/Makefile/CI 调用方，确认与 `internal/query/engine`（jq.go/stage2.go）及 `internal/mcp/query/engine`（query.go）的 jq 执行重复。
+- 处置：删除 `internal/query/shell_helpers/` 下三个脚本，并移除设计文档 `docs/architecture/metadata-driven-query-architecture.md` 的 "Shell Helper Tools" 小节（提交 57ce75e：4 files changed, 400 deletions）。
+- 验证：`go build ./...` exit 0；`go test ./internal/query/...` 全绿（query、catalog、common、engine、files、resources、signals、stats、stream）。
+- L_D duplication: shell_helper_files_before=3 shell_helper_files_after=0 shell_helper_lines_deleted=392 doc_bullets_removed=3 go_build_exit=0 window=develop...HEAD（源码提交，不含 task_write 追加的任务记录文件）
 
 ## Touches
 - `internal/query/shell_helpers/query_helper.sh`
