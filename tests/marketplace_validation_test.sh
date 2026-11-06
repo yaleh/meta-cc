@@ -8,18 +8,10 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-pass() {
-    echo -e "${GREEN}✓${NC} $1"
-}
-
-fail() {
-    echo -e "${RED}✗${NC} $1"
-    exit 1
-}
-
-warn() {
-    echo -e "${YELLOW}⚠${NC} $1"
-}
+# Shared reporting helpers: fail() exits 1 (scripts/lib/check-helpers.sh).
+CHECK_FAIL_MODE=exit
+# shellcheck source=../scripts/lib/check-helpers.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../scripts/lib/check-helpers.sh"
 
 # Test 1: marketplace.json format validation
 test_marketplace_format() {

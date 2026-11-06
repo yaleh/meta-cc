@@ -21,12 +21,20 @@ CONFIG="$CODEX_HOME/config.toml"
 CACHE_ROOT="$CODEX_HOME/plugins/cache/$MARKETPLACE/meta-cc"
 export CODEX_HOME
 
-# fail: a pre-destructive failure. `plugin add` has not run, so the previously
-# cached version is still intact; the message says so and gives recovery.
-fail() {
-    printf 'ERROR: %s\n' "$*" >&2
-    exit 1
-}
+# Shared reporting helpers. `fail` is a pre-destructive failure: `plugin add`
+# has not run, so the previously cached version is still intact; the message
+# says so and gives recovery. Repo layout: scripts/lib/; release bundles put
+# the same file next to the installer in lib/.
+CHECK_FORMAT=plain-error
+CHECK_FAIL_MODE=exit
+CHECK_HELPERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$CHECK_HELPERS_DIR/../lib/check-helpers.sh" ]; then
+    # shellcheck source=../lib/check-helpers.sh
+    . "$CHECK_HELPERS_DIR/../lib/check-helpers.sh"
+else
+    # shellcheck source=../lib/check-helpers.sh
+    . "$CHECK_HELPERS_DIR/lib/check-helpers.sh"
+fi
 
 # recovery_hint: the manual command a user runs to reach a consistent state
 # after a post-install failure. No automatic rollback is performed.

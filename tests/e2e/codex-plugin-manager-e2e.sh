@@ -36,14 +36,11 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-fail() {
-    echo -e "${RED}FAILED:${NC} $1" >&2
-    exit 1
-}
-
-pass() {
-    echo -e "  ${GREEN}PASS${NC} - $1"
-}
+# Shared reporting helpers: e2e output shape, fail() exits 1.
+CHECK_FORMAT=e2e
+CHECK_FAIL_MODE=exit
+# shellcheck source=../../scripts/lib/check-helpers.sh
+. "$PROJECT_DIR/scripts/lib/check-helpers.sh"
 
 skip_all() {
     echo -e "${YELLOW}SKIP:${NC} $1"

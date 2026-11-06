@@ -27,9 +27,17 @@ CODEX_HOME="${CODEX_HOME:-${CODEX_DIR:-${HOME}/.codex}}"
 INSTALL_CLAUDE="${INSTALL_CLAUDE:-1}"
 INSTALL_CODEX="${INSTALL_CODEX:-1}"
 
-info()  { echo -e "${GREEN}✓${NC} $1"; }
-warn()  { echo -e "${YELLOW}⚠${NC} $1"; }
-error_exit() { echo -e "${RED}ERROR: $1${NC}" >&2; exit 1; }
+# Shared reporting helpers. Repo layout: scripts/lib/; release bundles put the
+# same file next to the installer in lib/.
+CHECK_FORMAT=installer
+CHECK_HELPERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$CHECK_HELPERS_DIR/../lib/check-helpers.sh" ]; then
+    # shellcheck source=../lib/check-helpers.sh
+    . "$CHECK_HELPERS_DIR/../lib/check-helpers.sh"
+else
+    # shellcheck source=../lib/check-helpers.sh
+    . "$CHECK_HELPERS_DIR/lib/check-helpers.sh"
+fi
 
 install_commands() {
     local cmd_src="$SCRIPT_DIR/commands"

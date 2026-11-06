@@ -28,23 +28,10 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-# Helper functions
-error() {
-    echo -e "${RED}❌ Error: $1${NC}" >&2
-    exit 1
-}
-
-warn() {
-    echo -e "${YELLOW}⚠️  Warning: $1${NC}" >&2
-}
-
-info() {
-    echo -e "${BLUE}ℹ️  $1${NC}" >&2
-}
-
-success() {
-    echo -e "${GREEN}✅ $1${NC}" >&2
-}
+# Helper functions (shared implementation: scripts/lib/check-helpers.sh)
+CHECK_FORMAT=loud
+# shellcheck source=../scripts/lib/check-helpers.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../scripts/lib/check-helpers.sh"
 
 # Check if required tools are available
 check_dependencies() {
@@ -57,7 +44,7 @@ check_dependencies() {
     done
 
     if [ ${#missing_tools[@]} -gt 0 ]; then
-        error "Missing required tools: ${missing_tools[*]}"
+        error_exit "Missing required tools: ${missing_tools[*]}"
     fi
 }
 
@@ -66,24 +53,24 @@ get_jsonl_files() {
     local path="$1"
 
     if [ ! -e "$path" ]; then
-        error "Path does not exist: $path"
+        error_exit "Path does not exist: $path"
     fi
 
     if [ -f "$path" ]; then
         # Session scope: single file
         if [[ "$path" != *.jsonl ]]; then
-            error "File must be a .jsonl file: $path"
+            error_exit "File must be a .jsonl file: $path"
         fi
         echo "$path"
     elif [ -d "$path" ]; then
         # Project scope: get latest .jsonl file by modification time
         local files=$(ls -t "$path"/*.jsonl 2>/dev/null | head -1)
         if [ -z "$files" ]; then
-            error "No .jsonl files found in directory: $path"
+            error_exit "No .jsonl files found in directory: $path"
         fi
         echo "$files"
     else
-        error "Invalid path type: $path"
+        error_exit "Invalid path type: $path"
     fi
 }
 
@@ -176,7 +163,7 @@ main() {
             cmd_timeline "$@"
             ;;
         *)
-            error "Unknown command: $1. Use --help for usage."
+            error_exit "Unknown command: $1. Use --help for usage."
             ;;
     esac
 }
@@ -186,7 +173,7 @@ main() {
 # stats - Calculate session statistics
 cmd_stats() {
     if [ $# -lt 1 ]; then
-        error "Usage: $SCRIPT_NAME stats <path>"
+        error_exit "Usage: $SCRIPT_NAME stats <path>"
     fi
 
     local path="$1"
@@ -285,7 +272,7 @@ cmd_stats() {
 
 cmd_errors() {
     if [ $# -lt 1 ]; then
-        error "Usage: $SCRIPT_NAME errors <path>"
+        error_exit "Usage: $SCRIPT_NAME errors <path>"
     fi
 
     local path="$1"
@@ -324,7 +311,7 @@ cmd_errors() {
 
 cmd_query_tools() {
     if [ $# -lt 1 ]; then
-        error "Usage: $SCRIPT_NAME query-tools <path> [filter] [limit]"
+        error_exit "Usage: $SCRIPT_NAME query-tools <path> [filter] [limit]"
     fi
 
     local path="$1"
@@ -412,7 +399,7 @@ cmd_query_tools() {
 
 cmd_query_messages() {
     if [ $# -lt 1 ]; then
-        error "Usage: $SCRIPT_NAME query-messages <path> [pattern] [limit]"
+        error_exit "Usage: $SCRIPT_NAME query-messages <path> [pattern] [limit]"
     fi
 
     local path="$1"
@@ -464,7 +451,7 @@ cmd_query_messages() {
 
 cmd_timeline() {
     if [ $# -lt 1 ]; then
-        error "Usage: $SCRIPT_NAME timeline <path> [limit]"
+        error_exit "Usage: $SCRIPT_NAME timeline <path> [limit]"
     fi
 
     local path="$1"
