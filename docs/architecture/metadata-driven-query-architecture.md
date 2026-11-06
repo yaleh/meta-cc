@@ -73,14 +73,6 @@ YAML-based template definitions that provide reusable jq filter patterns:
 - **time_range.yaml**: Filter by timestamp range
 - **smart_file_filter.yaml**: Smart file filtering based on metadata
 
-### 3. Shell Helper Tools
-
-Lightweight shell scripts that can be used to execute queries:
-
-- **query_helper.sh**: Generic helper for all query tools
-- **query_user_messages.sh**: Specific helper for user messages
-- **query_tool_errors.sh**: Specific helper for tool errors
-
 ## Benefits
 
 ### Zero-Code Extensibility
