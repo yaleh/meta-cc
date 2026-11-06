@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-shell-query-helpers
 title: "architecture-analysis: 392 lines of tracked jq-based query filtering
   live under a Go internal package with no Go files and zero references from any
   .go file, Makefile, or CI script"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
