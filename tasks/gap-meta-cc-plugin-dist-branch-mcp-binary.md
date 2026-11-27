@@ -2,7 +2,7 @@
 id: gap-meta-cc-plugin-dist-branch-mcp-binary
 title: "meta-cc Method 1 marketplace install ships no MCP binary: publish a
   dist-plugin branch + first-run launcher (A+B)"
-status: todo
+status: ready
 labels:
   - gap
   - packaging
