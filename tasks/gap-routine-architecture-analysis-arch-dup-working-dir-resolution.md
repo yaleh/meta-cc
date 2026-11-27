@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-working-dir-resolution
 title: "architecture-analysis: The workingDir->os.Getwd()->Abs fallback is
   copy-pasted 10+ times and has already drifted:
   providerquery/pipeline/claude/querysessions return the Getwd error"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
