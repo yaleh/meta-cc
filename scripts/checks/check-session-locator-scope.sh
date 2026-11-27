@@ -13,7 +13,7 @@
 #   2. internal/provider/claude/provider.go's findSessionFile (DIR-032 build)
 #   3. internal/analysis/service.go's loadData (DIR-032 adversarial audit)
 #
-# FromSessionIDScoped (internal/locator/args.go) crystallizes the fix: it
+# FromSessionIDScoped (internal/locator/session_lookup.go) crystallizes the fix: it
 # wraps FromSessionID with the required boundary check in exactly one
 # place. This script is the structural guardrail that keeps it that way —
 # it fails loudly if a new unscoped `.FromSessionID(` call site appears
