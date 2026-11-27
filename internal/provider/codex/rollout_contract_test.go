@@ -14,6 +14,8 @@ import (
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
+	"github.com/yaleh/meta-cc/internal/provider/codex/files"
+	"github.com/yaleh/meta-cc/internal/provider/codex/store"
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
 )
 
@@ -145,10 +147,7 @@ func appServerListing(t *testing.T, f contractFixture, threads ...appserver.Thre
 	src := &fakeThreadSource{pages: map[string]appserver.ThreadListResult{
 		archivedCursorKey(false, ""): {Data: threads},
 	}}
-	p := newProvider(f.loc, ModeAppServer, &appServerBackend{
-		connect: connectFake(src, &noopCloser{}, nil),
-		locator: f.loc,
-	})
+	p := newProvider(f.loc, ModeAppServer, appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil)))
 	sessions, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{})
 	if err != nil {
 		t.Fatalf("ListSessionsFiltered over app_server: %v", err)
@@ -168,18 +167,18 @@ func TestRolloutPathContractPerBackend(t *testing.T) {
 	f.writeStateDB(t)
 
 	t.Run("files/sqlite", func(t *testing.T) {
-		sessions, _, err := listSessionsFromDBFiltered(context.Background(), f.loc.SQLiteDB(), conversation.SessionFilter{})
+		sessions, _, err := store.ListSessionsFiltered(context.Background(), f.loc.SQLiteDB(), conversation.SessionFilter{})
 		if err != nil {
-			t.Fatalf("listSessionsFromDBFiltered: %v", err)
+			t.Fatalf("store.ListSessionsFiltered: %v", err)
 		}
 		assertContractHolds(t, sessions, f.paths)
 	})
 
 	t.Run("files/rollout-fallback", func(t *testing.T) {
-		sessions, _, err := discoverRolloutSessions(
-			[]rolloutRoot{{path: f.loc.SessionsRoot()}}, conversation.SessionFilter{})
+		sessions, _, err := files.DiscoverRolloutSessions(
+			[]files.RolloutRoot{{Path: f.loc.SessionsRoot()}}, conversation.SessionFilter{})
 		if err != nil {
-			t.Fatalf("discoverRolloutSessions: %v", err)
+			t.Fatalf("files.DiscoverRolloutSessions: %v", err)
 		}
 		assertContractHolds(t, sessions, f.paths)
 	})
@@ -187,7 +186,7 @@ func TestRolloutPathContractPerBackend(t *testing.T) {
 	t.Run("app_server", func(t *testing.T) {
 		// The protocol mapping on its own cannot supply the field — this is
 		// the root cause, pinned so a future MapThread change is noticed.
-		if path := rolloutPathOf(appserver.MapThread(contractThread(contractSessionID))); path != "" {
+		if path := files.RolloutPathOf(appserver.MapThread(contractThread(contractSessionID))); path != "" {
 			t.Fatalf("app-server mapping unexpectedly carries a rollout path: %q", path)
 		}
 		sessions := appServerListing(t, f, contractThread(contractSessionID), contractThread(contractOtherID))
@@ -215,10 +214,7 @@ func TestRolloutPathContractSingleSession(t *testing.T) {
 func appServerGetSession(t *testing.T, f contractFixture, sessionID string) conversation.Session {
 	t.Helper()
 	src := &fakeThreadSource{thread: contractThread(sessionID)}
-	p := newProvider(f.loc, ModeAppServer, &appServerBackend{
-		connect: connectFake(src, &noopCloser{}, nil),
-		locator: f.loc,
-	})
+	p := newProvider(f.loc, ModeAppServer, appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil)))
 	session, err := p.GetSession(context.Background(), sessionID)
 	if err != nil {
 		t.Fatalf("GetSession over app_server: %v", err)

@@ -92,7 +92,7 @@ func TestAppServerBackendContextWindowContract(t *testing.T) {
 	}
 
 	src := &fakeThreadSource{thread: thread}
-	backend := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	backend := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := newProvider(locator.NewCodexLocator(), ModeAppServer, backend)
 
 	ctx := context.Background()

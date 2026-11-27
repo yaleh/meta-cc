@@ -1,4 +1,4 @@
-package codex
+package appserver
 
 import (
 	"context"
@@ -10,26 +10,25 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/locator"
-	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
 )
 
-// threadSource is the minimal app-server surface appServerBackend needs.
-// *appserver.Client satisfies it directly (see connectProcess); tests
-// inject a hand-rolled fake with no subprocess or pipes involved, keeping
-// this package's own tests fast and hermetic on top of the appserver
-// package's separate protocol-level (pipe-based) test suite.
-type threadSource interface {
-	ThreadList(ctx context.Context, params appserver.ThreadListParams) (appserver.ThreadListResult, error)
-	ThreadRead(ctx context.Context, params appserver.ThreadReadParams) (appserver.ThreadReadResult, error)
+// ThreadSource is the minimal app-server surface Backend needs.
+// *Client satisfies it directly (see connectProcess); tests inject a
+// hand-rolled fake with no subprocess or pipes involved, keeping this
+// package's own tests fast and hermetic on top of the protocol-level
+// (pipe-based) test suite in this same package.
+type ThreadSource interface {
+	ThreadList(ctx context.Context, params ThreadListParams) (ThreadListResult, error)
+	ThreadRead(ctx context.Context, params ThreadReadParams) (ThreadReadResult, error)
 }
 
-// connectFunc establishes a fresh, initialized app-server connection and
+// Connector establishes a fresh, initialized app-server connection and
 // returns it alongside an io.Closer that MUST be called exactly once by the
 // caller to guarantee no child process (or other resource) outlives the
-// call — production wiring (connectProcess) closes a real
-// *appserver.Process (terminating the child and reaping it, see
-// appserver.Process.Close); tests use a no-op or call-tracking fake.
-type connectFunc func(ctx context.Context) (threadSource, io.Closer, error)
+// call — production wiring (connectProcess) closes a real *Process
+// (terminating the child and reaping it, see Process.Close); tests use a
+// no-op or call-tracking fake.
+type Connector func(ctx context.Context) (ThreadSource, io.Closer, error)
 
 // appServerBinEnvVar overrides the executable used to spawn `codex
 // app-server`, for environments where the Codex CLI isn't on PATH as
@@ -53,15 +52,15 @@ const (
 	callTimeout    = 20 * time.Second
 )
 
-// connectProcess is the production connectFunc: it spawns a real `codex
+// connectProcess is the production Connector: it spawns a real `codex
 // app-server` child pinned to loc's CODEX_HOME (so the external process
 // reads the same state meta-cc is configured for, even when
 // META_CC_CODEX_ROOT overrides the default ~/.codex) and performs the
 // mandatory initialize handshake before handing back the client.
-func connectProcess(loc *locator.CodexLocator) connectFunc {
-	return func(ctx context.Context) (threadSource, io.Closer, error) {
+func connectProcess(loc *locator.CodexLocator) Connector {
+	return func(ctx context.Context) (ThreadSource, io.Closer, error) {
 		// procCtx bounds the spawned child's entire lifetime via
-		// exec.CommandContext (see appserver.StartProcess): canceling it
+		// exec.CommandContext (see StartProcess): canceling it
 		// kills the child immediately, even long after Start() has
 		// returned successfully and regardless of whether Wait() has run
 		// yet. It therefore MUST stay alive past this closure returning —
@@ -72,7 +71,7 @@ func connectProcess(loc *locator.CodexLocator) connectFunc {
 		// previous version deferred cancel() on a startupTimeout-bounded
 		// context right here, which fired the instant connect() returned
 		// and killed the freshly-started process before any caller could
-		// use it — see appserver_provider_regression_test.go.)
+		// use it — see backend_regression_test.go.)
 		//
 		// It's still derived from the caller's ctx (not
 		// context.Background()) so an outer cancellation (e.g. the whole
@@ -92,12 +91,12 @@ func connectProcess(loc *locator.CodexLocator) connectFunc {
 		if loc != nil {
 			env = append(env, "CODEX_HOME="+loc.Root())
 		}
-		proc, err := appserver.StartProcess(procCtx, appServerBinary(), []string{"app-server"}, env)
+		proc, err := StartProcess(procCtx, appServerBinary(), []string{"app-server"}, env)
 		if err != nil {
 			procCancel()
 			return nil, nil, fmt.Errorf("start codex app-server: %w", err)
 		}
-		if _, err := proc.Client.Initialize(initCtx, appserver.ClientInfo{Name: "meta-cc", Version: "dir-029"}); err != nil {
+		if _, err := proc.Client.Initialize(initCtx, ClientInfo{Name: "meta-cc", Version: "dir-029"}); err != nil {
 			stderr := proc.Stderr()
 			_ = proc.Close()
 			procCancel()
@@ -110,7 +109,7 @@ func connectProcess(loc *locator.CodexLocator) connectFunc {
 	}
 }
 
-// processCloser bundles a spawned appserver.Process with the cancel func
+// processCloser bundles a spawned Process with the cancel func
 // for the context that bounds its exec.CommandContext lifetime (procCtx in
 // connectProcess), so a caller's single Close() call both terminates the
 // process (SIGTERM→SIGKILL, via Process.Close) and releases procCtx.
@@ -118,7 +117,7 @@ func connectProcess(loc *locator.CodexLocator) connectFunc {
 // (typically the whole request's context) is itself done, rather than
 // promptly when the connection is actually closed.
 type processCloser struct {
-	proc   *appserver.Process
+	proc   *Process
 	cancel context.CancelFunc
 }
 
@@ -139,92 +138,59 @@ var KnownSourceKinds = []string{
 	"unknown",
 }
 
-// appServerBackend lists/reads Codex threads via a connectFunc. It only
+// Backend lists/reads Codex threads via a Connector. It only
 // ever issues thread/list and thread/read — never thread/start, resume,
 // fork, archive, delete, or any other mutating method.
-type appServerBackend struct {
-	connect connectFunc
-
-	// locator points at the same Codex state the files backend reads. It is
-	// used only to honour the rollout-path contract (see
-	// attachRolloutPaths) — the app-server protocol itself has no notion of
-	// an on-disk rollout file. A nil locator degrades to "no path
-	// resolution", which keeps the backend's protocol behavior testable
-	// without any Codex state on disk.
-	locator *locator.CodexLocator
+//
+// Backend does not resolve on-disk rollout paths itself: the codex facade
+// attaches them (via files.AttachRolloutPaths) after every call, so this
+// package stays independent of the files backend.
+type Backend struct {
+	connect Connector
 
 	mu       sync.Mutex
 	warnings []string
 }
 
-func newAppServerBackend(loc *locator.CodexLocator) *appServerBackend {
-	return &appServerBackend{connect: connectProcess(loc), locator: loc}
+// NewBackend builds a Backend that spawns a real `codex app-server` child
+// pinned to loc's CODEX_HOME.
+func NewBackend(loc *locator.CodexLocator) *Backend {
+	return &Backend{connect: connectProcess(loc)}
 }
 
-// attachRolloutPaths upholds the rollout-path contract for app-server-sourced
-// sessions: every Codex session the provider lists must carry the on-disk
-// rollout file that backs it, because Stage 1 discovery
-// (rawfiles.SelectCodexFiles) and FTS indexing consume that field directly
-// and have no way to obtain it themselves.
-//
-// thread/list and thread/read cannot supply it — the app-server protocol has
-// no rollout-path field at all (see docs/reference/codex-app-server.md) — so
-// for the sessions that arrive without one the path is resolved from the
-// same local Codex state the files backends read (indexRolloutPaths), rather
-// than re-derived from scratch. Sessions already carrying a path are left
-// untouched, and the index is only built when at least one session actually
-// lacks one, so the files-backed paths pay nothing.
-//
-// A session whose file genuinely cannot be located keeps an empty
-// rollout_path: RolloutPath then reports that one session as
-// ErrRolloutPathUnavailable, instead of the discovery call hard-failing for
-// the whole corpus.
-func (b *appServerBackend) attachRolloutPaths(ctx context.Context, sessions []conversation.Session) {
-	if b.locator == nil {
-		return
-	}
-	missing := false
-	for _, session := range sessions {
-		if rolloutPathOf(session) == "" {
-			missing = true
-			break
-		}
-	}
-	if !missing {
-		return
-	}
-	if len(sessions) == 1 {
-		// One lookup cannot amortize the corpus scan indexRolloutPaths
-		// performs (and this is the LoadTurns/GetSession hot path), so a
-		// single session is resolved directly.
-		if path := resolveRolloutPath(ctx, b.locator, sessions[0].ID); path != "" {
-			_ = setRolloutPath(&sessions[0], path)
-		}
-		return
-	}
-	byID := indexRolloutPaths(ctx, b.locator)
-	for i := range sessions {
-		if rolloutPathOf(sessions[i]) != "" {
-			continue
-		}
-		if path := byID[sessions[i].ID]; path != "" {
-			_ = setRolloutPath(&sessions[i], path)
-		}
-	}
+// NewBackendWithConnector builds a Backend around an arbitrary Connector.
+// Exported for tests that need to simulate connect lifecycle failures.
+func NewBackendWithConnector(connect Connector) *Backend {
+	return &Backend{connect: connect}
+}
+
+// nopCloser is the trivial io.Closer NewBackendWithSource hands back
+// alongside src: there is no subprocess/connection to release.
+type nopCloser struct{}
+
+func (nopCloser) Close() error { return nil }
+
+// NewBackendWithSource builds a Backend wired directly to src instead of
+// spawning a subprocess. Exported test seam — not for production use. See
+// ThreadSource.
+func NewBackendWithSource(src ThreadSource) *Backend {
+	return &Backend{connect: func(context.Context) (ThreadSource, io.Closer, error) {
+		return src, nopCloser{}, nil
+	}}
 }
 
 // recordWarning appends a bounded diagnostic (e.g. a per-page thread/list
 // failure — see listAll) without aborting the caller's in-flight listing.
-func (b *appServerBackend) recordWarning(msg string) {
+func (b *Backend) recordWarning(msg string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.warnings = append(b.warnings, msg)
 }
 
-// drainWarnings returns and clears accumulated warnings, so a caller (see
-// Provider.ListSessions/ListSessionsFiltered) can fold them into its own
-// Warnings() exactly once per call rather than re-reporting stale entries.
-func (b *appServerBackend) drainWarnings() []string {
+// DrainWarnings returns and clears accumulated warnings, so a caller can
+// fold them into its own Warnings() exactly once per call rather than
+// re-reporting stale entries.
+func (b *Backend) DrainWarnings() []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	w := b.warnings
@@ -232,21 +198,21 @@ func (b *appServerBackend) drainWarnings() []string {
 	return w
 }
 
-// listSessions requests every session the app-server can report. Two
+// ListSessions requests every session the app-server can report. Two
 // concerns make this more than a single thread/list call:
 //
 //   - sourceKinds: an omitted/empty filter defaults to interactive sources
 //     only, so KnownSourceKinds is always passed explicitly.
 //   - archived: the server treats this as an exclusive boolean filter
 //     (omitted/false returns only non-archived threads; true returns only
-//     archived ones — there is no "both" value), so listSessions issues two
+//     archived ones — there is no "both" value), so ListSessions issues two
 //     independently paginated passes and merges them, rather than silently
 //     omitting archived threads from the default listing.
-func (b *appServerBackend) listSessions(ctx context.Context) ([]conversation.Session, error) {
-	return b.listSessionsFiltered(ctx, conversation.SessionFilter{})
+func (b *Backend) ListSessions(ctx context.Context) ([]conversation.Session, error) {
+	return b.ListSessionsFiltered(ctx, conversation.SessionFilter{})
 }
 
-// listSessionsFiltered is listSessions extended with DIR-030 metadata
+// ListSessionsFiltered is ListSessions extended with DIR-030 metadata
 // filters pushed directly into the thread/list request: cwd, archived,
 // modelProvider, and sourceKinds are all fields ThreadListParams already
 // supports server-side (see docs/reference/codex-app-server.md), so
@@ -255,7 +221,7 @@ func (b *appServerBackend) listSessions(ctx context.Context) ([]conversation.Ses
 // the server doesn't support (title, parent thread, updated/created time
 // range) are NOT applied here; callers apply conversation.ApplyFilter on
 // the result for those, which is still metadata-only (no deep parse).
-func (b *appServerBackend) listSessionsFiltered(ctx context.Context, filter conversation.SessionFilter) ([]conversation.Session, error) {
+func (b *Backend) ListSessionsFiltered(ctx context.Context, filter conversation.SessionFilter) ([]conversation.Session, error) {
 	src, closer, err := b.connect(ctx)
 	if err != nil {
 		return nil, err
@@ -263,9 +229,9 @@ func (b *appServerBackend) listSessionsFiltered(ctx context.Context, filter conv
 	defer closer.Close()
 
 	// callCtx bounds the thread/list exchanges; ctx (unbounded by
-	// callTimeout) is what attachRolloutPaths resolves paths under, since
-	// reading the local Codex state is a separate, locally-bounded
-	// operation that must not be charged against the server's call budget.
+	// callTimeout) is what rollout-path resolution would use, which is a
+	// separate, locally-bounded operation that must not be charged against
+	// the server's call budget.
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
@@ -280,21 +246,20 @@ func (b *appServerBackend) listSessionsFiltered(ctx context.Context, filter conv
 	for _, archived := range archivedPasses {
 		// DIR-032: a failure on the very FIRST page of a pass (zero threads
 		// fetched) is still treated as a real pass failure and aborts the
-		// whole listing, preserving pre-DIR-032 semantics (ModeAuto's
-		// ordinary fallback/circuit-breaker behavior — see dispatch — still
-		// applies when app-server appears to not be working at all). A
-		// failure AFTER at least one page already succeeded is different:
-		// listAll returns the threads fetched so far plus a recorded
-		// warning (drained by the caller via drainWarnings) instead of
-		// discarding them, so a genuine mid-pagination blip degrades
-		// gracefully rather than causing whole-corpus loss.
+		// whole listing, preserving pre-DIR-032 semantics (the facade's
+		// ordinary fallback/circuit-breaker behavior still applies when
+		// app-server appears to not be working at all). A failure AFTER at
+		// least one page already succeeded is different: listAll returns the
+		// threads fetched so far plus a recorded warning (drained by the
+		// caller via DrainWarnings) instead of discarding them, so a genuine
+		// mid-pagination blip degrades gracefully rather than causing
+		// whole-corpus loss.
 		threads, err := b.listAll(callCtx, src, base, archived)
 		if err != nil {
 			return nil, err
 		}
 		sessions = append(sessions, mapThreads(threads, archived)...)
 	}
-	b.attachRolloutPaths(ctx, sessions)
 	return sessions, nil
 }
 
@@ -302,13 +267,13 @@ func (b *appServerBackend) listSessionsFiltered(ctx context.Context, filter conv
 // conversation sessions, stamping the pass's archived flag onto both
 // Session.Archived and Session.Status. The status derivation lives here
 // rather than at each call site so the full-listing path
-// (listSessionsFiltered, which folds one or two passes) and the cursor-page
-// path (listSessionsPage, always a single pass) cannot drift apart when
+// (ListSessionsFiltered, which folds one or two passes) and the cursor-page
+// path (ListSessionsPage, always a single pass) cannot drift apart when
 // archived-status semantics change.
-func mapThreads(threads []appserver.Thread, archived bool) []conversation.Session {
+func mapThreads(threads []Thread, archived bool) []conversation.Session {
 	sessions := make([]conversation.Session, 0, len(threads))
 	for _, t := range threads {
-		session := appserver.MapThread(t)
+		session := MapThread(t)
 		session.Archived = archived
 		if archived {
 			session.Status = "archived"
@@ -321,10 +286,10 @@ func mapThreads(threads []appserver.Thread, archived bool) []conversation.Sessio
 }
 
 // listAll follows thread/list pagination (cursor/nextCursor) to completion
-// for one archived-state pass. See listSessionsFiltered's comment for the
+// for one archived-state pass. See ListSessionsFiltered's comment for the
 // first-page-vs-later-page failure distinction.
-func (b *appServerBackend) listAll(ctx context.Context, src threadSource, base appserver.ThreadListParams, archived bool) ([]appserver.Thread, error) {
-	var threads []appserver.Thread
+func (b *Backend) listAll(ctx context.Context, src ThreadSource, base ThreadListParams, archived bool) ([]Thread, error) {
+	var threads []Thread
 	cursor := ""
 	for {
 		params := base
@@ -354,13 +319,13 @@ func (b *appServerBackend) listAll(ctx context.Context, src threadSource, base a
 }
 
 // buildThreadListParams derives the base ThreadListParams shared by
-// listSessionsFiltered (which pages through every result) and
-// listSessionsPage (DIR-032 — which fetches exactly one page). Centralized
+// ListSessionsFiltered (which pages through every result) and
+// ListSessionsPage (DIR-032 — which fetches exactly one page). Centralized
 // so both honor the same "explicit sourceKinds/modelProviders, never the
 // server's narrower unqualified default" rule (see docs/reference/
 // codex-app-server.md's "avoiding the default-filter pitfall").
-func buildThreadListParams(filter conversation.SessionFilter) appserver.ThreadListParams {
-	base := appserver.ThreadListParams{
+func buildThreadListParams(filter conversation.SessionFilter) ThreadListParams {
+	base := ThreadListParams{
 		SourceKinds:    KnownSourceKinds,
 		ModelProviders: []string{},
 	}
@@ -376,17 +341,17 @@ func buildThreadListParams(filter conversation.SessionFilter) appserver.ThreadLi
 	return base
 }
 
-// listSessionsPage fetches exactly ONE thread/list page (DIR-032's
+// ListSessionsPage fetches exactly ONE thread/list page (DIR-032's
 // cursor-based continuation API — see codex.Provider.ListSessionsPage): the
-// server's "archived" filter is exclusive (see listSessionsFiltered's
+// server's "archived" filter is exclusive (see ListSessionsFiltered's
 // comment), so a caller that leaves filter.Archived unset gets the
 // non-archived pass; pass filter.Archived explicitly to page through
-// archived threads instead. Unlike listSessionsFiltered/listAll (which
+// archived threads instead. Unlike ListSessionsFiltered/listAll (which
 // tolerate a mid-pagination page failure by returning partial results plus
 // a warning), a single-page fetch that fails simply returns the error: the
 // caller already holds the cursor it passed in and can retry it directly,
 // so there is no "partial progress to preserve" within this one call.
-func (b *appServerBackend) listSessionsPage(ctx context.Context, filter conversation.SessionFilter, cursor string) (sessions []conversation.Session, nextCursor string, err error) {
+func (b *Backend) ListSessionsPage(ctx context.Context, filter conversation.SessionFilter, cursor string) (sessions []conversation.Session, nextCursor string, err error) {
 	src, closer, err := b.connect(ctx)
 	if err != nil {
 		return nil, "", err
@@ -410,14 +375,14 @@ func (b *appServerBackend) listSessionsPage(ctx context.Context, filter conversa
 		return nil, "", fmt.Errorf("thread/list: %w", err)
 	}
 	sessions = mapThreads(result.Data, archived)
-	b.attachRolloutPaths(ctx, sessions)
 	if result.NextCursor != nil {
 		nextCursor = *result.NextCursor
 	}
 	return sessions, nextCursor, nil
 }
 
-func (b *appServerBackend) getSession(ctx context.Context, sessionID string) (conversation.Session, error) {
+// GetSession reads exactly one thread (with turns) from the app-server.
+func (b *Backend) GetSession(ctx context.Context, sessionID string) (conversation.Session, error) {
 	src, closer, err := b.connect(ctx)
 	if err != nil {
 		return conversation.Session{}, err
@@ -427,33 +392,30 @@ func (b *appServerBackend) getSession(ctx context.Context, sessionID string) (co
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
-	result, err := src.ThreadRead(callCtx, appserver.ThreadReadParams{ThreadID: sessionID, IncludeTurns: true})
+	result, err := src.ThreadRead(callCtx, ThreadReadParams{ThreadID: sessionID, IncludeTurns: true})
 	if err != nil {
 		return conversation.Session{}, fmt.Errorf("thread/read: %w", err)
 	}
-	// attachRolloutPaths rewrites slice ELEMENTS, so the result is read back
-	// out of the slice rather than off the pre-flight local.
-	sessions := []conversation.Session{appserver.MapThread(result.Thread)}
-	b.attachRolloutPaths(ctx, sessions)
-	return sessions[0], nil
+	return MapThread(result.Thread), nil
 }
 
-func (b *appServerBackend) loadTurns(ctx context.Context, sessionID string) ([]conversation.Turn, error) {
-	session, err := b.getSession(ctx, sessionID)
+// LoadTurns loads a session's turns from the app-server.
+func (b *Backend) LoadTurns(ctx context.Context, sessionID string) ([]conversation.Turn, error) {
+	session, err := b.GetSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
 	return session.Turns, nil
 }
 
-// available reports whether an app-server backend is worth attempting:
+// Available reports whether an app-server backend is worth attempting:
 // a `codex` binary is on PATH (or META_CC_CODEX_APP_SERVER_BIN points at
-// one) and its --version satisfies appserver.MinSupportedVersion. This is
-// a cheap, bounded pre-check (see appserver.DetectCLIVersion) used by
+// one) and its --version satisfies MinSupportedVersion. This is
+// a cheap, bounded pre-check (see DetectCLIVersion) used by
 // ModeAuto/ModeAppServer diagnostics; it does not by itself guarantee a
 // thread/list call will succeed (the process could still fail to start or
 // the handshake could still fail), which is why callers must still handle
-// listSessions/getSession errors regardless of this check.
-func (b *appServerBackend) available(ctx context.Context) appserver.DetectResult {
-	return appserver.DetectCLIVersion(ctx, appServerBinary())
+// ListSessions/GetSession errors regardless of this check.
+func (b *Backend) Available(ctx context.Context) DetectResult {
+	return DetectCLIVersion(ctx, appServerBinary())
 }

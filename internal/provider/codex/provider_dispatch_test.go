@@ -20,7 +20,7 @@ import (
 // filesFixtureProvider builds a Provider whose files (SQLite) backend has
 // exactly one real session, "files-1", so tests can distinguish "app_server
 // backend answered" from "fell back to files".
-func filesFixtureProvider(t *testing.T, mode Mode, appServer *appServerBackend) *Provider {
+func filesFixtureProvider(t *testing.T, mode Mode, appServer *appserver.Backend) *Provider {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("META_CC_CODEX_ROOT", root)
@@ -47,10 +47,10 @@ func filesFixtureProvider(t *testing.T, mode Mode, appServer *appServerBackend) 
 
 func TestProviderFilesModeNeverTouchesAppServer(t *testing.T) {
 	called := false
-	fake := &appServerBackend{connect: func(context.Context) (threadSource, io.Closer, error) {
+	fake := appserver.NewBackendWithConnector(func(context.Context) (appserver.ThreadSource, io.Closer, error) {
 		called = true
 		return nil, nil, errors.New("should not be called")
-	}}
+	})
 	p := filesFixtureProvider(t, ModeFiles, fake)
 
 	sessions, err := p.ListSessions(context.Background())
@@ -69,7 +69,7 @@ func TestProviderFilesModeNeverTouchesAppServer(t *testing.T) {
 }
 
 func TestProviderAppServerModeFailsClearlyWithoutFallback(t *testing.T) {
-	fake := &appServerBackend{connect: connectFake(nil, nil, errors.New("app-server unavailable"))}
+	fake := appserver.NewBackendWithConnector(connectFake(nil, nil, errors.New("app-server unavailable")))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	_, err := p.ListSessions(context.Background())
@@ -85,7 +85,7 @@ func TestProviderAppServerModeSucceeds(t *testing.T) {
 	src := &fakeThreadSource{pages: map[string]appserver.ThreadListResult{
 		"active:": {Data: []appserver.Thread{{ID: "as-1", CreatedAt: 1}}},
 	}}
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	sessions, err := p.ListSessions(context.Background())
@@ -101,7 +101,7 @@ func TestProviderAppServerModeSucceeds(t *testing.T) {
 }
 
 func TestProviderAutoModeFallsBackAndReportsProvenance(t *testing.T) {
-	fake := &appServerBackend{connect: connectFake(nil, nil, errors.New("no app-server"))}
+	fake := appserver.NewBackendWithConnector(connectFake(nil, nil, errors.New("no app-server")))
 	p := filesFixtureProvider(t, ModeAuto, fake)
 
 	sessions, err := p.ListSessions(context.Background())
@@ -123,7 +123,7 @@ func TestProviderAutoModePrefersAppServerWhenHealthy(t *testing.T) {
 	src := &fakeThreadSource{pages: map[string]appserver.ThreadListResult{
 		"active:": {Data: []appserver.Thread{{ID: "as-1", CreatedAt: 1}}},
 	}}
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAuto, fake)
 
 	sessions, err := p.ListSessions(context.Background())
@@ -139,8 +139,8 @@ func TestProviderAutoModePrefersAppServerWhenHealthy(t *testing.T) {
 }
 
 func TestProviderDetectAppServerReportsAbsentBinary(t *testing.T) {
-	p := filesFixtureProvider(t, ModeFiles, newAppServerBackend(locator.NewCodexLocator()))
-	t.Setenv(appServerBinEnvVar, "meta-cc-definitely-not-a-real-binary")
+	p := filesFixtureProvider(t, ModeFiles, appserver.NewBackend(locator.NewCodexLocator()))
+	t.Setenv("META_CC_CODEX_APP_SERVER_BIN", "meta-cc-definitely-not-a-real-binary")
 	result := p.DetectAppServer(context.Background())
 	if result.Found {
 		t.Fatalf("expected Found=false for a nonexistent binary, got %#v", result)
@@ -158,7 +158,7 @@ func TestProviderListSessionsPageCapabilityPresent(t *testing.T) {
 		"active:":        {Data: []appserver.Thread{{ID: "as-1", CreatedAt: 1}}, NextCursor: &cur1},
 		"active:" + cur1: {Data: []appserver.Thread{{ID: "as-2", CreatedAt: 2}}},
 	}}
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	page, err := p.ListSessionsPage(context.Background(), conversation.SessionFilter{}, "")
@@ -193,10 +193,10 @@ func TestProviderListSessionsPageCapabilityPresent(t *testing.T) {
 // non-paginated behavior — the full filtered result as a single page with
 // an empty NextCursor — rather than erroring or returning a broken cursor.
 func TestProviderListSessionsPageCapabilityAbsentFallsBackSafely(t *testing.T) {
-	fake := &appServerBackend{connect: func(context.Context) (threadSource, io.Closer, error) {
+	fake := appserver.NewBackendWithConnector(func(context.Context) (appserver.ThreadSource, io.Closer, error) {
 		t.Fatalf("ModeFiles must never invoke the app-server connector")
 		return nil, nil, nil
-	}}
+	})
 	p := filesFixtureProvider(t, ModeFiles, fake)
 
 	page, err := p.ListSessionsPage(context.Background(), conversation.SessionFilter{}, "")
@@ -216,10 +216,10 @@ func TestProviderListSessionsPageCapabilityAbsentFallsBackSafely(t *testing.T) {
 
 func TestProviderAutoModeCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 	attempts := 0
-	fake := &appServerBackend{connect: func(context.Context) (threadSource, io.Closer, error) {
+	fake := appserver.NewBackendWithConnector(func(context.Context) (appserver.ThreadSource, io.Closer, error) {
 		attempts++
 		return nil, nil, errors.New("down")
-	}}
+	})
 	p := filesFixtureProvider(t, ModeAuto, fake)
 
 	for i := 0; i < circuitBreakerThreshold; i++ {
@@ -281,7 +281,7 @@ func TestProviderFetchSessionsBoundedStopsEarly(t *testing.T) {
 	const totalPages = 25
 
 	src := buildManyPageThreadSource(totalPages)
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	sessions, err := p.FetchSessionsBounded(context.Background(), conversation.SessionFilter{}, 1)
@@ -299,7 +299,7 @@ func TestProviderFetchSessionsBoundedStopsEarly(t *testing.T) {
 	// calls: bounded by the requested limit/page count, not by total corpus
 	// size (still far short of totalPages).
 	src2 := buildManyPageThreadSource(totalPages)
-	fake2 := &appServerBackend{connect: connectFake(src2, &noopCloser{}, nil)}
+	fake2 := appserver.NewBackendWithConnector(connectFake(src2, &noopCloser{}, nil))
 	p2 := filesFixtureProvider(t, ModeAppServer, fake2)
 
 	sessions2, err := p2.FetchSessionsBounded(context.Background(), conversation.SessionFilter{}, 3)
@@ -321,7 +321,7 @@ func TestProviderFetchSessionsBoundedStopsEarly(t *testing.T) {
 func TestProviderFetchSessionsBoundedFallsBackWhenLimitZero(t *testing.T) {
 	const totalPages = 4
 	src := buildManyPageThreadSource(totalPages)
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	sessions, err := p.FetchSessionsBounded(context.Background(), conversation.SessionFilter{}, 0)
@@ -355,7 +355,7 @@ func TestProviderFetchSessionsBoundedToleratesPageFailureMidPagination(t *testin
 		failOnCursor: &failCursor,
 		failErr:      errors.New("transient network error"),
 	}
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	sessions, err := p.FetchSessionsBounded(context.Background(), conversation.SessionFilter{}, 3)
@@ -389,7 +389,7 @@ func TestProviderFetchSessionsBoundedToleratesPageFailureMidPagination(t *testin
 // distinction.
 func TestProviderFetchSessionsBoundedFirstPageFailureIsStillFatal(t *testing.T) {
 	src := &fakeThreadSource{listErr: errors.New("app-server totally unreachable")}
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	sessions, err := p.FetchSessionsBounded(context.Background(), conversation.SessionFilter{}, 3)

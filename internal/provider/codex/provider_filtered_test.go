@@ -17,7 +17,7 @@ import (
 // necessary for a lookup the caller already has the exact ID for.
 func TestProviderListSessionsFilteredExactSessionIDReadsOnlyThatThread(t *testing.T) {
 	src := &fakeThreadSource{thread: appserver.Thread{ID: "files-1", CWD: "/tmp", CreatedAt: 1700000000}}
-	fake := &appServerBackend{connect: connectFake(src, &noopCloser{}, nil)}
+	fake := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
 	p := filesFixtureProvider(t, ModeAppServer, fake)
 
 	sessions, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{SessionID: "files-1"})
@@ -36,7 +36,7 @@ func TestProviderListSessionsFilteredExactSessionIDReadsOnlyThatThread(t *testin
 // ensures a missing exact session_id surfaces as an error rather than a
 // silently empty result, regardless of Mode.
 func TestProviderListSessionsFilteredExactSessionIDNotFoundPropagatesError(t *testing.T) {
-	fake := &appServerBackend{connect: connectFake(nil, nil, errors.New("app-server unavailable"))}
+	fake := appserver.NewBackendWithConnector(connectFake(nil, nil, errors.New("app-server unavailable")))
 	p := filesFixtureProvider(t, ModeFiles, fake)
 
 	_, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{SessionID: "does-not-exist"})
@@ -50,7 +50,7 @@ func TestProviderListSessionsFilteredExactSessionIDNotFoundPropagatesError(t *te
 // (e.g. archived), that dimension is still enforced against the one
 // fetched session (not bypassed just because a fast path was taken).
 func TestProviderListSessionsFilteredExactSessionIDStillAppliesOtherFilters(t *testing.T) {
-	fake := &appServerBackend{connect: connectFake(nil, nil, errors.New("app-server unavailable"))}
+	fake := appserver.NewBackendWithConnector(connectFake(nil, nil, errors.New("app-server unavailable")))
 	p := filesFixtureProvider(t, ModeFiles, fake) // files-1 has no archived column -> Archived=false
 
 	archivedTrue := true
@@ -72,7 +72,7 @@ func TestProviderListSessionsFilteredExactSessionIDStillAppliesOtherFilters(t *t
 // does not push into SQL), conversation.ApplyFilter still enforces it
 // afterward so results are correct regardless of pushdown completeness.
 func TestProviderListSessionsFilteredCWDBoundaryAppliesAsCorrectnessBackstop(t *testing.T) {
-	fake := &appServerBackend{connect: connectFake(nil, nil, errors.New("app-server unavailable"))}
+	fake := appserver.NewBackendWithConnector(connectFake(nil, nil, errors.New("app-server unavailable")))
 	p := filesFixtureProvider(t, ModeFiles, fake) // files-1 has source="cli"
 
 	sessions, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{SourceKinds: []string{"vscode"}})

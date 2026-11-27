@@ -3,9 +3,6 @@ package codex
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -13,6 +10,7 @@ import (
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
+	"github.com/yaleh/meta-cc/internal/provider/codex/files"
 )
 
 var _ provider.Provider = (*Provider)(nil)
@@ -39,12 +37,16 @@ const (
 // frequently (e.g. by rawfiles.NewRegistry) in contexts, including this
 // package's own pre-existing tests, that must not depend on whether a
 // `codex` binary happens to be installed on the host.
+//
+// The Provider owns backend selection, dispatch, the circuit breaker, and
+// warning accumulation; the two backends themselves live in appserver and
+// files (with SQLite access in files/store), so this package stays a facade.
 type Provider struct {
-	locator  *locator.CodexLocator
-	maxLines int
-	mode     Mode
+	locator *locator.CodexLocator
+	mode    Mode
 
-	appServer *appServerBackend
+	appServer *appserver.Backend
+	files     *files.Backend
 
 	mu                  sync.Mutex
 	lastBackend         string
@@ -61,7 +63,7 @@ type Provider struct {
 // failing construction.
 func NewProvider(loc *locator.CodexLocator) *Provider {
 	mode, err := ResolveMode()
-	p := newProvider(loc, mode, newAppServerBackend(loc))
+	p := newProvider(loc, mode, appserver.NewBackend(loc))
 	if err != nil {
 		p.mode = ModeAuto
 		p.warnings = append(p.warnings, err.Error())
@@ -73,11 +75,16 @@ func NewProvider(loc *locator.CodexLocator) *Provider {
 // bypassing META_CC_CODEX_BACKEND. Exposed for callers that need
 // programmatic control over backend selection.
 func NewProviderWithMode(loc *locator.CodexLocator, mode Mode) *Provider {
-	return newProvider(loc, mode, newAppServerBackend(loc))
+	return newProvider(loc, mode, appserver.NewBackend(loc))
 }
 
-func newProvider(loc *locator.CodexLocator, mode Mode, appServer *appServerBackend) *Provider {
-	return &Provider{locator: loc, maxLines: 500_000, mode: mode, appServer: appServer}
+func newProvider(loc *locator.CodexLocator, mode Mode, appServer *appserver.Backend) *Provider {
+	return &Provider{
+		locator:   loc,
+		mode:      mode,
+		appServer: appServer,
+		files:     files.New(loc),
+	}
 }
 
 func (p *Provider) ID() conversation.ProviderID {
@@ -85,25 +92,7 @@ func (p *Provider) ID() conversation.ProviderID {
 }
 
 func (p *Provider) IsAvailable(context.Context) bool {
-	if p.locator == nil {
-		return false
-	}
-	if len(p.locator.SQLiteDBCandidates()) > 0 {
-		return true
-	}
-	return hasRollouts(p.locator.SessionsRoot()) || hasRollouts(p.locator.ArchivedSessionsRoot())
-}
-
-func hasRollouts(root string) bool {
-	found := false
-	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() && filepath.Ext(path) == ".jsonl" {
-			found = true
-			return filepath.SkipAll
-		}
-		return nil
-	})
-	return found
+	return p.files.Available()
 }
 
 // Backend reports which backend last supplied a ListSessions/GetSession/
@@ -118,9 +107,10 @@ func (p *Provider) Backend() string {
 
 // Warnings returns structured (human-readable) warnings accumulated across
 // this Provider's lifetime — app-server connection/call failures in
-// ModeAuto, circuit-breaker state changes, and an invalid
-// META_CC_CODEX_BACKEND value falling back to ModeAuto. Never cleared, so
-// callers get the full diagnostic history for a Provider instance.
+// ModeAuto, circuit-breaker state changes, files-backend candidate
+// fallbacks, and an invalid META_CC_CODEX_BACKEND value falling back to
+// ModeAuto. Never cleared, so callers get the full diagnostic history for a
+// Provider instance.
 func (p *Provider) Warnings() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -137,25 +127,30 @@ func (p *Provider) Warnings() []string {
 // here doesn't guarantee ListSessions/GetSession/LoadTurns will succeed
 // against app_server).
 func (p *Provider) DetectAppServer(ctx context.Context) appserver.DetectResult {
-	return p.appServer.available(ctx)
+	return p.appServer.Available(ctx)
 }
 
 func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, error) {
 	return dispatch(p, ctx, p.appServerListSessions, p.filesListSessions)
 }
 
-// appServerListSessions wraps appServerBackend.listSessions and folds any
-// per-page warnings it accumulated (see appServerBackend.listAll) into
+// appServerListSessions wraps appserver.Backend.ListSessions and folds any
+// per-page warnings it accumulated (see Backend.listAll) into
 // Provider.Warnings(), so a partial-but-successful listing's diagnostics
-// are never silently dropped just because the overall call "succeeded".
+// are never silently dropped just because the overall call "succeeded". It
+// also attaches the on-disk rollout path every app-server session must
+// carry (see files.AttachRolloutPaths).
 func (p *Provider) appServerListSessions(ctx context.Context) ([]conversation.Session, error) {
-	sessions, err := p.appServer.listSessions(ctx)
+	sessions, err := p.appServer.ListSessions(ctx)
 	p.drainAppServerWarnings()
+	if err == nil {
+		files.AttachRolloutPaths(ctx, p.locator, sessions)
+	}
 	return sessions, err
 }
 
 func (p *Provider) drainAppServerWarnings() {
-	if w := p.appServer.drainWarnings(); len(w) > 0 {
+	if w := p.appServer.DrainWarnings(); len(w) > 0 {
 		p.mu.Lock()
 		p.warnings = append(p.warnings, w...)
 		p.mu.Unlock()
@@ -165,9 +160,9 @@ func (p *Provider) drainAppServerWarnings() {
 // ListSessionsFiltered is ListSessions extended with DIR-030 metadata
 // filters (see conversation.SessionFilter): cwd/archived/modelProvider/
 // sourceKinds are pushed into the underlying app-server thread/list call
-// or SQLite WHERE clause (see appServerBackend.listSessionsFiltered and
-// listSessionsFromDBFiltered) so filtering happens before — not after —
-// any deep loading; conversation.ApplyFilter is then applied as a
+// or SQLite WHERE clause (see appserver.Backend.ListSessionsFiltered and
+// files.Backend.ListSessionsFiltered) so filtering happens before — not
+// after — any deep loading; conversation.ApplyFilter is then applied as a
 // correctness backstop covering every filter dimension a given backend
 // didn't push down. No rollout content or turn is parsed at any point.
 //
@@ -191,8 +186,11 @@ func (p *Provider) ListSessionsFiltered(ctx context.Context, filter conversation
 
 	sessions, err := dispatch(p, ctx,
 		func(ctx context.Context) ([]conversation.Session, error) {
-			sessions, err := p.appServer.listSessionsFiltered(ctx, filter)
+			sessions, err := p.appServer.ListSessionsFiltered(ctx, filter)
 			p.drainAppServerWarnings()
+			if err == nil {
+				files.AttachRolloutPaths(ctx, p.locator, sessions)
+			}
 			return sessions, err
 		},
 		func(ctx context.Context) ([]conversation.Session, error) {
@@ -242,18 +240,20 @@ func (p *Provider) ListSessionsPage(ctx context.Context, filter conversation.Ses
 		return p.filesSessionPage(ctx, filter)
 
 	case ModeAppServer:
-		sessions, nextCursor, err := p.appServer.listSessionsPage(ctx, filter, cursor)
+		sessions, nextCursor, err := p.appServer.ListSessionsPage(ctx, filter, cursor)
 		if err != nil {
 			p.recordBackend("app_server", err)
 			return SessionPage{}, fmt.Errorf("codex app_server backend: %w", err)
 		}
+		files.AttachRolloutPaths(ctx, p.locator, sessions)
 		p.recordBackend("app_server", nil)
 		return SessionPage{Sessions: sessions, NextCursor: nextCursor, Backend: "app_server"}, nil
 
 	default: // ModeAuto
 		if !p.circuitOpen() {
-			sessions, nextCursor, err := p.appServer.listSessionsPage(ctx, filter, cursor)
+			sessions, nextCursor, err := p.appServer.ListSessionsPage(ctx, filter, cursor)
 			if err == nil {
+				files.AttachRolloutPaths(ctx, p.locator, sessions)
 				p.recordSuccess()
 				return SessionPage{Sessions: sessions, NextCursor: nextCursor, Backend: "app_server"}, nil
 			}
@@ -291,7 +291,7 @@ func (p *Provider) ListSessionsPage(ctx context.Context, filter conversation.Ses
 // ListSessionsFiltered unchanged, since there is nothing to bound against.
 //
 // DIR-039 partial-failure semantics: a ListSessionsPage failure draws the
-// same first-page-vs-later-page distinction appServerBackend.listAll
+// same first-page-vs-later-page distinction appserver.Backend.listAll
 // already established for the unbounded path. A failure on the very FIRST
 // page, with zero sessions collected so far, is still a hard error (fast
 // failure — "app-server appears to not be working at all"). A failure
@@ -318,9 +318,9 @@ func (p *Provider) FetchSessionsBounded(ctx context.Context, filter conversation
 				return nil, err
 			}
 			// At least one page already succeeded: mirror listAll's
-			// contract (see appServerBackend.listAll) instead of
-			// contradicting it — return what was already collected plus a
-			// recorded, resumable-cursor warning rather than discarding it.
+			// contract instead of contradicting it — return what was already
+			// collected plus a recorded, resumable-cursor warning rather
+			// than discarding it.
 			p.mu.Lock()
 			p.warnings = append(p.warnings, fmt.Sprintf(
 				"codex FetchSessionsBounded: page fetch failed after collecting %d session(s), resume from cursor=%q: %v",
@@ -346,7 +346,8 @@ func (p *Provider) FetchSessionsBounded(ctx context.Context, filter conversation
 // server-side pagination surface exists here, so it returns the full
 // filtered result as a single page with an empty NextCursor.
 func (p *Provider) filesSessionPage(ctx context.Context, filter conversation.SessionFilter) (SessionPage, error) {
-	sessions, err := p.filesListSessionsFiltered(ctx, filter)
+	sessions, warnings, err := p.files.ListSessionsFiltered(ctx, filter)
+	p.addWarnings(warnings)
 	p.recordBackend("files", err)
 	if err != nil {
 		return SessionPage{}, err
@@ -358,14 +359,22 @@ func (p *Provider) filesSessionPage(ctx context.Context, filter conversation.Ses
 
 func (p *Provider) GetSession(ctx context.Context, sessionID string) (conversation.Session, error) {
 	return dispatch(p, ctx,
-		func(ctx context.Context) (conversation.Session, error) { return p.appServer.getSession(ctx, sessionID) },
+		func(ctx context.Context) (conversation.Session, error) {
+			session, err := p.appServer.GetSession(ctx, sessionID)
+			if err == nil {
+				sessions := []conversation.Session{session}
+				files.AttachRolloutPaths(ctx, p.locator, sessions)
+				session = sessions[0]
+			}
+			return session, err
+		},
 		func(ctx context.Context) (conversation.Session, error) { return p.filesGetSession(ctx, sessionID) },
 	)
 }
 
 func (p *Provider) LoadTurns(ctx context.Context, sessionID string) ([]conversation.Turn, error) {
 	return dispatch(p, ctx,
-		func(ctx context.Context) ([]conversation.Turn, error) { return p.appServer.loadTurns(ctx, sessionID) },
+		func(ctx context.Context) ([]conversation.Turn, error) { return p.appServer.LoadTurns(ctx, sessionID) },
 		func(ctx context.Context) ([]conversation.Turn, error) { return p.filesLoadTurns(ctx, sessionID) },
 	)
 }
@@ -374,52 +383,10 @@ func (p *Provider) filesListSessions(ctx context.Context) ([]conversation.Sessio
 	return p.filesListSessionsFiltered(ctx, conversation.SessionFilter{})
 }
 
-// filesListSessionsFiltered pushes filter.CWD into the SQLite WHERE clause
-// (see listSessionsFromDBFiltered) and records any per-row warnings (e.g. a
-// corrupted threads-table row) via Warnings() rather than losing them —
-// dispatch's generic signature only carries a single ([]Session, error),
-// so warnings from a successful-but-imperfect listing are threaded through
-// p.warnings instead of the return value.
 func (p *Provider) filesListSessionsFiltered(ctx context.Context, filter conversation.SessionFilter) ([]conversation.Session, error) {
-	var skipped []string
-	for _, dbPath := range p.locator.SQLiteDBCandidates() {
-		if err := compatibleThreadsSchema(ctx, dbPath); err != nil {
-			skipped = append(skipped, fmt.Sprintf("%s: %v", dbPath, err))
-			continue
-		}
-		sessions, warnings, err := listSessionsFromDBFiltered(ctx, dbPath, filter)
-		if err != nil {
-			skipped = append(skipped, fmt.Sprintf("%s: %v", dbPath, err))
-			continue
-		}
-		if len(skipped) > 0 {
-			warnings = append(warnings, stateDBWarning(skipped, "trying an older candidate; selected "+dbPath))
-		}
-		p.addWarnings(warnings)
-		return sessions, nil
-	}
-
-	sessions, warnings, err := discoverRolloutSessions([]rolloutRoot{
-		{path: p.locator.SessionsRoot()},
-		{path: p.locator.ArchivedSessionsRoot(), archived: true},
-	}, filter)
-	if len(skipped) > 0 {
-		warnings = append(warnings, stateDBWarning(skipped, "no usable candidate remains; using cwd-enforced rollout fallback"))
-	}
+	sessions, warnings, err := p.files.ListSessionsFiltered(ctx, filter)
 	p.addWarnings(warnings)
 	return sessions, err
-}
-
-const maxStateDBWarningCandidates = 3
-
-func stateDBWarning(skipped []string, action string) string {
-	shown := skipped
-	suffix := ""
-	if len(shown) > maxStateDBWarningCandidates {
-		shown = shown[:maxStateDBWarningCandidates]
-		suffix = fmt.Sprintf("; and %d more", len(skipped)-len(shown))
-	}
-	return "codex files backend: unusable state database candidate(s): " + strings.Join(shown, "; ") + suffix + "; " + action
 }
 
 func (p *Provider) addWarnings(warnings []string) {
@@ -432,46 +399,14 @@ func (p *Provider) addWarnings(warnings []string) {
 }
 
 func (p *Provider) filesGetSession(ctx context.Context, sessionID string) (conversation.Session, error) {
-	var skipped []string
-	for _, dbPath := range p.locator.SQLiteDBCandidates() {
-		if err := compatibleThreadsSchema(ctx, dbPath); err != nil {
-			skipped = append(skipped, fmt.Sprintf("%s: %v", dbPath, err))
-			continue
-		}
-		session, err := getSessionFromDB(ctx, dbPath, sessionID)
-		if err == nil || err == ErrSessionNotFound {
-			if len(skipped) > 0 {
-				p.addWarnings([]string{stateDBWarning(skipped, "trying an older candidate; selected "+dbPath)})
-			}
-			return session, err
-		}
-		skipped = append(skipped, fmt.Sprintf("%s: %v", dbPath, err))
-	}
-	sessions, warnings, err := discoverRolloutSessions([]rolloutRoot{
-		{path: p.locator.SessionsRoot()},
-		{path: p.locator.ArchivedSessionsRoot(), archived: true},
-	}, conversation.SessionFilter{SessionID: sessionID})
-	if len(skipped) > 0 {
-		warnings = append(warnings, stateDBWarning(skipped, "no usable candidate remains; using cwd-enforced rollout fallback"))
-	}
+	session, warnings, err := p.files.GetSession(ctx, sessionID)
 	p.addWarnings(warnings)
-	if err != nil {
-		return conversation.Session{}, err
-	}
-	for _, session := range sessions {
-		if session.ID == sessionID {
-			return session, nil
-		}
-	}
-	return conversation.Session{}, ErrSessionNotFound
+	return session, err
 }
 
 func (p *Provider) filesLoadTurns(ctx context.Context, sessionID string) ([]conversation.Turn, error) {
-	session, err := p.filesGetSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	turns, _, err := loadTurnsFromSession(session, p.maxLines)
+	turns, warnings, err := p.files.LoadTurns(ctx, sessionID)
+	p.addWarnings(warnings)
 	return turns, err
 }
 
