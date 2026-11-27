@@ -131,6 +131,48 @@ if [ "$VERIFY_MODE" = true ]; then
     echo "✓ plugin-src/.claude-plugin/marketplace.json verified (version=$PLUGIN_SRC_MARKETPLACE_VERSION, source='.')"
     echo ""
 
+    echo "[7/8] Verifying MCP launcher wiring (marketplace install path)..."
+    # A marketplace install copies a git tree and never builds or downloads a
+    # binary, so .mcp.json MUST resolve a committed launcher that fetches the
+    # platform asset at first start. Every check below is fail-closed: a
+    # missing launcher, a stale `${CLAUDE_PLUGIN_ROOT}/bin/...` command, or a
+    # root marketplace entry pointing back at the source tree would silently
+    # produce an install whose MCP server can never start.
+    LAUNCHER="plugin-src/scripts/launch-mcp.js"
+    if [ ! -f "$PROJECT_ROOT/$LAUNCHER" ]; then
+        echo "❌ ERROR: MCP launcher missing: $LAUNCHER"
+        echo "  .mcp.json resolves the MCP server through this script; without it a"
+        echo "  marketplace install starts with ENOENT and all MCP tools are absent."
+        exit 1
+    fi
+    if command -v node >/dev/null 2>&1; then
+        node --check "$PROJECT_ROOT/$LAUNCHER"
+    else
+        echo "❌ ERROR: node not found; cannot syntax-check $LAUNCHER (Node >= 18 is required to run it)"
+        exit 1
+    fi
+    MCP_COMMAND=$(jq -r '."meta-cc".command // empty' "$PROJECT_ROOT/plugin-src/.mcp.json")
+    MCP_ARG=$(jq -r '."meta-cc".args[0] // empty' "$PROJECT_ROOT/plugin-src/.mcp.json")
+    if [ "$MCP_COMMAND" != "node" ] || [ "$MCP_ARG" != '${CLAUDE_PLUGIN_ROOT}/scripts/launch-mcp.js' ]; then
+        echo "❌ ERROR: plugin-src/.mcp.json does not launch the MCP launcher:"
+        echo "  command: ${MCP_COMMAND:-<missing>}"
+        echo "  args[0]: ${MCP_ARG:-<missing>}"
+        echo "  Expected: command 'node', args[0] '\${CLAUDE_PLUGIN_ROOT}/scripts/launch-mcp.js'"
+        exit 1
+    fi
+    ROOT_MARKETPLACE="$PROJECT_ROOT/.claude-plugin/marketplace.json"
+    MARKETPLACE_SOURCE_TYPE=$(jq -r '.plugins[0].source | if type == "object" then .source else . end' "$ROOT_MARKETPLACE")
+    MARKETPLACE_REPO=$(jq -r '.plugins[0].source.repo // empty' "$ROOT_MARKETPLACE")
+    MARKETPLACE_REF=$(jq -r '.plugins[0].source.ref // empty' "$ROOT_MARKETPLACE")
+    if [ "$MARKETPLACE_SOURCE_TYPE" != "github" ] || [ "$MARKETPLACE_REPO" != "yaleh/meta-cc" ] || [ "$MARKETPLACE_REF" != "dist-plugin" ]; then
+        echo "❌ ERROR: root .claude-plugin/marketplace.json does not point at the dist branch:"
+        echo "  source: ${MARKETPLACE_SOURCE_TYPE:-<missing>}  repo: ${MARKETPLACE_REPO:-<missing>}  ref: ${MARKETPLACE_REF:-<missing>}"
+        echo "  Expected: {\"source\":\"github\",\"repo\":\"yaleh/meta-cc\",\"ref\":\"dist-plugin\"}"
+        exit 1
+    fi
+    echo "✓ MCP launcher wiring verified (.mcp.json -> node scripts/launch-mcp.js; marketplace -> yaleh/meta-cc@dist-plugin)"
+    echo ""
+
     echo "✅ Plugin file sync verification passed"
 else
     # SYNC MODE: Perform the sync

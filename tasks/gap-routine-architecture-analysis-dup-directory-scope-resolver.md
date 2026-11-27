@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-directory-scope-resolver
 title: "architecture-analysis: Two 31-line scope→Claude-session-directory
   resolvers are token-identical apart from the empty-result error text ('no
   sessions found for project' vs 'no sessi"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed

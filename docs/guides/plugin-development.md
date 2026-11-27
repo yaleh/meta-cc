@@ -29,6 +29,11 @@ Complete guide for developing and testing Claude Code plugins in meta-cc.
 
 `make install-local` and `make install-user` both depend on `make stage`,
 which builds the MCP server and copies it to `plugin-src/bin/meta-cc-mcp`.
+The plugin's `.mcp.json` runs `plugin-src/scripts/launch-mcp.js`, which prefers
+a bundled `bin/meta-cc-mcp` when one exists and otherwise downloads the release
+binary (see [Publishing the marketplace `dist-plugin` branch](#publishing-the-marketplace-dist-plugin-branch)),
+so these local installs keep using the binary `stage` just built and need no
+network.
 `stage` writes the new binary to a temp file in the same directory and
 renames it into place, rather than overwriting the target in place -- this
 means it succeeds even if a running MCP server process (e.g. a live Claude
@@ -435,6 +440,53 @@ See [Release Process](release-process.md) for complete workflow:
 2. Update CHANGELOG.md
 3. Run `./scripts/release.sh v1.0.0`
 4. GitHub Actions builds and publishes
+
+### Publishing the marketplace `dist-plugin` branch
+
+A Claude Code marketplace install (`/plugin marketplace add yaleh/meta-cc` +
+`/plugin install meta-cc`) copies a plugin's **git tree** into the plugin cache.
+It never runs a Go build and never fetches a release asset, so a tree that
+points `.mcp.json` at a gitignored `bin/meta-cc-mcp` installs with ENOENT and
+every MCP tool is missing.
+
+The install path is therefore two pieces:
+
+| Piece | Where | What it does |
+|---|---|---|
+| `plugin-src/scripts/launch-mcp.js` | committed in the tree | On first start, downloads the matching release binary, sha256-verifies it against `checksums.txt`, caches it under `${CLAUDE_PLUGIN_DATA}/mcp-bin/v<version>/<platform>/`, then execs it |
+| `dist-plugin` branch | published by CI on tag | The ready-to-install tree (plugin-src contents + `dist-manifest.json`); the root `.claude-plugin/marketplace.json` points at it via `{"source":"github","repo":"yaleh/meta-cc","ref":"dist-plugin"}` |
+
+`scripts/publish-plugin-dist.sh` assembles and publishes that branch. It uses
+`git archive HEAD:plugin-src`, so **only committed content is published** and a
+gitignored `plugin-src/bin/` can never leak into the artifact.
+
+```bash
+# Local validate flow (no commit, no push): assemble + claude plugin validate
+make plugin-dist-validate
+
+# Launcher unit tests (download / cache / checksum / 404 / network arms)
+make test-plugin-launcher
+
+# Manual publish of the current commit
+bash scripts/publish-plugin-dist.sh --dry-run --out build/plugin-dist   # inspect the tree
+bash scripts/publish-plugin-dist.sh --push --checksums <release>/checksums.txt
+```
+
+`dist-manifest.json` records the plugin version, the source commit SHA, the
+Node floor (`>=18`), every release asset name and — when `--checksums` is
+passed — its SHA-256. Two dry runs over the same commit produce the same file
+list and manifest apart from `generated_at`.
+
+CI runs the publish job from `.github/workflows/release.yml`
+(`publish-plugin-dist`, `needs: release`), so a version tag publishes the branch
+only after the GitHub Release and its `checksums.txt` exist. It is deliberately
+**not** triggered by pushes to `main`/`develop`: publishing is a release step,
+not a side effect of an ordinary commit. `.github/workflows/ci.yml` runs
+`claude plugin validate` on both `plugin-src/` and a `--dry-run` assembled tree
+on every push.
+
+The `dist-plugin` branch is a generated artifact: force-updated on every
+publish, never merged, never reviewed as a diff, never branched from.
 
 ## Capability Development
 

@@ -5,8 +5,6 @@
 package paths
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/yaleh/meta-cc/internal/locator"
@@ -25,16 +23,9 @@ import (
 // equivalent; on resolution failure the Abs'd path is kept, so a genuinely
 // nonexistent path stays the existing loud, named miss.
 func ResolveProjectPath(workingDir string) (string, error) {
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return "", fmt.Errorf("failed to determine working directory: %w", err)
-		}
-		projectPath = cwd
-	}
-	if abs, err := filepath.Abs(projectPath); err == nil {
-		projectPath = abs
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return "", err
 	}
 	if resolved, err := filepath.EvalSymlinks(projectPath); err == nil {
 		return resolved, nil
@@ -45,36 +36,12 @@ func ResolveProjectPath(workingDir string) (string, error) {
 // GetDirectoryForScope returns the Claude session directory path for the
 // given scope. workingDir overrides the server's current working directory
 // when non-empty.
+//
+// The implementation lives in locator.SessionDirectoryForScope so this and
+// engine.GetQueryBaseDir cannot drift apart (they were identical copies whose
+// empty-corpus error text had already diverged).
 func GetDirectoryForScope(scope, workingDir string) (string, error) {
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			cwd = "."
-		}
-		projectPath = cwd
-	}
-
-	loc := locator.NewSessionLocator()
-
-	if scope == "session" {
-		sessionFile, err := loc.FromProjectPath(projectPath)
-		if err != nil {
-			return "", fmt.Errorf("failed to locate current session: %w", err)
-		}
-		return filepath.Dir(sessionFile), nil
-	}
-
-	sessionFiles, err := loc.AllSessionsFromProject(projectPath)
-	if err != nil {
-		return "", fmt.Errorf("failed to locate project sessions: %w", err)
-	}
-
-	if len(sessionFiles) == 0 {
-		return "", fmt.Errorf("no sessions found for project")
-	}
-
-	return filepath.Dir(sessionFiles[0]), nil
+	return locator.SessionDirectoryForScope(scope, workingDir)
 }
 
 // CommonDirectory returns the shared parent directory of paths when every

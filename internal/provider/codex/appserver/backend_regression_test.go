@@ -1,4 +1,4 @@
-package codex
+package appserver
 
 import (
 	"context"
@@ -6,8 +6,6 @@ import (
 	"runtime"
 	"testing"
 	"time"
-
-	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
 )
 
 // TestConnectProcessKeepsChildAliveAfterConnectorReturns is a regression
@@ -58,7 +56,7 @@ func TestConnectProcessKeepsChildAliveAfterConnectorReturns(t *testing.T) {
 	// This is the exact scenario that failed with a
 	// "write |1: broken pipe"-shaped error against the buggy code: a call
 	// issued strictly after connect() has already returned.
-	if _, err := src.ThreadList(ctx, appserver.ThreadListParams{
+	if _, err := src.ThreadList(ctx, ThreadListParams{
 		SourceKinds:    KnownSourceKinds,
 		ModelProviders: []string{},
 	}); err != nil {

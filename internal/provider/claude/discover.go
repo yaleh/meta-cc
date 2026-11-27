@@ -2,7 +2,6 @@ package claude
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/yaleh/meta-cc/internal/locator"
@@ -33,13 +32,9 @@ func (p *Provider) findSessionFile(sessionID string) (string, error) {
 		return file, nil
 	}
 
-	projectPath := p.workingDir
-	if projectPath == "" {
-		cwd, cwdErr := os.Getwd()
-		if cwdErr != nil {
-			return "", fmt.Errorf("session %q not found", sessionID)
-		}
-		projectPath = cwd
+	projectPath, err := locator.ResolveWorkingDir(p.workingDir)
+	if err != nil {
+		return "", fmt.Errorf("session %q not found: %w", sessionID, err)
 	}
 	files, listErr := p.locator.AllTranscriptsFromProject(projectPath)
 	if listErr != nil {

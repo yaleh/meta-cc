@@ -9,7 +9,11 @@
   "plugins": [
     {
       "name": "meta-cc",
-      "source": "./plugin-src",
+      "source": {
+        "source": "github",
+        "repo": "yaleh/meta-cc",
+        "ref": "dist-plugin"
+      },
       "description": "Meta-Cognition tool for Claude Code with 17 MCP tools for session history analysis, error tracking, quality scanning, work patterns, timelines, and bug detection. Focused, fast, and data-driven.",
       "version": "3.9.0",
       "author": {

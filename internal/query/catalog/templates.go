@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/yaleh/meta-cc/internal/locator"
 	yaml "gopkg.in/yaml.v3"
 )
 
@@ -36,9 +37,9 @@ type Parameter struct {
 func LoadTemplates() (map[string]QueryTemplate, error) {
 	templates := make(map[string]QueryTemplate)
 
-	cwd, err := os.Getwd()
+	cwd, err := locator.ResolveWorkingDir("")
 	if err != nil {
-		cwd = "."
+		return nil, fmt.Errorf("failed to determine working directory: %w", err)
 	}
 
 	possiblePaths := []string{
