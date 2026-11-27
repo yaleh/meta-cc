@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-provider-param-resolver
 title: "architecture-analysis: Byte-identical omitted-provider resolver (31
   normalized tokens, 6 statements) implemented twice, and both doc comments
   claim to be the DIR-073 single source "
-status: ready
+status: done
 labels:
   - gap
   - routine-filed

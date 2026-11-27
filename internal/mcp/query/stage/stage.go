@@ -18,14 +18,11 @@ import (
 
 // stageProviderArg resolves the stage-1 `provider` argument (DIR-073): an
 // explicit claude/codex/all passes through unchanged; an omitted/empty value
-// resolves to the host that launched this MCP process via
-// config.OmittedProviderDefault — the same single source of truth the
+// resolves to the host that launched this MCP process. The decision lives
+// once in config.ResolveProvider — the same single implementation the
 // executor handlers, pipeline, raw-file selection, and analysis dispatch use.
 func stageProviderArg(args map[string]interface{}) string {
-	if providerName, ok := args["provider"].(string); ok && providerName != "" {
-		return providerName
-	}
-	return config.OmittedProviderDefault()
+	return config.ResolveProvider(args["provider"])
 }
 
 // HandleGetSessionDirectory implements get_session_directory tool

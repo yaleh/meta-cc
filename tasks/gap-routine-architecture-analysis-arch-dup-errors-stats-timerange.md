@@ -36,13 +36,23 @@ Extract entryTimeRange(entries) and one shared error-grouping scan; AC: each blo
 - statement: 修复后 `<none>` 不再以同一 subject 复发（同 concept_key 的后续记录数应为 0）
 - recorded_at: 2026-11-08T17:29:33.523Z
 
+## Disposition
+修复（fixed）。抽取 `entryTimeRange(entries)` 与共享的 `scanErrors(toolCalls, onError)`，两个入口各调用一次：
+- 入口时间戳 → TimeRange 解析块：由 2 处 → 1 处（`internal/analyzer/errs/errors_analysis.go`）。
+- 错误过滤/分类/分组扫描：由 2 处 → 1 处；`onError` 回调只让 `AnalyzeErrors` 在同一趟收集有界 example 文本，`AnalyzeErrorsStats` 传 nil（保持无 example）。
+- 行为不变：`go test ./internal/analyzer/errs/...` 绿；`go build ./...` 通过；`go vet ./internal/analyzer/errs/...` 干净；`gofmt -l` 无输出。
+- 证据提交：`7075d9b`（task 分支）。
+
+ADR-007 dark-axis 读数（仓库自带 `phase-declare --ld-reading` 对本次提交 numstat 计算，可复现：numstat `82 80 internal/analyzer/errs/errors_analysis.go`）：
+- L_D docLines=0 codeLines=162 ratio=0.000 verdict=PASS
+
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `arch-dup-errors-stats-timerange`（routine `architecture-analysis`，runId `architecture-analysis-1794158973523`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `arch-dup-errors-stats-timerange`（routine `architecture-analysis`，runId `architecture-analysis-1794158973523`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
 - `internal/analyzer/errs/errors_analysis.go`
