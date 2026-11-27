@@ -56,20 +56,20 @@ Split provider.go into discover.go (findSessionFile, subagentPathInfo, looksLike
 处置结论：**已修掉**（行为等价拆分）。`internal/provider/claude/provider.go` 原为 462 行 / 290 非注释行，现按 Requested action 拆分为同包多文件，provider.go 只保留 Provider 接口实现与单文件读取助手：
 
 ```
-provider.go            total=... non-comment=148
-discover.go            total=... non-comment=61    (findSessionFile, subagentPathInfo, looksLikeSessionUUID)
-parse.go               total=... non-comment=70    (parseClaudeEntries, sessionFromEntries, sessionIDFor)
-usage.go               total=... non-comment=31    (extractClaudeUsage, intFromMap, messageModel)
-turns.go               total=... non-comment=128   (unchanged)
-provider_test.go       total=... non-comment=94
-discover_test.go       total=... non-comment=47
-parse_test.go          total=... non-comment=91
-list_sessions_test.go  total=... non-comment=138
-load_turns_test.go     total=... non-comment=68
-turns_test.go          total=... non-comment=48
+provider.go            total=224  non-comment=148
+discover.go            total=115  non-comment=61    (findSessionFile, subagentPathInfo, looksLikeSessionUUID)
+parse.go               total=113  non-comment=70    (parseClaudeEntries, sessionFromEntries, sessionIDFor)
+usage.go               total=35   non-comment=31    (extractClaudeUsage, intFromMap, messageModel)
+turns.go               total=157  non-comment=128   (unchanged)
+provider_test.go       total=118  non-comment=94
+discover_test.go       total=77   non-comment=47
+parse_test.go          total=151  non-comment=91
+list_sessions_test.go  total=198  non-comment=138
+load_turns_test.go     total=94   non-comment=68
+turns_test.go          total=62   non-comment=48
 ```
 
-非注释行计数口径：`grep -vE '^\s*(//|$)' <file> | wc -l`（去空行 + 去纯注释行），与同批 god-file 任务一致。拆分后包内最大文件为 `provider.go` 148 非注释行；**生产文件与测试文件全部 ≤ 250**，满足 Requested action 的 AC。测试文件按被验证的源文件关注点拆分（discover_test / parse_test / list_sessions_test / load_turns_test），以免 402 行的 provider_test.go 违反同一条「任何文件 ≤ 250 非注释行」判据。
+非注释行计数口径：`grep -vE '^\s*(//|$)' <file> | wc -l`（去空行 + 去纯注释行），与同批 god-file 任务一致。拆分后包内最大文件为 `list_sessions_test.go` 138 非注释行 / `provider.go` 148 非注释行；**生产文件与测试文件全部 ≤ 250**，满足 Requested action 的 AC。测试文件按被验证的源文件关注点拆分（discover_test / parse_test / list_sessions_test / load_turns_test），以免 402 行的 provider_test.go 违反同一条「任何文件 ≤ 250 非注释行」判据。
 
 复跑命令与结果（在本任务 worktree 内、go1.24.9）：
 
