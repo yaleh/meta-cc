@@ -38,16 +38,11 @@ type ErrorAnalysisResult struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// AnalyzeErrors analyzes tool call errors and groups them by tool and error type.
-// limit controls the maximum number of example messages per group (0 = no limit).
-func AnalyzeErrors(entries []types.SessionEntry, toolCalls []types.ToolCall, limit int) (*ErrorAnalysisResult, error) {
-	result := &ErrorAnalysisResult{
-		DataSource:      provenance.DataSourceMeasured,
-		EstimatedFields: []string{"by_type"},
-	}
-
-	// Calculate TimeRange from entries using internal time.Time for comparison,
-	// then store as RFC3339 strings in the result.
+// entryTimeRange computes the RFC3339 start/end of the entries' timestamps.
+// Both the millisecond-precision layout used in session files and standard
+// RFC3339 are accepted; unparseable timestamps are skipped. A zero-value
+// TimeRange is returned when no entry has a parseable timestamp.
+func entryTimeRange(entries []types.SessionEntry) types.TimeRange {
 	var minTime, maxTime time.Time
 	for _, e := range entries {
 		t, err := time.Parse("2006-01-02T15:04:05.000Z", e.Timestamp)
@@ -65,49 +60,87 @@ func AnalyzeErrors(entries []types.SessionEntry, toolCalls []types.ToolCall, lim
 			maxTime = t
 		}
 	}
+	var tr types.TimeRange
 	if !minTime.IsZero() {
-		result.TimeRange.Start = minTime.Format(time.RFC3339)
-		result.TimeRange.End = maxTime.Format(time.RFC3339)
+		tr.Start = minTime.Format(time.RFC3339)
+		tr.End = maxTime.Format(time.RFC3339)
 	}
+	return tr
+}
 
-	// Filter errors
-	toolGroupMap := make(map[string]*ToolErrorGroup)
-	typeGroupMap := make(map[string]*ErrorTypeGroup)
+// errorGroupScan is the shared one-pass aggregation behind AnalyzeErrors and
+// AnalyzeErrorsStats: error records are counted per tool and classified into
+// human-readable type groups, with each group's signature taken from the first
+// record that created it.
+type errorGroupScan struct {
+	TotalErrors int
+	ToolCounts  map[string]int
+	TypeGroups  map[string]*ErrorTypeCount
+}
 
+// scanErrors walks toolCalls once, keeping only error records, and groups them
+// by tool and by error type. onError, when non-nil, is invoked for every kept
+// record so callers can accumulate their own per-group example text without a
+// second pass; the classification (label/signature) is computed here exactly
+// once.
+func scanErrors(toolCalls []types.ToolCall, onError func(tc types.ToolCall, label string)) errorGroupScan {
+	scan := errorGroupScan{
+		ToolCounts: make(map[string]int),
+		TypeGroups: make(map[string]*ErrorTypeCount),
+	}
 	for _, tc := range toolCalls {
 		if tc.Status != "error" && tc.Error == "" {
 			continue
 		}
-		result.TotalErrors++
+		scan.TotalErrors++
+		scan.ToolCounts[tc.ToolName]++
 
-		// Group by tool name
-		tg, ok := toolGroupMap[tc.ToolName]
-		if !ok {
-			tg = &ToolErrorGroup{ToolName: tc.ToolName}
-			toolGroupMap[tc.ToolName] = tg
-		}
-		tg.Count++
-		if limit <= 0 || len(tg.Examples) < limit {
-			tg.Examples = append(tg.Examples, tc.Error)
-		}
-
-		// Group by error label (human-readable classification)
 		label := ClassifyErrorType(tc.ToolName, tc.Error)
 		sig := CalculateErrorSignature(tc.ToolName, tc.Error)
-		eg, ok := typeGroupMap[label]
+		eg, ok := scan.TypeGroups[label]
 		if !ok {
-			eg = &ErrorTypeGroup{Label: label, Signature: sig}
-			typeGroupMap[label] = eg
+			eg = &ErrorTypeCount{Label: label, Signature: sig}
+			scan.TypeGroups[label] = eg
 		}
 		eg.Count++
-		if limit <= 0 || len(eg.Examples) < limit {
-			eg.Examples = append(eg.Examples, tc.Error)
+
+		if onError != nil {
+			onError(tc, label)
 		}
 	}
+	return scan
+}
 
-	// Convert maps to sorted slices
-	for _, g := range toolGroupMap {
-		result.ByTool = append(result.ByTool, *g)
+// AnalyzeErrors analyzes tool call errors and groups them by tool and error type.
+// limit controls the maximum number of example messages per group (0 = no limit).
+func AnalyzeErrors(entries []types.SessionEntry, toolCalls []types.ToolCall, limit int) (*ErrorAnalysisResult, error) {
+	result := &ErrorAnalysisResult{
+		DataSource:      provenance.DataSourceMeasured,
+		EstimatedFields: []string{"by_type"},
+	}
+
+	result.TimeRange = entryTimeRange(entries)
+
+	// Filter and classify each error once, then attach bounded example text.
+	toolExamples := make(map[string][]string)
+	typeExamples := make(map[string][]string)
+	scan := scanErrors(toolCalls, func(tc types.ToolCall, label string) {
+		if limit <= 0 || len(toolExamples[tc.ToolName]) < limit {
+			toolExamples[tc.ToolName] = append(toolExamples[tc.ToolName], tc.Error)
+		}
+		if limit <= 0 || len(typeExamples[label]) < limit {
+			typeExamples[label] = append(typeExamples[label], tc.Error)
+		}
+	})
+	result.TotalErrors = scan.TotalErrors
+
+	// Convert the scan's aggregates to sorted slices.
+	for name, count := range scan.ToolCounts {
+		result.ByTool = append(result.ByTool, ToolErrorGroup{
+			ToolName: name,
+			Count:    count,
+			Examples: toolExamples[name],
+		})
 	}
 	sort.Slice(result.ByTool, func(i, j int) bool {
 		if result.ByTool[i].Count == result.ByTool[j].Count {
@@ -116,8 +149,13 @@ func AnalyzeErrors(entries []types.SessionEntry, toolCalls []types.ToolCall, lim
 		return result.ByTool[i].Count > result.ByTool[j].Count
 	})
 
-	for _, g := range typeGroupMap {
-		result.ByType = append(result.ByType, *g)
+	for _, eg := range scan.TypeGroups {
+		result.ByType = append(result.ByType, ErrorTypeGroup{
+			Signature: eg.Signature,
+			Label:     eg.Label,
+			Count:     eg.Count,
+			Examples:  typeExamples[eg.Label],
+		})
 	}
 	sort.Slice(result.ByType, func(i, j int) bool {
 		if result.ByType[i].Count == result.ByType[j].Count {
@@ -167,49 +205,13 @@ func AnalyzeErrorsStats(entries []types.SessionEntry, toolCalls []types.ToolCall
 		EstimatedFields: []string{"by_type"},
 	}
 
-	var minTime, maxTime time.Time
-	for _, e := range entries {
-		t, err := time.Parse("2006-01-02T15:04:05.000Z", e.Timestamp)
-		if err != nil {
-			t, err = time.Parse(time.RFC3339, e.Timestamp)
-			if err != nil {
-				continue
-			}
-		}
-		if minTime.IsZero() || t.Before(minTime) {
-			minTime = t
-		}
-		if maxTime.IsZero() || t.After(maxTime) {
-			maxTime = t
-		}
-	}
-	if !minTime.IsZero() {
-		result.TimeRange.Start = minTime.Format(time.RFC3339)
-		result.TimeRange.End = maxTime.Format(time.RFC3339)
-	}
+	result.TimeRange = entryTimeRange(entries)
 
-	toolCounts := make(map[string]int)
-	typeCounts := make(map[string]*ErrorTypeCount)
+	scan := scanErrors(toolCalls, nil)
+	result.TotalErrors = scan.TotalErrors
 
-	for _, tc := range toolCalls {
-		if tc.Status != "error" && tc.Error == "" {
-			continue
-		}
-		result.TotalErrors++
-		toolCounts[tc.ToolName]++
-
-		label := ClassifyErrorType(tc.ToolName, tc.Error)
-		sig := CalculateErrorSignature(tc.ToolName, tc.Error)
-		eg, ok := typeCounts[label]
-		if !ok {
-			eg = &ErrorTypeCount{Label: label, Signature: sig}
-			typeCounts[label] = eg
-		}
-		eg.Count++
-	}
-
-	for name, c := range toolCounts {
-		result.ByTool = append(result.ByTool, ToolErrorCount{ToolName: name, Count: c})
+	for name, count := range scan.ToolCounts {
+		result.ByTool = append(result.ByTool, ToolErrorCount{ToolName: name, Count: count})
 	}
 	sort.Slice(result.ByTool, func(i, j int) bool {
 		if result.ByTool[i].Count == result.ByTool[j].Count {
@@ -218,7 +220,7 @@ func AnalyzeErrorsStats(entries []types.SessionEntry, toolCalls []types.ToolCall
 		return result.ByTool[i].Count > result.ByTool[j].Count
 	})
 
-	for _, eg := range typeCounts {
+	for _, eg := range scan.TypeGroups {
 		result.ByType = append(result.ByType, *eg)
 	}
 	sort.Slice(result.ByType, func(i, j int) bool {

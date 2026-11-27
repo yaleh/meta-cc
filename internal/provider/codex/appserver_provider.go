@@ -292,19 +292,32 @@ func (b *appServerBackend) listSessionsFiltered(ctx context.Context, filter conv
 		if err != nil {
 			return nil, err
 		}
-		for _, t := range threads {
-			session := appserver.MapThread(t)
-			session.Archived = archived
-			if archived {
-				session.Status = "archived"
-			} else {
-				session.Status = "active"
-			}
-			sessions = append(sessions, session)
-		}
+		sessions = append(sessions, mapThreads(threads, archived)...)
 	}
 	b.attachRolloutPaths(ctx, sessions)
 	return sessions, nil
+}
+
+// mapThreads converts one archived-state pass of app-server threads into
+// conversation sessions, stamping the pass's archived flag onto both
+// Session.Archived and Session.Status. The status derivation lives here
+// rather than at each call site so the full-listing path
+// (listSessionsFiltered, which folds one or two passes) and the cursor-page
+// path (listSessionsPage, always a single pass) cannot drift apart when
+// archived-status semantics change.
+func mapThreads(threads []appserver.Thread, archived bool) []conversation.Session {
+	sessions := make([]conversation.Session, 0, len(threads))
+	for _, t := range threads {
+		session := appserver.MapThread(t)
+		session.Archived = archived
+		if archived {
+			session.Status = "archived"
+		} else {
+			session.Status = "active"
+		}
+		sessions = append(sessions, session)
+	}
+	return sessions
 }
 
 // listAll follows thread/list pagination (cursor/nextCursor) to completion
@@ -396,16 +409,7 @@ func (b *appServerBackend) listSessionsPage(ctx context.Context, filter conversa
 	if err != nil {
 		return nil, "", fmt.Errorf("thread/list: %w", err)
 	}
-	for _, t := range result.Data {
-		session := appserver.MapThread(t)
-		session.Archived = archived
-		if archived {
-			session.Status = "archived"
-		} else {
-			session.Status = "active"
-		}
-		sessions = append(sessions, session)
-	}
+	sessions = mapThreads(result.Data, archived)
 	b.attachRolloutPaths(ctx, sessions)
 	if result.NextCursor != nil {
 		nextCursor = *result.NextCursor

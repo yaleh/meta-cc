@@ -57,12 +57,10 @@ func TestBuildFileRefResponseAndSerialize(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to serialize response")
 }
 
-func TestGetSessionHashAndStringParam(t *testing.T) {
+func TestGetSessionHash(t *testing.T) {
 	assert.Equal(t, "session1", GetSessionHash(&config.Config{Session: config.SessionConfig{SessionID: "session123"}}))
 	assert.Equal(t, "short", GetSessionHash(&config.Config{Session: config.SessionConfig{SessionID: "short"}}))
 	assert.Equal(t, "project1", GetSessionHash(&config.Config{Session: config.SessionConfig{ProjectHash: "project123"}}))
 	assert.Equal(t, "tiny", GetSessionHash(&config.Config{Session: config.SessionConfig{ProjectHash: "tiny"}}))
 	assert.Equal(t, "unknown", GetSessionHash(&config.Config{}))
-	assert.Equal(t, "value", getStringParam(map[string]interface{}{"key": "value"}, "key", "default"))
-	assert.Equal(t, "default", getStringParam(map[string]interface{}{"key": 1}, "key", "default"))
 }

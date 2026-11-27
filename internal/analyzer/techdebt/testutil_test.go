@@ -2,9 +2,19 @@ package techdebt
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
+
+// writeFile is a test helper that writes content to a file path, failing the test on error.
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	err := os.WriteFile(path, []byte(content), 0644)
+	require.NoError(t, err)
+}
 
 // itoa is a minimal decimal formatter used by the tech-debt fixture builders.
 // The production package no longer carries one (the quality domain owns that

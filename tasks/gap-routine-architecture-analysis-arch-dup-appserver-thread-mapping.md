@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping
 title: "architecture-analysis: Both listing paths repeat the same 9-line
   appserver.MapThread -> Archived/Status(archived|active) mapping (296-304 vs
   400-408), so a change to archived-statu"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -37,13 +37,29 @@ Extract mapThreads(threads []appserver.Thread, archived bool) []conversation.Ses
 - recorded_at: 2026-11-11T17:30:21.808Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `arch-dup-appserver-thread-mapping`（routine `architecture-analysis`，runId `architecture-analysis-1794418221808`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `arch-dup-appserver-thread-mapping`（routine `architecture-analysis`，runId `architecture-analysis-1794418221808`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
 - `internal/provider/codex/appserver_provider.go`
 - `tasks/gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping.md`
+
+## Disposition
+
+- 结论：修掉。两处重复的 `appserver.MapThread -> Archived/Status(archived|active)` 映射抽成
+  `mapThreads(threads []appserver.Thread, archived bool) []conversation.Session`，由
+  `listSessionsFiltered`（原 296-304，逐 pass fold）与 `listSessionsPage`（原 400-408，单页）共同调用；
+  archived-status 语义此后只在一处定义。
+- 复核证据：`grep -n 'appserver.MapThread' internal/provider/codex/appserver_provider.go` 只剩
+  `mapThreads` 内的唯一 listing 循环，以及 `getSession` 的单条 thread 读取（非 listing pass，不参与
+  Archived/Status 映射）。
+- 测试证据：`go test ./internal/provider/codex/...` → 3 个包全部 ok（含
+  `TestAppServerBackendListSessionsFilteredArchivedNilRunsBothPasses` 对 Archived/Status 的断言）。
+- 代码提交：`0a13244 refactor(codex): extract mapThreads for appserver thread mapping`。
+
+## ADR-007 dark-axis record
+- L_D docLines=0 codeLines=44 ratio=0 verdict=PASS (phase-declare --ld-reading over `git diff --numstat develop...HEAD` at 0a13244; code-only delta, 0 doc lines)
