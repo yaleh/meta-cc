@@ -5,6 +5,7 @@
 // sibling package:
 //
 //   - discovery/paths: provider-aware path and scope resolution
+//   - discovery/providerdispatch: the one provider switch and all-provider fan-out
 //   - discovery/metadata: get_session_metadata's per-file metadata enumeration
 //   - discovery/schema: JSONL record-shape documentation
 //   - discovery/templates: jq query-template catalogs
@@ -20,12 +21,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/metadata"
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/paths"
+	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/providerdispatch"
 	"github.com/yaleh/meta-cc/internal/mcp/query/engine"
 	providerpkg "github.com/yaleh/meta-cc/internal/provider"
 	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
@@ -40,19 +41,19 @@ type DirectoryMetadata struct {
 }
 
 // BuildDirectoryResult dispatches get_session_directory's provider-specific
-// shaping. An invalid provider name is rejected with the exact message callers
-// have always received.
+// shaping. The provider switch and the all-provider fan-out live in
+// discovery/providerdispatch, shared with get_session_metadata's dispatch, so a
+// provider-dispatch change lands once. An invalid provider name is rejected
+// with the exact message callers have always received.
 func BuildDirectoryResult(ctx context.Context, providerName, scope, workingDir string) (map[string]interface{}, error) {
-	switch providerName {
-	case "claude":
-		return buildClaudeDirectoryResult(scope, workingDir)
-	case "codex":
-		return buildCodexDirectoryResult(ctx, scope, workingDir)
-	case "all":
-		return buildAllDirectoryResult(ctx, scope, workingDir)
-	default:
-		return nil, fmt.Errorf("invalid provider %q: must be \"claude\", \"codex\", or \"all\"", providerName)
-	}
+	return providerdispatch.Dispatch(ctx, providerName, scope, []providerdispatch.Provider{
+		{Name: "claude", Build: func(context.Context) (map[string]interface{}, error) {
+			return buildClaudeDirectoryResult(scope, workingDir)
+		}},
+		{Name: "codex", Build: func(ctx context.Context) (map[string]interface{}, error) {
+			return buildCodexDirectoryResult(ctx, scope, workingDir)
+		}},
+	}, nil)
 }
 
 // buildClaudeDirectoryResult implements the original (pre-DIR-024) Claude-only
@@ -156,39 +157,6 @@ func buildCodexDirectoryResult(ctx context.Context, scope, workingDir string) (m
 		result["newest_file"] = newest.Format(time.RFC3339)
 	}
 	return result, nil
-}
-
-// buildAllDirectoryResult returns an explicit per-provider breakdown so
-// callers never mistake Claude's directory-based corpus for Codex's raw-file
-// corpus (or vice versa). A provider that legitimately has no data produces a
-// warning rather than being silently dropped; the call only fails outright
-// when *no* provider produced data.
-func buildAllDirectoryResult(ctx context.Context, scope, workingDir string) (map[string]interface{}, error) {
-	providers := map[string]interface{}{}
-	var warnings []string
-
-	if claudeResult, err := buildClaudeDirectoryResult(scope, workingDir); err != nil {
-		warnings = append(warnings, fmt.Sprintf("claude: %v", err))
-	} else {
-		providers["claude"] = claudeResult
-	}
-
-	if codexResult, err := buildCodexDirectoryResult(ctx, scope, workingDir); err != nil {
-		warnings = append(warnings, fmt.Sprintf("codex: %v", err))
-	} else {
-		providers["codex"] = codexResult
-	}
-
-	if len(providers) == 0 {
-		return nil, fmt.Errorf("no session data available for any provider: %s", strings.Join(warnings, "; "))
-	}
-
-	return map[string]interface{}{
-		"provider":  "all",
-		"scope":     scope,
-		"providers": providers,
-		"warnings":  warnings,
-	}, nil
 }
 
 // CollectDirectoryMetadata scans a directory and collects metadata about .jsonl files
