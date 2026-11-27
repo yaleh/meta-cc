@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-turn-window-expansion
 title: "architecture-analysis: The 11-line clamp-and-mark window loop
   (lo:=idx-N; clamp; hi:=idx+N; clamp; mark windowSet) is identical in both
   sibling functions after identifier normaliza"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
