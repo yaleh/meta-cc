@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-god-file-locator-args
 title: "architecture-analysis: args.go is 622 lines (354 non-comment), 20 funcs,
   0 types — 63% of the package's 994 source lines — mixing subagent/workflow
   transcript-layout classification"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
