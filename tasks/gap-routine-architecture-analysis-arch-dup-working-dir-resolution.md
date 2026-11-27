@@ -94,3 +94,13 @@ Add locator.ResolveWorkingDir(workingDir string) (string, error) and replace eve
 - `internal/analysis/loader.go`
 - `internal/query/catalog/templates.go`
 - `tasks/gap-routine-architecture-analysis-arch-dup-working-dir-resolution.md`
+
+## Blocker
+
+**2026-11-27T05:07:13.590Z — worker 未落地（exited-not-landed）**
+
+- 未落地原因：step=anti-drift: BASELINE-MISMATCH: merge target 'develop' is not a continuation of the project's default branch 'main' — 'develop' (aff5dda3) is NOT a continuation of the project's default branch 'main' (64ab763f) — it is 2 commit(s) behind and shares only an old merge base, so a task diff against it is meaningless.
+  The develop...HEAD diff is therefore the mainline's divergence, NOT task gap-routine-architecture-analysis-arch-dup-working-dir-resolution's own work; no declaration of ## Touches can satisfy it. This is a BASELINE defect, not an out-of-declared write by the task.
+  Remedy: `quay init --force --adopt-branch-model` (preserves the old tip as 'develop-pre-quay-init-<sha>' and re-points 'develop' at 'main'), then re-dispatch the task.
+- run_id：wk-prod-anchor
+- session_id：6c99081e-ce6a-4a1b-a12b-51c93283b15a
