@@ -2,6 +2,8 @@
 // internal/query. GenerateStats and GroupBySession are pure stdlib functions
 // with no internal dependencies; session-stats helpers (BuildSessionStats,
 // AnalyzeTimeSeries) live in stats_helpers.go and do use internal packages.
+// Timestamp parsing (GenerateSessionStats) goes through types.ParseTimestamp
+// so session windows agree with every other analyzer's reading.
 package stats
 
 import (
@@ -9,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/yaleh/meta-cc/internal/types"
 )
 
 // GenerateStats generates simple statistics from JSONL data grouped by tool name.
@@ -247,10 +251,7 @@ func GenerateSessionStats(jsonlData string) (string, error) {
 		sessionID, _ := obj["sessionId"].(string)
 		tsStr, _ := obj["timestamp"].(string)
 
-		ts, err := time.Parse(time.RFC3339, tsStr)
-		if err != nil {
-			ts, err = time.Parse("2006-01-02T15:04:05.000Z", tsStr)
-		}
+		ts, err := types.ParseTimestamp(tsStr)
 		if err != nil {
 			continue
 		}

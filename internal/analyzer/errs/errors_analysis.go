@@ -39,19 +39,16 @@ type ErrorAnalysisResult struct {
 }
 
 // entryTimeRange computes the RFC3339 start/end of the entries' timestamps.
-// Both the millisecond-precision layout used in session files and standard
-// RFC3339 are accepted; unparseable timestamps are skipped. A zero-value
-// TimeRange is returned when no entry has a parseable timestamp.
+// Parsing goes through the one shared format list, so the millisecond layout,
+// RFC3339 with fractional seconds, and plain RFC3339 are all accepted exactly
+// as every other analyzer accepts them; unparseable timestamps are skipped. A
+// zero-value TimeRange is returned when no entry has a parseable timestamp.
 func entryTimeRange(entries []types.SessionEntry) types.TimeRange {
 	var minTime, maxTime time.Time
 	for _, e := range entries {
-		t, err := time.Parse("2006-01-02T15:04:05.000Z", e.Timestamp)
+		t, err := types.ParseTimestamp(e.Timestamp)
 		if err != nil {
-			// Try standard RFC3339
-			t, err = time.Parse(time.RFC3339, e.Timestamp)
-			if err != nil {
-				continue
-			}
+			continue
 		}
 		if minTime.IsZero() || t.Before(minTime) {
 			minTime = t
