@@ -1,18 +1,20 @@
 package discovery
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
-// TestCommonDirectory covers the shared-parent detection used by the Codex
-// discovery response: same directory collapses to one path, divergent
-// directories collapse to nil, and an empty list also yields nil.
-func TestCommonDirectory(t *testing.T) {
-	if got := commonDirectory(nil); got != nil {
-		t.Errorf("commonDirectory(nil) = %v, want nil", got)
+// TestBuildDirectoryResultRejectsInvalidProvider pins the exact error message
+// callers have always received for an unknown provider, so the package split
+// did not drift the dispatch surface.
+func TestBuildDirectoryResultRejectsInvalidProvider(t *testing.T) {
+	_, err := BuildDirectoryResult(context.Background(), "bogus", "project", "")
+	if err == nil {
+		t.Fatal("expected error for invalid provider")
 	}
-	if got := commonDirectory([]string{"/a/b/1.jsonl", "/a/b/2.jsonl"}); got != "/a/b" {
-		t.Errorf("commonDirectory(same dir) = %v, want /a/b", got)
-	}
-	if got := commonDirectory([]string{"/a/b/1.jsonl", "/a/c/2.jsonl"}); got != nil {
-		t.Errorf("commonDirectory(diverging dirs) = %v, want nil", got)
+	want := `invalid provider "bogus": must be "claude", "codex", or "all"`
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
 	}
 }
