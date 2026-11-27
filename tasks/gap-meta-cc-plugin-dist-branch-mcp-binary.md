@@ -87,7 +87,7 @@ Every gate below is evidence, not intent:
 
 - [x] A tag run (or an explicitly authorized workflow_dispatch dry-run on a real ref) produces `dist-plugin`, and a clean-HOME install on linux-amd64 reaches a working MCP server with 16 tools.
 - [x] Evidence attached to the task: dist branch SHA, dist-manifest.json, `claude plugin validate` output, checksums match, cold and warm start logs.
-- [ ] `make commit` and `make push` pass; launcher tests are part of the pre-commit gate.
+- [ ] `make commit` and `make push` pass; launcher tests are part of the pre-commit gate. `make commit` 绿（含 `test-plugin-launcher`）；`make push` 在 develop 上即红，与本改动无关：`check-go-quality` 的 `go fmt ./...` 报 `tests/quay_suite_test.go` 注释缩进、`test-e2e-codex` 报 `tests/e2e/codex-plugin-manager-e2e.sh:284` 的 heredoc 语法错；两者在本分支逐字节未改（`git diff develop -- <file>` 为空，develop=7e47c07）。未受此二者影响的 push 子目标逐个为绿：check-path-independence / check-plugin-sync / test-plugin-launcher / check-imports / check-debug / check-test-quality / test-e2e-mcp（待外部）
 - [x] `claude plugin update meta-cc` followed by a start still works without manual binary patching.
 
 ## Evidence
@@ -122,7 +122,7 @@ initialize -> serverInfo {"name":"meta-cc-mcp","version":"3.9.0"}; tools/list ->
 - Determinism: two `--dry-run` runs over the same commit -> identical `find` file lists and identical `dist-manifest.json` except `generated_at`.
 - `make commit` -> pass, and it runs `test-plugin-launcher` (launcher tests are in the pre-commit gate).
 
-### DoD item 3 — left unchecked, with the reading
+### DoD item 3 — unchecked, annotated `（待外部）` with the reading
 `make commit` passes. `make push` stops on two pre-existing reds that this branch does not touch and cannot fix within its declared Touches:
 1. `check-formatting` / `check-go-quality`: `gofmt -l tests/quay_suite_test.go` (comment-list indentation; file last touched by `669d231`, 2026-09-17; unmodified on this branch — `git diff develop -- tests/quay_suite_test.go` is empty; the main checkout at develop's tip is equally red).
 2. `test-e2e-codex`: `tests/e2e/codex-plugin-manager-e2e.sh:284: command substitution: syntax error near unexpected token '||'` — the known host-dependent codex-0.145+ red (this host has codex 0.165.0).
@@ -161,3 +161,4 @@ These are reported only here; file separate tasks if pursued.
 - `docs/tutorials/installation.md`
 - `docs/guides/plugin-development.md`
 - `tasks/gap-meta-cc-plugin-dist-branch-mcp-binary.md`
+
