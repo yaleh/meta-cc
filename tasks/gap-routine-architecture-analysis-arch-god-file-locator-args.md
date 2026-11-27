@@ -88,6 +88,7 @@ ok  	github.com/yaleh/meta-cc/internal/locator
 
 ## Touches
 - `internal/locator/args.go`
+- `internal/locator/args_test.go`
 - `internal/locator/transcript_paths.go`
 - `internal/locator/session_lookup.go`
 - `internal/locator/path_scan.go`
