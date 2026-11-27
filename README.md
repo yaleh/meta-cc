@@ -28,12 +28,28 @@ meta-cc helps you understand and improve your Claude Code and Codex workflows th
 
 ### Method 1: Claude Code Plugin Marketplace (Recommended for Claude Code)
 
+Requires **Node.js >= 18** — the plugin uses it to bootstrap the MCP binary on first start.
+
 ```bash
 /plugin marketplace add yaleh/meta-cc
 /plugin install meta-cc
 ```
 
-Restart Claude Code. The MCP server is automatically configured via `.mcp.json` bundled in the plugin.
+Restart Claude Code. On the first MCP start the plugin's launcher
+(`scripts/launch-mcp.js`) resolves the `meta-cc-mcp` binary for your platform
+(linux/darwin/windows × x64/arm64), downloads it from the GitHub release that
+matches the plugin version, **verifies its SHA-256 against the release's
+`checksums.txt`**, and caches it in
+`${CLAUDE_PLUGIN_DATA}/mcp-bin/v<version>/<platform>/`. Later starts — and
+plugin updates that keep the same version — reuse that cached binary without
+touching the network.
+
+If the download 404s, the platform is unsupported, the network is down, or the
+checksum does not match, the launcher prints one actionable error line and exits
+**without executing anything**. To run offline (or to pin your own build), set
+`META_CC_MCP_BINARY=/absolute/path/to/meta-cc-mcp`; the launcher execs it
+directly. Release-archive installs (Method 2) still ship the binary in `bin/`,
+which the launcher prefers, so they never download.
 
 The meta-cc plugin includes:
 - **3 Slash Commands** - `/prompt-find`, `/prompt-list`, `/prompt-show` for prompt library management
