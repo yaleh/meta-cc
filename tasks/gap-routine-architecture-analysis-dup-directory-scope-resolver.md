@@ -37,14 +37,41 @@ Make discovery.GetDirectoryForScope delegate to engine.GetQueryBaseDir (or move 
 - recorded_at: 2026-11-07T17:29:15.549Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-directory-scope-resolver`（routine `architecture-analysis`，runId `architecture-analysis-1794072555549`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-directory-scope-resolver`（routine `architecture-analysis`，runId `architecture-analysis-1794072555549`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## 处置
+复核确认：两处解析器（`paths.GetDirectoryForScope` / `engine.GetQueryBaseDir`）函数体逐字相同，仅空结果文案不同（`no sessions found for project` vs `no sessions found for project: %s`）。
+
+按 finding 的「move both to locator」备选方案修掉：
+
+- 唯一实现移入 `locator.SessionDirectoryForScope`（locator 包本就拥有会话定位，天然归属）；
+- `paths.GetDirectoryForScope` 与 `engine.GetQueryBaseDir` 各退化为一行委托；
+- 空结果文案单源为带 projectPath 的 `no sessions found for project: %s`；
+- 未在 discovery 与 engine 之间新增包依赖边（两者都只依赖 locator）；
+- 新增 `internal/locator/session_project_test.go:TestSessionDirectoryForScope` 覆盖迁移后的实现（project/session 两种 scope 都解析到会话所在目录）。
+
+复现读数（行首 `L_D` 形态，可复核）：
+
+- L_D grep: scope_directory_resolver_bodies=1
+
+核验命令与结果（在本任务 worktree 实跑，go1.24.9）：
+
+```
+go test ./internal/mcp/query/...                                  # ok（含 discovery/paths，全部通过）
+go build ./internal/locator/... ./internal/mcp/query/...          # ok
+go test ./internal/locator/... ./cmd/mcp-server/...               # ok
+grep -rn "func SessionDirectoryForScope\|func GetDirectoryForScope\|func GetQueryBaseDir" --include=*.go .
+# -> 1 处实体（locator.SessionDirectoryForScope）+ 2 处一行委托（paths / engine）
+```
 
 ## Touches
-- `internal/mcp/query/discovery/discovery.go`
+- `internal/locator/session_lookup.go`
+- `internal/locator/session_project_test.go`
+- `internal/mcp/query/discovery/paths/paths.go`
 - `internal/mcp/query/engine/query.go`
 - `tasks/gap-routine-architecture-analysis-dup-directory-scope-resolver.md`
