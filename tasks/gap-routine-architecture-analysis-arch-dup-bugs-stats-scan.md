@@ -36,13 +36,21 @@ Extract the shared scan into one helper parameterized by an example collector (o
 - statement: 修复后 `<none>` 不再以同一 subject 复发（同 concept_key 的后续记录数应为 0）
 - recorded_at: 2026-11-08T17:29:33.523Z
 
+## 验证记录
+- 复核（2026-11-27）：finding 为真。改动前 `AnalyzeBugs` 与 `AnalyzeBugsStats` 各自内联一份 error→success fix-pair 扫描：同一 `for j := i+1; j <= i+3` 3 位前瞻、同一 `consumed` success 账本、同一 `errs.CalculateErrorSignature` 分组，唯一差异是 `AnalyzeBugs` 额外累积 `examples`。
+- 处置：**已修掉**。抽出唯一实现 `scanBugFixPairs(toolCalls, collectExample)`（`internal/analyzer/bugs/bugs_analysis.go:57`）；`AnalyzeBugs` 传入带 `limit` 语义的 example collector，`AnalyzeBugsStats` 传 `nil` collector（stats 路径完全不复制错误文本）。两个对外函数只把共享累加器投影成各自的 result 形状。
+- 行为等价：前瞻窗口、consumed 记账、按 `Recurrences` 降序排序、example limit 语义均未变；既有测试 `TestAnalyzeBugs_FixPair` / `_Recurrence` / `_SortedByRecurrence` / `TestAnalyzeBugsStats_OmitsExamples` / `TestAnalyzeBugs_UnfixedErrorsCounted`（full + stats 两组）全绿。
+- 实跑：`gofmt -l internal/analyzer/bugs/`（无输出）、`go build ./...`、`go test ./internal/analyzer/bugs/... ./internal/analyzer/ ./internal/analysis/... ./cmd/...` → 全部 `ok`。
+- 提交：`6b9af8b refactor(bugs): extract shared error→success fix-pair scan`（1 file changed, 57 insertions(+), 64 deletions(-)）。
+- L_D code:doc line-delta: docLines=0 codeLines=121 ratio=0.000 verdict=PASS (6b9af8b)
+
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `arch-dup-bugs-stats-scan`（routine `architecture-analysis`，runId `architecture-analysis-1794158973523`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `arch-dup-bugs-stats-scan`（routine `architecture-analysis`，runId `architecture-analysis-1794158973523`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
 - `internal/analyzer/bugs/bugs_analysis.go`

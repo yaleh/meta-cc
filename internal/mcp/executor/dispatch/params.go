@@ -7,15 +7,13 @@ import (
 
 // ProviderParam resolves the `provider` tool argument (DIR-073): an explicit
 // claude/codex/all passes through unchanged; an omitted or empty value
-// resolves to the host that launched this MCP process via
-// config.OmittedProviderDefault — the single source of truth shared with the
-// pipeline, stage-1 discovery, raw-file selection, and analysis paths, so no
-// handler hard-codes its own omitted-provider default.
+// resolves to the host that launched this MCP process. The decision itself
+// lives once in config.ResolveProvider — the single implementation shared
+// with the pipeline, stage-1 discovery, raw-file selection, and analysis
+// paths — and this wrapper only preserves dispatch's long-standing exported
+// name.
 func ProviderParam(args map[string]interface{}) string {
-	if v, ok := args["provider"].(string); ok && v != "" {
-		return v
-	}
-	return config.OmittedProviderDefault()
+	return config.ResolveProvider(args["provider"])
 }
 
 // The Get*Param coercion helpers are implemented once in internal/params, the
