@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-bugs-stats-scan
 title: "architecture-analysis: Normalized-body scan: AnalyzeBugs (96 lines) and
   AnalyzeBugsStats (59 lines) share a 0.91-similarity error-to-success fix-pair
   scan loop (lines 49-77 vs 156-"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
