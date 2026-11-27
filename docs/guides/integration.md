@@ -90,6 +90,40 @@ install (or the minimal `codex mcp add` fallback) in the same `CODEX_HOME` —
 each registers its own MCP server under the name `meta-cc`, and Codex will
 show duplicate active registrations rather than merging them.
 
+## Developing meta-cc itself in Codex
+
+Run `make dev-codex` in this checkout (Go and Python 3.11+ required). This
+builds and atomically stages `plugin-src/bin/meta-cc-mcp`, then generates
+the ignored `.codex/config.toml` with absolute paths to this checkout.
+The project configuration disables `meta-cc@meta-cc-marketplace` here and
+registers the development MCP directly with `META_CC_HOST=codex`. Other
+projects retain their user-scope installation. User configuration, plugin
+caches, and `~/.local/share/meta-cc` are not modified.
+
+The checked-in `.agents/skills/` symlinks expose the three prompt-library
+skills directly from `plugin-src/skills/`; there is no copied skill payload.
+Keep the existing `CODEX_HOME` so session history and user settings remain
+available. Codex must trust this project to load its configuration.
+
+After each source change, run `make dev-codex` again and start a new Codex
+session to use the rebuilt MCP process. After moving/cloning the checkout,
+run it in the new location to regenerate paths. `make configure-codex-dev`
+only updates configuration; `make test-codex-dev` checks setup isolation.
+The generator preserves unrelated configuration and refuses to overwrite
+existing meta-cc tables outside its marked block.
+
+Verify with `codex mcp list --json` from both the repo root and a subdirectory:
+there should be exactly one enabled `meta-cc` entry pointing at this checkout's
+`plugin-src/bin/meta-cc-mcp`, with the checkout root as `cwd`. In a new session,
+use `/mcp` to verify the connection and `$meta-cc:prompt-list` to check skill
+discovery (Codex 0.165 exposes these canonical plugin skills with a `meta-cc:`
+namespace).
+To return to the user installation, remove the marked development block from
+`.codex/config.toml` and remove this checkout's `.agents/skills/prompt-*` links.
+
+See the official [Codex project configuration](https://learn.chatgpt.com/docs/config-file/config-advanced)
+and [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp) documentation.
+
 ## MCP Usage
 
 Ask naturally in either host:

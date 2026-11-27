@@ -221,6 +221,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 ### Development
 
 - **[Contributing Guide](CONTRIBUTING.md)** - Development workflow and guidelines
+- **Codex development**: run `make dev-codex` to use this checkout's MCP and skills in this project while retaining user-scope installs elsewhere. See [development setup](docs/guides/integration.md#developing-meta-cc-itself-in-codex).
 - **[Code of Conduct](CODE_OF_CONDUCT.md)** - Community standards
 
 ### Host Notes

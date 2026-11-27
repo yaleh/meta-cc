@@ -151,7 +151,7 @@ test-plugin-launcher:
 plugin-dist-validate:
 	@bash scripts/publish-plugin-dist.sh --dry-run --out build/plugin-dist
 
-test-bats:
+test-bats: test-codex-dev
 	@echo "=== Bats Pipeline Tests ==="
 	@echo ""
 	@if command -v bats >/dev/null 2>&1; then \
@@ -416,6 +416,18 @@ stage: build
 	 chmod +x "$$TMP" && \
 	 mv -f "$$TMP" plugin-src/bin/$(MCP_BINARY_NAME)
 	@echo "✓ Staged plugin-src/bin/$(MCP_BINARY_NAME)"
+
+.PHONY: configure-codex-dev dev-codex test-codex-dev
+
+configure-codex-dev:
+	python3 scripts/install/configure-codex-dev.py
+
+dev-codex: stage configure-codex-dev
+	@echo "Codex development MCP is ready for this checkout."
+	@echo "Start a new trusted Codex session here to load the rebuilt server and project skills."
+
+test-codex-dev:
+	python3 tests/scripts/codex_dev_test.py
 
 install-local: stage
 	@echo "Installing plugin at local scope (this project only)..."
@@ -846,6 +858,9 @@ help:
 	@echo ""
 	@echo "Individual Tasks:"
 	@echo "  make build                   - Build meta-cc-mcp MCP server"
+	@echo "  make dev-codex               - Build + stage and configure this checkout for Codex development"
+	@echo "  make configure-codex-dev     - Configure project-only Codex override (Python 3.11+)"
+	@echo "  make test-codex-dev          - Verify Codex development setup isolation"
 	@echo "  make stage                   - Build + copy binary to plugin-src/bin/ for local install"
 	@echo "  make test                    - Run tests (short mode, compact output)"
 	@echo "  make test-verbose            - Run tests (short mode, verbose per-test output)"

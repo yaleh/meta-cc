@@ -197,6 +197,14 @@ func TestNoHandDuplicatedDeadPathLDFLAGS(t *testing.T) {
 			}
 			return nil
 		}
+		// Only regular files are scanned. Symlinks are not directories per
+		// Lstat, but reading one follows the link — a symlink to a directory
+		// (e.g. .agents/skills/prompt-* -> plugin-src/skills/prompt-*) fails
+		// with "is a directory". Their in-repo targets are walked at their
+		// canonical paths anyway, so skipping the link loses no coverage.
+		if !info.Mode().IsRegular() {
+			return nil
+		}
 		// The Makefile is the single source of truth for the -X targets (and
 		// TestLDFLAGSCommitAndBuildTimeAreWired already fails if those targets
 		// regress), so it is exempt from the duplication check.

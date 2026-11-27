@@ -4,6 +4,7 @@ coverage.out
 /bin/
 /plugin-src/bin/
 /.claude/settings.local.json
+/.codex/config.toml
 /.claude/worktrees/
 coverage.html
 /.gemini/
