@@ -90,10 +90,10 @@ Move the SQLite backend to internal/provider/codex/store and app-server glue int
 
 ## Blocker
 
-**2026-11-27T04:51:03.899Z — worker 未落地（exited-not-landed）**
+**2026-11-27T04:52:54.899Z — worker 未落地（exited-not-landed）**
 
-- 未落地原因：step=anti-drift: BASELINE-MISMATCH: merge target 'develop' is not a continuation of the project's default branch 'main' — 'develop' (a82d1337) is NOT a continuation of the project's default branch 'main' (c6bde649) — it is 2 commit(s) behind and shares only an old merge base, so a task diff against it is meaningless.
+- 未落地原因：step=anti-drift: BASELINE-MISMATCH: merge target 'develop' is not a continuation of the project's default branch 'main' — 'develop' (a82d1337) is NOT a continuation of the project's default branch 'main' (fec5e4f7) — it is 4 commit(s) behind and shares only an old merge base, so a task diff against it is meaningless.
   The develop...HEAD diff is therefore the mainline's divergence, NOT task gap-routine-architecture-analysis-arch-god-package-codex-backends's own work; no declaration of ## Touches can satisfy it. This is a BASELINE defect, not an out-of-declared write by the task.
   Remedy: `quay init --force --adopt-branch-model` (preserves the old tip as 'develop-pre-quay-init-<sha>' and re-points 'develop' at 'main'), then re-dispatch the task.
 - run_id：wk-prod-anchor
-- session_id：4b521e7e-1413-4e82-9acc-4ef19171b294
+- session_id：fe53d383-bd75-4bfa-a37f-b5c28e628381
