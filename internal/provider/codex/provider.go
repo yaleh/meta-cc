@@ -42,8 +42,8 @@ const (
 // warning accumulation; the two backends themselves live in appserver and
 // files (with SQLite access in files/store), so this package stays a facade.
 type Provider struct {
-	locator  *locator.CodexLocator
-	mode     Mode
+	locator *locator.CodexLocator
+	mode    Mode
 
 	appServer *appserver.Backend
 	files     *files.Backend
