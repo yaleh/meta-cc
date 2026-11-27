@@ -1,4 +1,4 @@
-package codex
+package files
 
 import (
 	"bufio"
@@ -12,16 +12,24 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/parser"
+	"github.com/yaleh/meta-cc/internal/provider/codex/store"
 )
 
-// discoverRolloutSessions is the metadata-light fallback used when no
+// RolloutRoot is one rollout tree to scan: Path is the directory and
+// Archived is stamped onto every session found beneath it.
+type RolloutRoot struct {
+	Path     string
+	Archived bool
+}
+
+// DiscoverRolloutSessions is the metadata-light fallback used when no
 // compatible state_N.sqlite exists. It reads only the first session_meta line
 // from each rollout and never infers a cwd, preventing cross-project leakage.
-func discoverRolloutSessions(roots []rolloutRoot, filter conversation.SessionFilter) ([]conversation.Session, []string, error) {
+func DiscoverRolloutSessions(roots []RolloutRoot, filter conversation.SessionFilter) ([]conversation.Session, []string, error) {
 	var sessions []conversation.Session
 	var warnings []string
 	for _, root := range roots {
-		err := filepath.WalkDir(root.path, func(path string, entry os.DirEntry, err error) error {
+		err := filepath.WalkDir(root.Path, func(path string, entry os.DirEntry, err error) error {
 			if os.IsNotExist(err) {
 				return nil
 			}
@@ -32,7 +40,7 @@ func discoverRolloutSessions(roots []rolloutRoot, filter conversation.SessionFil
 			if entry.IsDir() || filepath.Ext(path) != ".jsonl" {
 				return nil
 			}
-			session, err := rolloutMetadata(path, root.archived)
+			session, err := rolloutMetadata(path, root.Archived)
 			if err != nil {
 				warnings = append(warnings, fmt.Sprintf("codex rollout fallback: skipped %s: %v", path, err))
 				return nil
@@ -48,11 +56,6 @@ func discoverRolloutSessions(roots []rolloutRoot, filter conversation.SessionFil
 		}
 	}
 	return conversation.ApplyFilter(sessions, filter), warnings, nil
-}
-
-type rolloutRoot struct {
-	path     string
-	archived bool
 }
 
 func rolloutMetadata(path string, archived bool) (conversation.Session, error) {
@@ -88,7 +91,7 @@ func rolloutMetadata(path string, archived bool) (conversation.Session, error) {
 			return conversation.Session{}, fmt.Errorf("session_meta lacks id or cwd")
 		}
 		stamp, _ := time.Parse(time.RFC3339, event.Timestamp)
-		ext, _ := json.Marshal(map[string]string{"rollout_path": path, "source": firstNonEmpty(event.Payload.Source, "cli"), "model_provider": event.Payload.ModelProvider})
+		ext, _ := json.Marshal(map[string]string{"rollout_path": path, "source": store.FirstNonEmpty(event.Payload.Source, "cli"), "model_provider": event.Payload.ModelProvider})
 		status := "active"
 		if archived {
 			status = "archived"
@@ -96,8 +99,8 @@ func rolloutMetadata(path string, archived bool) (conversation.Session, error) {
 		return conversation.Session{
 			ID: event.Payload.ID, Provider: conversation.ProviderCodex,
 			Title: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), CWD: event.Payload.CWD,
-			Model: firstNonEmpty(event.Payload.Model, event.Payload.ModelProvider), ModelProvider: event.Payload.ModelProvider,
-			SourceKind: firstNonEmpty(event.Payload.Source, "cli"), Status: status, Archived: archived,
+			Model: store.FirstNonEmpty(event.Payload.Model, event.Payload.ModelProvider), ModelProvider: event.Payload.ModelProvider,
+			SourceKind: store.FirstNonEmpty(event.Payload.Source, "cli"), Status: status, Archived: archived,
 			CreatedAt: stamp.UTC(), UpdatedAt: stamp.UTC(), Lineage: conversation.LineageStatusUnknown, Extensions: ext,
 		}, nil
 	}

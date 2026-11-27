@@ -1,4 +1,4 @@
-package codex
+package store
 
 import (
 	"context"
@@ -39,7 +39,7 @@ func TestSQLiteListAndGetSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sessions, err := listSessionsFromDB(context.Background(), "file:test-sqlite?mode=memory&cache=shared")
+	sessions, err := ListSessions(context.Background(), "file:test-sqlite?mode=memory&cache=shared")
 	if err != nil {
 		t.Fatalf("listSessionsFromDB: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestSQLiteListAndGetSession(t *testing.T) {
 		t.Fatalf("unexpected sessions: %#v", sessions)
 	}
 
-	session, err := getSessionFromDB(context.Background(), "file:test-sqlite?mode=memory&cache=shared", "s1")
+	session, err := GetSession(context.Background(), "file:test-sqlite?mode=memory&cache=shared", "s1")
 	if err != nil {
 		t.Fatalf("getSessionFromDB: %v", err)
 	}
@@ -77,7 +77,7 @@ func seedTokensUsedThread(t *testing.T, dsn string, tokensUsed int) conversation
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := getSessionFromDB(context.Background(), dsn, "s1")
+	session, err := GetSession(context.Background(), dsn, "s1")
 	if err != nil {
 		t.Fatalf("getSessionFromDB: %v", err)
 	}
@@ -125,17 +125,17 @@ func TestSQLiteMissingTableAndUnknownSession(t *testing.T) {
 	}
 	defer db.Close()
 
-	_, err = listSessionsFromDB(context.Background(), "file:test-missing?mode=memory&cache=shared")
-	var schemaErr *SQLiteSchemaError
+	_, err = ListSessions(context.Background(), "file:test-missing?mode=memory&cache=shared")
+	var schemaErr *SchemaError
 	if !errors.As(err, &schemaErr) {
-		t.Fatalf("expected SQLiteSchemaError, got %v", err)
+		t.Fatalf("expected SchemaError, got %v", err)
 	}
 
 	_, err = db.Exec(`CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT, title TEXT, source TEXT)`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = getSessionFromDB(context.Background(), "file:test-missing?mode=memory&cache=shared", "missing")
+	_, err = GetSession(context.Background(), "file:test-missing?mode=memory&cache=shared", "missing")
 	if !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("expected ErrSessionNotFound, got %v", err)
 	}
@@ -168,7 +168,7 @@ func TestListSessionsFromDBFilteredPushesCWDIntoWhereClause(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sessions, warnings, err := listSessionsFromDBFiltered(context.Background(), dsn, conversation.SessionFilter{CWD: "/proj-a"})
+	sessions, warnings, err := ListSessionsFiltered(context.Background(), dsn, conversation.SessionFilter{CWD: "/proj-a"})
 	if err != nil {
 		t.Fatalf("listSessionsFromDBFiltered: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestListSessionsFromDBFilteredToleratesCorruptRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sessions, warnings, err := listSessionsFromDBFiltered(context.Background(), dsn, conversation.SessionFilter{})
+	sessions, warnings, err := ListSessionsFiltered(context.Background(), dsn, conversation.SessionFilter{})
 	if err != nil {
 		t.Fatalf("listSessionsFromDBFiltered should tolerate a bad row, got error: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestScanSessionPopulatesDIR030Metadata(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session, err := getSessionFromDB(context.Background(), dsn, "sub-1")
+	session, err := GetSession(context.Background(), dsn, "sub-1")
 	if err != nil {
 		t.Fatalf("getSessionFromDB: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestScanSessionLineage(t *testing.T) {
 	if _, err := db1.Exec(`INSERT INTO threads(id, cwd, title, source, created_at) VALUES ('s1', '/proj', 't', 'cli', 1700000000)`); err != nil {
 		t.Fatal(err)
 	}
-	session, err := getSessionFromDB(context.Background(), dsn1, "s1")
+	session, err := GetSession(context.Background(), dsn1, "s1")
 	if err != nil {
 		t.Fatalf("getSessionFromDB: %v", err)
 	}
@@ -302,7 +302,7 @@ func TestScanSessionLineage(t *testing.T) {
 	if _, err := db2.Exec(`INSERT INTO threads(id, cwd, title, source, created_at, parent_thread_id) VALUES ('s2', '/proj', 't', 'cli', 1700000000, '')`); err != nil {
 		t.Fatal(err)
 	}
-	session, err = getSessionFromDB(context.Background(), dsn2, "s2")
+	session, err = GetSession(context.Background(), dsn2, "s2")
 	if err != nil {
 		t.Fatalf("getSessionFromDB: %v", err)
 	}
@@ -314,7 +314,7 @@ func TestScanSessionLineage(t *testing.T) {
 	if _, err := db2.Exec(`INSERT INTO threads(id, cwd, title, source, created_at, parent_thread_id) VALUES ('s3', '/proj', 't', 'subAgent', 1700000000, 'parent-1')`); err != nil {
 		t.Fatal(err)
 	}
-	session, err = getSessionFromDB(context.Background(), dsn2, "s3")
+	session, err = GetSession(context.Background(), dsn2, "s3")
 	if err != nil {
 		t.Fatalf("getSessionFromDB: %v", err)
 	}
@@ -404,7 +404,7 @@ func TestScanSessionCreatedAtMsZeroFallsBackToCreatedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session, err := getSessionFromDB(context.Background(), dsn, "s1")
+	session, err := GetSession(context.Background(), dsn, "s1")
 	if err != nil {
 		t.Fatalf("getSessionFromDB: %v", err)
 	}

@@ -1,9 +1,16 @@
-package codex
+// Package store is the Codex SQLite state-database backend: reading Codex
+// sessions out of the modernc-backed state_N.sqlite threads table.
+//
+// It is a leaf of the codex tree — it knows nothing about rollouts, the
+// app-server, or backend dispatch — so the directory-level size of the
+// parent codex package stays a facade over the individual backends.
+package store
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -14,7 +21,23 @@ import (
 	"github.com/yaleh/meta-cc/internal/conversation"
 )
 
-func listSessionsFromDB(ctx context.Context, dsn string) ([]conversation.Session, error) {
+// ErrSessionNotFound reports that a threads-table lookup found no row for the
+// requested session ID. Callers distinguish it from a real database failure
+// (e.g. a schema error) so a missing session is not treated as corruption.
+var ErrSessionNotFound = errors.New("session not found")
+
+// SchemaError reports that a state database does not expose the tested
+// threads-table schema (missing table or a missing required column).
+type SchemaError struct {
+	Message string
+}
+
+func (e *SchemaError) Error() string {
+	return fmt.Sprintf("codex sqlite schema error: %s", e.Message)
+}
+
+// ListSessions reads every thread from dsn's threads table.
+func ListSessions(ctx context.Context, dsn string) ([]conversation.Session, error) {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -42,9 +65,9 @@ func listSessionsFromDB(ctx context.Context, dsn string) ([]conversation.Session
 	return sessions, rows.Err()
 }
 
-// listSessionsFromDBFiltered is listSessionsFromDB extended with DIR-030
-// metadata filters. It pushes a "cwd" predicate into the SQL WHERE clause
-// when filter.CWD is set (the "cwd" column is part of the tested/supported
+// ListSessionsFiltered is ListSessions extended with DIR-030 metadata
+// filters. It pushes a "cwd" predicate into the SQL WHERE clause when
+// filter.CWD is set (the "cwd" column is part of the tested/supported
 // threads schema — see scanSession's "required" columns — so this pushdown
 // is always safe), then applies conversation.ApplyFilter for every other
 // dimension in Go. That second pass still touches only the metadata this
@@ -55,7 +78,7 @@ func listSessionsFromDB(ctx context.Context, dsn string) ([]conversation.Session
 // corrupted threads-table row) is skipped with a warning rather than
 // aborting the whole listing, mirroring the per-session tolerance the
 // files backend's turn-loading path (providerrecords.Build) applies.
-func listSessionsFromDBFiltered(ctx context.Context, dsn string, filter conversation.SessionFilter) ([]conversation.Session, []string, error) {
+func ListSessionsFiltered(ctx context.Context, dsn string, filter conversation.SessionFilter) ([]conversation.Session, []string, error) {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, nil, err
@@ -96,7 +119,8 @@ func listSessionsFromDBFiltered(ctx context.Context, dsn string, filter conversa
 	return conversation.ApplyFilter(sessions, filter), warnings, nil
 }
 
-func getSessionFromDB(ctx context.Context, dsn, sessionID string) (conversation.Session, error) {
+// GetSession reads exactly one thread row by ID.
+func GetSession(ctx context.Context, dsn, sessionID string) (conversation.Session, error) {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return conversation.Session{}, err
@@ -119,7 +143,9 @@ func getSessionFromDB(ctx context.Context, dsn, sessionID string) (conversation.
 	return scanSession(rows)
 }
 
-func compatibleThreadsSchema(ctx context.Context, dsn string) error {
+// CompatibleSchema reports whether dsn exposes the tested threads-table
+// schema (threads table plus the required id/cwd/title/source columns).
+func CompatibleSchema(ctx context.Context, dsn string) error {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return err
@@ -146,7 +172,7 @@ func compatibleThreadsSchema(ctx context.Context, dsn string) error {
 	}
 	for _, required := range []string{"id", "cwd", "title", "source"} {
 		if !columns[required] {
-			return &SQLiteSchemaError{Message: "missing column: " + required}
+			return &SchemaError{Message: "missing column: " + required}
 		}
 	}
 	return rows.Err()
@@ -156,7 +182,7 @@ func ensureThreadsTable(ctx context.Context, db *sql.DB) error {
 	var name string
 	err := db.QueryRowContext(ctx, "SELECT name FROM sqlite_master WHERE type='table' AND name='threads'").Scan(&name)
 	if err == sql.ErrNoRows || name == "" {
-		return &SQLiteSchemaError{Message: "missing threads table"}
+		return &SchemaError{Message: "missing threads table"}
 	}
 	return err
 }
@@ -183,7 +209,7 @@ func scanSession(rows *sql.Rows) (conversation.Session, error) {
 	required := []string{"id", "cwd", "title", "source"}
 	for _, key := range required {
 		if _, ok := colMap[key]; !ok {
-			return conversation.Session{}, &SQLiteSchemaError{Message: "missing column: " + key}
+			return conversation.Session{}, &SchemaError{Message: "missing column: " + key}
 		}
 	}
 
@@ -192,7 +218,7 @@ func scanSession(rows *sql.Rows) (conversation.Session, error) {
 		createdAt = extractTime(colMap["created_at"])
 	}
 	// updated_at/updated_at_ms and archived/parent_thread_id are NOT part
-	// of the tested/documented threads schema (see sqlite_test.go), so
+	// of the tested/documented threads schema (see store_test.go), so
 	// these are opportunistic: present on schemas that have them, zero
 	// value (colMap lookup miss -> "") on schemas that don't, exactly like
 	// every other optional column this function already tolerates.
@@ -245,7 +271,7 @@ func scanSession(rows *sql.Rows) (conversation.Session, error) {
 		Provider:       conversation.ProviderCodex,
 		Title:          stringValue(colMap["title"]),
 		CWD:            stringValue(colMap["cwd"]),
-		Model:          firstNonEmpty(stringValue(colMap["model"]), stringValue(colMap["model_provider"])),
+		Model:          FirstNonEmpty(stringValue(colMap["model"]), stringValue(colMap["model_provider"])),
 		ModelProvider:  stringValue(colMap["model_provider"]),
 		SourceKind:     sourceKind,
 		Status:         status,
@@ -373,7 +399,10 @@ func boolValue(v interface{}) bool {
 	}
 }
 
-func firstNonEmpty(values ...string) string {
+// FirstNonEmpty returns the first non-empty string in values (or "" when all
+// are empty). It is shared by the SQLite and rollout-discovery readers so
+// the "unknown metadata" precedence rule has a single implementation.
+func FirstNonEmpty(values ...string) string {
 	for _, v := range values {
 		if v != "" {
 			return v
