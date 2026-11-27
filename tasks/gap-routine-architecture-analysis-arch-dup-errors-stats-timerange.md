@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-errors-stats-timerange
 title: "architecture-analysis: AnalyzeErrorsStats repeats AnalyzeErrors' 23-line
   entry timestamp-to-TimeRange block verbatim (lines 51-68 vs 170-187; pair
   similarity 0.859) plus the same e"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -57,13 +57,3 @@ ADR-007 dark-axis 读数（仓库自带 `phase-declare --ld-reading` 对本次�
 ## Touches
 - `internal/analyzer/errs/errors_analysis.go`
 - `tasks/gap-routine-architecture-analysis-arch-dup-errors-stats-timerange.md`
-
-## Blocker
-
-**2026-11-27T04:31:22.692Z — worker 未落地（exited-not-landed）**
-
-- 未落地原因：step=anti-drift-land: BASELINE-MISMATCH: merge target 'develop' is not a continuation of the project's default branch 'main' — 'develop' (87ffd27f) is NOT a continuation of the project's default branch 'main' (37dfdf5d) — it is 1 commit(s) behind and shares only an old merge base, so a task diff against it is meaningless.
-  The develop...HEAD diff is therefore the mainline's divergence, NOT task gap-routine-architecture-analysis-arch-dup-errors-stats-timerange's own work; no declaration of ## Touches can satisfy it. This is a BASELINE defect, not an out-of-declared write by the task.
-  Remedy: `quay init --force --adopt-branch-model` (preserves the old tip as 'develop-pre-quay-init-<sha>' and re-points 'develop' at 'main'), then re-dispatch the task.
-- run_id：wk-prod-anchor
-- session_id：3af3f8e6-d268-447f-b27f-2d2e1fe0175f
