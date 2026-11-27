@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-timestamp-format-policy
 title: "architecture-analysis: Five fallback timestamp parsers encode two
   divergent format sets (3 formats including RFC3339Nano in analysis/timeline
   and analyzer/timeline; 2 formats witho"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
