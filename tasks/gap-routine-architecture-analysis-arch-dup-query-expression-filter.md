@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-query-expression-filter
 title: "architecture-analysis: applyExpressionFilter (tools.go:63-80) and
   AnalyzeTimeSeries (stats_helpers.go:28-45) contain the same 18-line
   record-map{f tool,status,uuid,error}+expr.Eval"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
