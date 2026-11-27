@@ -14,13 +14,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/locator"
 	providerpkg "github.com/yaleh/meta-cc/internal/provider"
 	claudeprovider "github.com/yaleh/meta-cc/internal/provider/claude"
 	codexprovider "github.com/yaleh/meta-cc/internal/provider/codex"
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
+	"github.com/yaleh/meta-cc/internal/provider/selection"
 )
 
 // File describes a single raw session-log file selected for a specific
@@ -43,25 +43,14 @@ func NewRegistry(projectPath string) *providerpkg.Registry {
 }
 
 // ParseProviderFilter parses a "provider" tool argument into a filter list of
-// conversation.ProviderID. An empty string resolves to the process host
-// default (DIR-073: config.OmittedProviderDefault — claude for a Claude Code
-// launched server, codex for a Codex launched one), never a hard-coded
-// provider. Invalid provider names return an actionable error rather than
-// silently falling back to Claude.
+// conversation.ProviderID. The name set and the canonical invalid-provider
+// error are owned by provider/selection — the same resolver the Stage 1
+// provider dispatcher uses — so adding a provider or fixing the error text
+// lands once instead of drifting between copies (finding
+// dup-provider-dispatch-and-validation). An empty string resolves to the
+// process host default (DIR-073), never a hard-coded provider.
 func ParseProviderFilter(providerName string) ([]conversation.ProviderID, error) {
-	if providerName == "" {
-		providerName = config.OmittedProviderDefault()
-	}
-	switch providerName {
-	case "claude":
-		return []conversation.ProviderID{conversation.ProviderClaude}, nil
-	case "codex":
-		return []conversation.ProviderID{conversation.ProviderCodex}, nil
-	case "all":
-		return []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex}, nil
-	default:
-		return nil, fmt.Errorf("invalid provider %q: must be \"claude\", \"codex\", or \"all\"", providerName)
-	}
+	return selection.Resolve(providerName)
 }
 
 // SelectCodexFiles resolves the raw Codex rollout files available for the

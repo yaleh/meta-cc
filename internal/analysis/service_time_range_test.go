@@ -44,20 +44,24 @@ func TestFilterEntriesByTimeRangeRejectsInvalidBounds(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid until value")
 }
 
-func TestParseEntryTimestampFormats(t *testing.T) {
+// TestTimeClippingAcceptsSharedFormats pins that analysis time clipping reads
+// timestamps through the same shared list as the analyzers: the
+// millisecond-precision session layout, RFC3339 with a nanosecond fraction, and
+// plain RFC3339 with an offset all parse, and garbage is rejected.
+func TestTimeClippingAcceptsSharedFormats(t *testing.T) {
 	for _, input := range []string{
 		"2026-01-01T00:00:00.000Z",
 		"2026-01-01T00:00:00.123456789Z",
 		"2026-01-01T08:00:00+08:00",
 	} {
 		t.Run(input, func(t *testing.T) {
-			got, err := parseEntryTimestamp(input)
+			got, err := types.ParseTimestamp(input)
 			require.NoError(t, err)
 			assert.Equal(t, time.Date(2026, 1, 1, 0, 0, 0, got.Nanosecond(), time.UTC), got.UTC())
 		})
 	}
 
-	_, err := parseEntryTimestamp("not-a-time")
+	_, err := types.ParseTimestamp("not-a-time")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unrecognized timestamp format")
 }

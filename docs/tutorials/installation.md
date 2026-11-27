@@ -2,16 +2,44 @@
 
 ## Method 1: Claude Code Plugin Marketplace
 
-Install meta-cc directly from within Claude Code:
+Install meta-cc directly from within Claude Code (Node.js >= 18 required):
 
 ```bash
 /plugin marketplace add yaleh/meta-cc
 /plugin install meta-cc
 ```
 
-Then restart Claude Code. The plugin system handles everything:
-- Installs slash commands (`/prompt-find`, `/prompt-list`, `/prompt-show`)
-- Configures the MCP server automatically via `.mcp.json` (no manual `claude mcp add` needed)
+Then restart Claude Code. The plugin system installs the slash commands
+(`/prompt-find`, `/prompt-list`, `/prompt-show`), and the MCP server is wired
+through the plugin's `.mcp.json` — no manual `claude mcp add` is needed.
+
+### How the MCP server binary gets there
+
+A marketplace install copies the plugin's **git tree**; it does not build Go and
+does not download release assets by itself. The tree therefore ships a small
+Node launcher (`scripts/launch-mcp.js`, Node >= 18) that `.mcp.json` runs. On
+the first MCP start it:
+
+1. resolves your platform (`linux`/`darwin`/`win32` × `x64`/`arm64`);
+2. downloads `meta-cc-mcp-v<version>-<platform>[.exe]` from the GitHub release
+   for the plugin's version;
+3. verifies its SHA-256 against that release's `checksums.txt` **before**
+   executing it;
+4. caches it in `${CLAUDE_PLUGIN_DATA}/mcp-bin/v<version>/<platform>/`, which
+   survives `claude plugin update` (the plugin cache directory does not).
+
+Later starts run straight from the cache. If the asset is missing, the platform
+is unsupported, the network is unavailable, or the checksum does not match, the
+launcher prints one actionable error line and exits non-zero **without executing
+anything**.
+
+Offline or custom binary: set `META_CC_MCP_BINARY=/absolute/path/to/meta-cc-mcp`
+and the launcher executes that file instead of downloading. Setting
+`META_CC_MCP_LAUNCHER_DRY_RUN=1` (or passing `--dry-run`) prints the resolved
+platform, cache path and asset name without downloading — useful for CI.
+
+Release-archive installs (Method 2) bundle the binary in `bin/`; the launcher
+prefers that file, so archive installs never hit the network.
 
 ## Method 1b: Codex Plugin Marketplace (preferred for Codex CLI 0.145+)
 

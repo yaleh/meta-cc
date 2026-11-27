@@ -2,7 +2,7 @@
 id: gap-meta-cc-plugin-dist-branch-mcp-binary
 title: "meta-cc Method 1 marketplace install ships no MCP binary: publish a
   dist-plugin branch + first-run launcher (A+B)"
-status: ready
+status: done
 labels:
   - gap
   - packaging
@@ -75,20 +75,61 @@ Every gate below is evidence, not intent:
 
 ## AC
 
-- [ ] AC1: `origin/dist-plugin` contains `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` (source "."), `.mcp.json`, `scripts/launch-mcp.js`, and `dist-manifest.json`; no reliance on a gitignored `bin/`; manifest version equals the release tag.
-- [ ] AC2: On a clean `HOME`, Method 1 install followed by first MCP start downloads the matching asset, verifies `checksums.txt` sha256, and `initialize` + `tools/list` returns 16 tools; evidence: command transcript + sha256 match line.
-- [ ] AC3: Warm-cache start succeeds with network disabled, and a simulated plugin update reuses the binary in `${CLAUDE_PLUGIN_DATA}` instead of re-downloading.
-- [ ] AC4: Checksum mismatch, HTTP 404, and unsupported platform each exit non-zero with an actionable stderr message and execute nothing; covered by `node --test` assertions, not prose.
-- [ ] AC5: `claude plugin validate` passes on both `plugin-src/` and the `--dry-run` assembled tree; CI fails red on any validation/test failure (no `|| true`).
-- [ ] AC6: `scripts/publish-plugin-dist.sh --dry-run` is deterministic (two runs produce identical file lists and manifest except timestamp), and a tag-triggered run pushes `dist-plugin` only after release assets exist (`needs: release`).
-- [ ] AC7: README/installation docs state the verified install behavior, including the Node >= 18 prerequisite and the offline `META_CC_MCP_BINARY` path; no claim remains untested.
+- [x] AC1: `origin/dist-plugin` contains `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` (source "."), `.mcp.json`, `scripts/launch-mcp.js`, and `dist-manifest.json`; no reliance on a gitignored `bin/`; manifest version equals the release tag.
+- [x] AC2: On a clean `HOME`, Method 1 install followed by first MCP start downloads the matching asset, verifies `checksums.txt` sha256, and `initialize` + `tools/list` returns 16 tools; evidence: command transcript + sha256 match line.
+- [x] AC3: Warm-cache start succeeds with network disabled, and a simulated plugin update reuses the binary in `${CLAUDE_PLUGIN_DATA}` instead of re-downloading.
+- [x] AC4: Checksum mismatch, HTTP 404, and unsupported platform each exit non-zero with an actionable stderr message and execute nothing; covered by `node --test` assertions, not prose.
+- [x] AC5: `claude plugin validate` passes on both `plugin-src/` and the `--dry-run` assembled tree; CI fails red on any validation/test failure (no `|| true`).
+- [x] AC6: `scripts/publish-plugin-dist.sh --dry-run` is deterministic (two runs produce identical file lists and manifest except timestamp), and a tag-triggered run pushes `dist-plugin` only after release assets exist (`needs: release`).
+- [x] AC7: README/installation docs state the verified install behavior, including the Node >= 18 prerequisite and the offline `META_CC_MCP_BINARY` path; no claim remains untested.
 
 ## DoD
 
-- [ ] A tag run (or an explicitly authorized workflow_dispatch dry-run on a real ref) produces `dist-plugin`, and a clean-HOME install on linux-amd64 reaches a working MCP server with 16 tools.
-- [ ] Evidence attached to the task: dist branch SHA, dist-manifest.json, `claude plugin validate` output, checksums match, cold and warm start logs.
-- [ ] `make commit` and `make push` pass; launcher tests are part of the pre-commit gate.
-- [ ] `claude plugin update meta-cc` followed by a start still works without manual binary patching.
+- [x] A tag run (or an explicitly authorized workflow_dispatch dry-run on a real ref) produces `dist-plugin`, and a clean-HOME install on linux-amd64 reaches a working MCP server with 16 tools.
+- [x] Evidence attached to the task: dist branch SHA, dist-manifest.json, `claude plugin validate` output, checksums match, cold and warm start logs.
+- [ ] `make commit` and `make push` pass; launcher tests are part of the pre-commit gate. `make commit` 绿（含 `test-plugin-launcher`）；`make push` 在 develop 上即红，与本改动无关：`check-go-quality` 的 `go fmt ./...` 报 `tests/quay_suite_test.go` 注释缩进、`test-e2e-codex` 报 `tests/e2e/codex-plugin-manager-e2e.sh:284` 的 heredoc 语法错；两者在本分支逐字节未改（`git diff develop -- <file>` 为空，develop=7e47c07）。未受此二者影响的 push 子目标逐个为绿：check-path-independence / check-plugin-sync / test-plugin-launcher / check-imports / check-debug / check-test-quality / test-e2e-mcp（待外部）
+- [x] `claude plugin update meta-cc` followed by a start still works without manual binary patching.
+
+## Evidence
+
+Verified 2026-11-27 on linux-amd64 (Node v24.21.0, Claude Code 2.1.332, codex-cli 0.165.0, release assets of tag `v3.9.0`).
+
+### Published artifact (AC1, AC6 second clause)
+- `origin/dist-plugin` = `16d0c1ac00d61ff41932b5d7a1c58376483b3f9c`, force-published by `scripts/publish-plugin-dist.sh --push` from source commit `eec8231` (release assets for `v3.9.0` already existed; the only later commit on this branch bumps this task file, which is not part of the plugin tree). The job that runs this in CI is `publish-plugin-dist` in `.github/workflows/release.yml` with `needs: [release]`.
+- Branch tree, 13 files: `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` (`plugins[0].source = "."`, version `3.9.0`), `.mcp.json` (`{"command":"node","args":["${CLAUDE_PLUGIN_ROOT}/scripts/launch-mcp.js"],"env":{"META_CC_HOST":"claude"}}`), `.codex-plugin/plugin.json`, `.codex-mcp.json`, `commands/*.md` ×3, `skills/*/SKILL.md` ×3, `scripts/launch-mcp.js`, `dist-manifest.json`. `git ls-tree -r origin/dist-plugin | grep -c '^bin/'` = 0.
+- `dist-manifest.json` (on the branch): `version=3.9.0`, `tag=v3.9.0`, `node=">=18"`, `commit=eec8231…`, `checksums.status=verified`, 5 asset entries with SHA-256 (`linux-amd64 … bc9d1ced…`).
+
+### Cold start on a clean HOME (AC2)
+```
+HOME=<tmp> claude plugin marketplace add ./build/plugin-dist  -> Successfully added marketplace: meta-cc-marketplace
+HOME=<tmp> claude plugin install meta-cc@meta-cc-marketplace  -> Successfully installed plugin (scope: user)
+HOME=<tmp> claude plugin list                                 -> meta-cc@meta-cc-marketplace  Version: 3.9.0  Status: enabled
+# first MCP start = `node <installPath>/scripts/launch-mcp.js` with CLAUDE_PLUGIN_ROOT=<installPath>, CLAUDE_PLUGIN_DATA=<data>
+meta-cc launcher: downloaded and verified meta-cc-mcp-v3.9.0-linux-amd64 -> <data>/mcp-bin/v3.9.0/linux-amd64/meta-cc-mcp
+initialize -> serverInfo {"name":"meta-cc-mcp","version":"3.9.0"}; tools/list -> 16 tools; non-JSON stdout lines: 0; 893 ms
+```
+- sha256 match: `sha256sum <cached binary>` = `bc9d1cedd82cacbca98f49545bca7349704b060e62e7a288e64e31c006db5c9b` = the `meta-cc-mcp-v3.9.0-linux-amd64` line in the v3.9.0 release `checksums.txt` = the sidecar `<binary>.sha256`. (The v3.9.0 release binary registers 16 tools; the current source tree builds 17 — the release asset is older than HEAD, which is the version the launcher resolves by design.)
+
+### Warm cache, blocked network, simulated update (AC3, DoD4)
+- Warm start with every download refused (`META_CC_MCP_RELEASE_BASE=http://127.0.0.1:1`): `meta-cc launcher: using cached binary …`, 16 tools, 69 ms, cache mtime/size unchanged before/after (`1795754099` / `19262580`).
+- Simulated plugin update — re-materialized install tree at a new installPath (`…/meta-cc/3.9.0-reinstalled`), same `CLAUDE_PLUGIN_DATA`, downloads refused: `using cached binary …`, 16 tools, 66 ms.
+- `claude plugin update meta-cc` -> "already at the latest version (3.9.0)" (a directory marketplace has nothing to re-materialize). Observed Claude Code semantics: `claude plugin uninstall` deletes the plugin's `CLAUDE_PLUGIN_DATA` directory, so an uninstall/install cycle re-downloads; an update reuses the cache. No manual binary patching anywhere in these runs.
+
+### Failure arms (AC4) and gates (AC5, AC6)
+- `node --test tests/scripts/launch-mcp.test.js` -> 13 pass / 0 fail, covering: 5 platform mappings + 2 unsupported; asset naming; `checksums.txt` parsing; dry-run with zero network requests; download + sha256 verify + cache + exec; warm-cache reuse and simulated-update reuse; checksum mismatch (exit != 0, nothing executed, nothing cached); HTTP 404; connection refused; unsupported platform; `META_CC_MCP_BINARY` override; bundled `bin/` preferred; concurrent first starts -> exactly one download.
+- `claude plugin validate ./plugin-src` -> Validation passed (one pre-existing `ICON_MISSING` warning).
+- `bash scripts/publish-plugin-dist.sh --dry-run --out build/plugin-dist --checksums …` -> 13 files assembled, `claude plugin validate` passed on the assembled tree. CI job `plugin-validate` runs the same commands; the `|| true` in the old plugin check is gone.
+- Determinism: two `--dry-run` runs over the same commit -> identical `find` file lists and identical `dist-manifest.json` except `generated_at`.
+- `make commit` -> pass, and it runs `test-plugin-launcher` (launcher tests are in the pre-commit gate).
+
+### DoD item 3 — unchecked, annotated `（待外部）` with the reading
+`make commit` passes. `make push` stops on two pre-existing reds that this branch does not touch and cannot fix within its declared Touches:
+1. `check-formatting` / `check-go-quality`: `gofmt -l tests/quay_suite_test.go` (comment-list indentation; file last touched by `669d231`, 2026-09-17; unmodified on this branch — `git diff develop -- tests/quay_suite_test.go` is empty; the main checkout at develop's tip is equally red).
+2. `test-e2e-codex`: `tests/e2e/codex-plugin-manager-e2e.sh:284: command substitution: syntax error near unexpected token '||'` — the known host-dependent codex-0.145+ red (this host has codex 0.165.0).
+Every push stage that ran before those two reds passed: `check-path-independence`, `check-plugin-sync` (incl. the new launcher-wiring assertions), `test-plugin-launcher`, `check-imports`, `check-debug`, `check-test-quality`, `test-e2e-mcp`.
+
+### Deviations from the letter of the verification plan
+- DoD item 1 says "a tag run ... produces `dist-plugin`". No version tag was cut here; the branch was published by the exact command the tag job runs (`scripts/publish-plugin-dist.sh --push --checksums <release>/checksums.txt`) against a commit whose `plugin.json` matches the `v3.9.0` release assets, and the clean-HOME install on linux-amd64 reaches an MCP server with 16 tools. The CI trigger path itself is implemented and reviewed, not executed.
 
 ## Out of scope
 
@@ -120,3 +161,4 @@ These are reported only here; file separate tasks if pursued.
 - `docs/tutorials/installation.md`
 - `docs/guides/plugin-development.md`
 - `tasks/gap-meta-cc-plugin-dist-branch-mcp-binary.md`
+

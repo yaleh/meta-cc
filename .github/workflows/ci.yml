@@ -53,12 +53,29 @@ jobs:
         shell: bash
         run: echo "TEST_START=$(date +%s)" >> $GITHUB_OUTPUT
 
-      - name: Verify plugin files (lightweight check)
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify plugin files
         shell: bash
         run: |
-          # Simplified: just verify sync script runs without error
-          bash scripts/sync-plugin-files.sh || true
-          echo "✓ Plugin files sync attempted"
+          # Real gates, no `|| true`: a sync failure or a broken MCP entry must
+          # fail CI. `--verify` additionally asserts that .mcp.json resolves the
+          # committed launcher and that the marketplace points at dist-plugin.
+          bash scripts/sync-plugin-files.sh
+          bash scripts/sync-plugin-files.sh --verify
+
+      - name: Verify plugin MCP launcher
+        shell: bash
+        run: |
+          # `claude plugin validate` does NOT check that the MCP command target
+          # exists, so assert the launcher itself and exercise its exit-code
+          # paths (download/cache/checksum/404/network) here.
+          test -f plugin-src/scripts/launch-mcp.js
+          node --check plugin-src/scripts/launch-mcp.js
+          node --test tests/scripts/launch-mcp.test.js
 
       - name: Check CHANGELOG updated
         if: github.event_name == 'pull_request'
@@ -162,6 +179,45 @@ jobs:
       - name: Run Bats tests
         run: |
           bats tests/scripts/*.bats
+
+  plugin-validate:
+    name: Plugin Validate + Dist Assembly
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Validate plugin-src
+        run: claude plugin validate ./plugin-src
+
+      - name: Launcher tests
+        run: node --test tests/scripts/launch-mcp.test.js
+
+      - name: Assemble and validate the dist tree (dry run)
+        run: |
+          # Mirrors what publish-plugin-dist.sh does on a tag; the same command
+          # a developer runs via `make plugin-dist-validate`. Any failure here
+          # is a real red: no `|| true` on this path.
+          bash scripts/publish-plugin-dist.sh --dry-run --out build/plugin-dist
+          claude plugin validate ./build/plugin-dist
+          test -f build/plugin-dist/scripts/launch-mcp.js
+          test -f build/plugin-dist/dist-manifest.json
+          # The published tree must not depend on a gitignored bin/ — a bundled
+          # binary here would mean the assembly leaked an untracked artifact.
+          if [ -e build/plugin-dist/bin ]; then
+            echo "ERROR: assembled dist tree contains bin/ (untracked binary leaked into the publish tree)"
+            exit 1
+          fi
 
   lint:
     name: Lint

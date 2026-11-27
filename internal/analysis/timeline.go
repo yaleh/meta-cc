@@ -130,8 +130,9 @@ func filterEntriesByTimeRange(entries []types.SessionEntry, since, until string)
 			filtered = append(filtered, e)
 			continue
 		}
-		// Try multiple timestamp formats as done in analyzer/timeline.go
-		ts, err := parseEntryTimestamp(e.Timestamp)
+		// Parse through the one shared format list so time clipping agrees
+		// with every other analyzer's reading of the same timestamp.
+		ts, err := types.ParseTimestamp(e.Timestamp)
 		if err != nil {
 			// Keep entries with unparseable timestamps
 			filtered = append(filtered, e)
@@ -146,20 +147,4 @@ func filterEntriesByTimeRange(entries []types.SessionEntry, since, until string)
 		filtered = append(filtered, e)
 	}
 	return filtered, nil
-}
-
-// parseEntryTimestamp parses an entry timestamp string into time.Time.
-// Tries multiple formats to match the formats supported by the analyzer package.
-func parseEntryTimestamp(ts string) (time.Time, error) {
-	formats := []string{
-		"2006-01-02T15:04:05.000Z",
-		time.RFC3339Nano,
-		time.RFC3339,
-	}
-	for _, f := range formats {
-		if t, err := time.Parse(f, ts); err == nil {
-			return t, nil
-		}
-	}
-	return time.Time{}, fmt.Errorf("unrecognized timestamp format: %s", ts)
 }
