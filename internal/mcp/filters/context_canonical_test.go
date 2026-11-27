@@ -322,3 +322,112 @@ func TestExpandContextTurnsCanonical_ClaudeUUIDAndCanonicalSeqParity(t *testing.
 		t.Errorf("provider arms disagree: claude=%#v canonical=%#v", gotClaude, gotCanonical)
 	}
 }
+
+// TestMarkWindow pins the clamp-and-mark boundary contract that both
+// context-expansion paths now share: the window is inclusive of idx, is
+// clamped to the stream bounds, and an out-of-range index marks nothing.
+func TestMarkWindow(t *testing.T) {
+	tests := []struct {
+		name    string
+		idx     int
+		radius  int
+		size    int
+		want    []int
+		wantLen int
+	}{
+		{
+			name:   "start boundary clamps left",
+			idx:    0,
+			radius: 2,
+			size:   5,
+			want:   []int{0, 1, 2},
+		},
+		{
+			name:   "end boundary clamps right",
+			idx:    4,
+			radius: 2,
+			size:   5,
+			want:   []int{2, 3, 4},
+		},
+		{
+			name:   "interior index marks both sides",
+			idx:    2,
+			radius: 1,
+			size:   5,
+			want:   []int{1, 2, 3},
+		},
+		{
+			name:   "radius spanning the whole stream marks all",
+			idx:    2,
+			radius: 10,
+			size:   5,
+			want:   []int{0, 1, 2, 3, 4},
+		},
+		{
+			name:   "zero radius marks only the index itself",
+			idx:    3,
+			radius: 0,
+			size:   5,
+			want:   []int{3},
+		},
+		{
+			name:   "negative index is out of range",
+			idx:    -1,
+			radius: 2,
+			size:   5,
+			want:   nil,
+		},
+		{
+			name:   "index equal to size is out of range",
+			idx:    5,
+			radius: 2,
+			size:   5,
+			want:   nil,
+		},
+		{
+			name:   "index past the end is out of range",
+			idx:    99,
+			radius: 2,
+			size:   5,
+			want:   nil,
+		},
+		{
+			name:   "empty stream marks nothing",
+			idx:    0,
+			radius: 2,
+			size:   0,
+			want:   nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			windowSet := make(map[int]bool)
+			markWindow(windowSet, tt.idx, tt.radius, tt.size)
+
+			want := make(map[int]bool, len(tt.want))
+			for _, i := range tt.want {
+				want[i] = true
+			}
+			if !reflect.DeepEqual(windowSet, want) {
+				t.Fatalf("markWindow(idx=%d, radius=%d, size=%d) = %v, want %v",
+					tt.idx, tt.radius, tt.size, windowSet, want)
+			}
+		})
+	}
+}
+
+// TestMarkWindowAccumulates verifies that repeated calls union into the same
+// windowSet, which is how overlapping matched windows are merged without
+// duplicate records.
+func TestMarkWindowAccumulates(t *testing.T) {
+	windowSet := make(map[int]bool)
+	markWindow(windowSet, 0, 1, 6)
+	markWindow(windowSet, 2, 1, 6)
+	markWindow(windowSet, 4, 1, 6)
+
+	want := map[int]bool{0: true, 1: true, 2: true, 3: true, 4: true, 5: true}
+	if !reflect.DeepEqual(windowSet, want) {
+		t.Fatalf("accumulated window = %v, want %v", windowSet, want)
+	}
+}
