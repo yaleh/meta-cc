@@ -44,7 +44,7 @@ PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 # Default target when running 'make' without arguments
 .DEFAULT_GOAL := all
 
-.PHONY: all build stage test test-verbose test-all test-scoped test-coverage clean install install-local install-user install-user-codex uninstall-local uninstall-user uninstall-legacy cross-compile bundle-release lint lint-errors fmt vet help sync-plugin-files dev check-workspace check-temp-files check-fixtures check-deps check-imports check-scripts check-debug check-go-quality pre-commit ci metrics-mcp check-test-quality check-formatting fix-formatting check-plugin-sync check-mod-tidy test-bats check-release-ready test-all-local pre-commit-full check-essential check-code-quality check-build-quality check-comprehensive check-commit-ready check-push-ready check-no-scanner test-e2e-mcp test-e2e-codex check-session-locator-scope check-docs normalize-board-eof check-path-independence _path-independence-probe print-ldflags-value
+.PHONY: all build stage test test-verbose test-all test-scoped test-coverage clean install install-local install-user install-user-codex uninstall-local uninstall-user uninstall-legacy cross-compile bundle-release lint lint-errors fmt vet help sync-plugin-files dev check-workspace check-temp-files check-fixtures check-deps check-imports check-scripts check-debug check-go-quality pre-commit ci metrics-mcp check-test-quality check-formatting fix-formatting check-plugin-sync check-mod-tidy test-bats check-release-ready test-all-local pre-commit-full check-essential check-code-quality check-build-quality check-comprehensive check-commit-ready check-push-ready check-no-scanner test-e2e-mcp test-e2e-codex check-session-locator-scope check-docs normalize-board-eof check-path-independence _path-independence-probe print-ldflags-value test-plugin-launcher plugin-dist-validate
 
 # ==============================================================================
 # Build Quality Gates (BAIME Experiment - Iteration 1)
@@ -63,7 +63,7 @@ check-code-quality: check-formatting check-mod-tidy
 	@echo "✅ Code quality checks passed"
 
 # Group 3: Build Quality (P1) - Blocks push
-check-build-quality: check-plugin-sync check-go-quality check-imports
+check-build-quality: check-plugin-sync test-plugin-launcher check-go-quality check-imports
 	@echo "✅ Build quality checks passed"
 
 # Group 4: Comprehensive (P2) - For full validation
@@ -135,6 +135,21 @@ check-mod-tidy:
 	@echo "✓ go.mod and go.sum are tidy"
 	@echo ""
 	@echo "✅ Module tidy check passed"
+
+# MCP launcher tests (gap-meta-cc-plugin-dist-branch-mcp-binary): a marketplace
+# install copies a git tree with no built binary, so .mcp.json runs
+# plugin-src/scripts/launch-mcp.js, which downloads + sha256-verifies the
+# platform asset on first start. These tests drive the real exit-code paths
+# (download, warm-cache reuse, checksum mismatch, 404, network failure,
+# unsupported platform) against a local HTTP server — no network needed.
+test-plugin-launcher:
+	@echo "=== MCP launcher tests ==="
+	@node --test tests/scripts/launch-mcp.test.js
+
+# Assemble the marketplace plugin tree exactly as scripts/publish-plugin-dist.sh
+# would, then run `claude plugin validate` on it. No commit, no push.
+plugin-dist-validate:
+	@bash scripts/publish-plugin-dist.sh --dry-run --out build/plugin-dist
 
 test-bats:
 	@echo "=== Bats Pipeline Tests ==="
@@ -349,7 +364,7 @@ dev: fmt build
 	@echo "  make commit"
 
 # Tier 2: COMMIT - Essential pre-commit validation (<60s)
-commit: normalize-board-eof check-essential check-no-scanner test
+commit: normalize-board-eof check-essential check-no-scanner test test-plugin-launcher
 	@echo ""
 	@echo "✅ Ready to commit"
 	@echo ""
