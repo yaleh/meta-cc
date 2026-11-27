@@ -65,7 +65,7 @@ meta-cc 官方支持 Codex（README 徽章、`install-user-codex`、marketplace�
 ## DoD
 
 - [ ] 上述 AC 全部实跑通过，Evidence 附命令与关键输出（测试尾部、`codex mcp list --json` 片段、sha256 比对）
-- [ ] 改动经机械 fan-in 合入 develop，且 `.codex/config.toml` 未被提交（`git ls-files .codex` 为空）
+- [ ] 改动经 driver 的机械 fan-in 写入 develop 分支，且 `.codex/config.toml` 未被提交（`git ls-files .codex` 为空）
 - [ ] 未修改 `$HOME/.codex`、`$HOME/.local/share/meta-cc`（Evidence 附前后 sha256 对比）
 
 ## Effect Prediction
