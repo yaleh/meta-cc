@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-provider-dispatch-and-validation
 title: 'architecture-analysis: Three sites re-implement the same
   claude/codex/all switch and emit the identical error `invalid provider %q:
   must be "claude", "codex", or "all"`; adding a f'
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
