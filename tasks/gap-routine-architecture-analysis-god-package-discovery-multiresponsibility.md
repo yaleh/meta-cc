@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-discovery-multiresponsibility
 title: "architecture-analysis: Single 632-line / 17-function package (23.7KB)
   conflates five responsibilities the package doc itself enumerates (directory
   discovery, metadata enumeration, "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
