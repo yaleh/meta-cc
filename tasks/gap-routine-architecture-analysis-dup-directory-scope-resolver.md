@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-directory-scope-resolver
 title: "architecture-analysis: Two 31-line scope→Claude-session-directory
   resolvers are token-identical apart from the empty-result error text ('no
   sessions found for project' vs 'no sessi"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -75,13 +75,3 @@ grep -rn "func SessionDirectoryForScope\|func GetDirectoryForScope\|func GetQuer
 - `internal/mcp/query/discovery/paths/paths.go`
 - `internal/mcp/query/engine/query.go`
 - `tasks/gap-routine-architecture-analysis-dup-directory-scope-resolver.md`
-
-## Blocker
-
-**2026-11-27T04:51:19.782Z — worker 未落地（exited-not-landed）**
-
-- 未落地原因：step=anti-drift: BASELINE-MISMATCH: merge target 'develop' is not a continuation of the project's default branch 'main' — 'develop' (a82d1337) is NOT a continuation of the project's default branch 'main' (5a365618) — it is 3 commit(s) behind and shares only an old merge base, so a task diff against it is meaningless.
-  The develop...HEAD diff is therefore the mainline's divergence, NOT task gap-routine-architecture-analysis-dup-directory-scope-resolver's own work; no declaration of ## Touches can satisfy it. This is a BASELINE defect, not an out-of-declared write by the task.
-  Remedy: `quay init --force --adopt-branch-model` (preserves the old tip as 'develop-pre-quay-init-<sha>' and re-points 'develop' at 'main'), then re-dispatch the task.
-- run_id：wk-prod-anchor
-- session_id：0027c917-11f1-40fb-8ff8-919f36cacb95
