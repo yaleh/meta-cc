@@ -9,13 +9,14 @@ import (
 	filterpkg "github.com/yaleh/meta-cc/internal/filter"
 	"github.com/yaleh/meta-cc/internal/mcp/response/recommend"
 	"github.com/yaleh/meta-cc/internal/mcp/response/shape"
+	paramspkg "github.com/yaleh/meta-cc/internal/params"
 )
 
 // AdaptResponse adapts data to hybrid mode format (inline or file_ref).
 // paginationMeta carries pagination metadata for the response envelope (may be nil for backward compatibility).
 func AdaptResponse(cfg *config.Config, data []interface{}, params map[string]interface{}, toolName string, pagination *filterpkg.PaginationMetadata) (interface{}, error) {
 	size := CalculateOutputSize(data)
-	explicitMode := getStringParam(params, "output_mode", "")
+	explicitMode := paramspkg.GetStringParam(params, "output_mode", "")
 	if explicitMode != "" && !IsValidOutputMode(explicitMode) {
 		return nil, fmt.Errorf("%w: output_mode must be auto, inline, or file_ref, got %q", mcerrors.ErrInvalidInput, explicitMode)
 	}
@@ -124,12 +125,4 @@ func GetSessionHash(cfg *config.Config) string {
 	}
 
 	return "unknown"
-}
-
-// getStringParam is a local helper
-func getStringParam(args map[string]interface{}, key, defaultVal string) string {
-	if v, ok := args[key].(string); ok {
-		return v
-	}
-	return defaultVal
 }
