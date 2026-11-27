@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping
 title: "architecture-analysis: Both listing paths repeat the same 9-line
   appserver.MapThread -> Archived/Status(archived|active) mapping (296-304 vs
   400-408), so a change to archived-statu"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
