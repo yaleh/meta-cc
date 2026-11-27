@@ -137,6 +137,33 @@ func ExpandContextTurnsCanonical(rawData []interface{}, n int, loadSession Sessi
 	return result, warnings, nil
 }
 
+// markWindow marks the inclusive index range [idx-radius, idx+radius] in
+// windowSet, clamped to the valid stream bounds [0, size-1].
+//
+// It is the single definition of the +/-N context-window clamp. The window
+// loop used to be inlined at each expansion site; keeping exactly one
+// implementation means a boundary fix (start clamp, end clamp, out-of-range
+// index) can never land on one provider path and drift from the other.
+// Callers must pass an index located in the reloaded stream; an index that is
+// negative or >= size marks nothing rather than clamping a phantom record
+// into the window.
+func markWindow(windowSet map[int]bool, idx, radius, size int) {
+	if size <= 0 || idx < 0 || idx >= size {
+		return
+	}
+	lo := idx - radius
+	if lo < 0 {
+		lo = 0
+	}
+	hi := idx + radius
+	if hi >= size {
+		hi = size - 1
+	}
+	for i := lo; i <= hi; i++ {
+		windowSet[i] = true
+	}
+}
+
 // expandContextWindow is the provider-neutral window algorithm behind
 // ExpandContextTurnsCanonical. Splitting it out keeps the exported surface
 // small and makes the algorithm directly testable without an error return
@@ -250,17 +277,7 @@ func expandContextWindow(rawData []interface{}, n int, loadSession SessionRecord
 				retainWithoutContext(obj, key)
 				continue
 			}
-			lo := idx - n
-			if lo < 0 {
-				lo = 0
-			}
-			hi := idx + n
-			if hi >= len(filtered) {
-				hi = len(filtered) - 1
-			}
-			for i := lo; i <= hi; i++ {
-				windowSet[i] = true
-			}
+			markWindow(windowSet, idx, n, len(filtered))
 		}
 
 		for i := 0; i < len(filtered); i++ {
