@@ -29,7 +29,7 @@ func applyToolFilters(toolCalls []types.ToolCall, opts types.ToolsQueryOptions) 
 	var err error
 
 	if opts.Expression != "" {
-		filtered, err = applyExpressionFilter(filtered, opts.Expression)
+		filtered, err = FilterToolCalls(filtered, opts.Expression)
 		if err != nil {
 			return nil, err
 		}
@@ -38,7 +38,7 @@ func applyToolFilters(toolCalls []types.ToolCall, opts types.ToolsQueryOptions) 
 	if opts.Where != "" {
 		if isAdvancedWhere(opts.Where) {
 			normalized := normalizeAdvancedWhere(opts.Where)
-			filtered, err = applyExpressionFilter(filtered, normalized)
+			filtered, err = FilterToolCalls(filtered, normalized)
 		} else {
 			filtered, err = applySimpleWhere(filtered, opts.Where)
 		}
@@ -50,7 +50,10 @@ func applyToolFilters(toolCalls []types.ToolCall, opts types.ToolsQueryOptions) 
 	return applyFlagFilters(filtered, opts.Status, opts.Tool), nil
 }
 
-func applyExpressionFilter(toolCalls []types.ToolCall, expression string) ([]types.ToolCall, error) {
+// FilterToolCalls returns the tool calls whose filter expression evaluates to
+// true. Each call is exposed to the expression as the record fields tool,
+// status, uuid, and error. An empty expression returns the input unchanged.
+func FilterToolCalls(toolCalls []types.ToolCall, expression string) ([]types.ToolCall, error) {
 	if expression == "" {
 		return toolCalls, nil
 	}
