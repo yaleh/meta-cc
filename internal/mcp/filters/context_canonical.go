@@ -2,26 +2,41 @@ package filters
 
 import (
 	"fmt"
+	"strconv"
 )
 
-// SessionRecordLoader loads the full, ordered, canonical (provider-normalized)
-// record stream for one session ID, in the same projection the original query
-// used to produce rawData. Implementations are expected to route through the
-// provider/session abstraction (e.g. providerrecords.BuildForSession) rather
-// than scanning a provider-blind directory, so every supported provider and
-// backend (Codex rollout, Codex app-server, Claude) is covered uniformly.
+// SessionRecordLoader loads the full, ordered record stream for one session ID,
+// in the same projection the original query used to produce rawData.
+// Implementations are expected to route through the provider/session
+// abstraction (e.g. providerrecords.BuildForSession) or, for provider=claude,
+// through ClaudeSessionRecordLoader — one loader per provider, never a
+// provider-blind directory scan.
 type SessionRecordLoader func(sessionID string) ([]interface{}, error)
 
-// canonicalKey identifies one normalized record within one session using the
-// (session_id, seq) pair emitted by internal/provider/records.Normalize
-// (DIR-036) rather than a Claude-only uuid. seq is a 0-based position in the
-// session's normalized record stream, assigned once per Normalize() call, so
-// it is stable across reloads of the same session and never depends on
-// timestamp uniqueness.
-type canonicalKey struct {
+// recordKey identifies one normalized record within one session. Two identity
+// forms are supported, chosen by whichever identity the record actually
+// carries:
+//
+//   - kind "seq":  (session_id, seq), the canonical provider-neutral identity
+//     emitted by internal/provider/records.Normalize (DIR-036). Records from
+//     provider=codex/all queries use this form.
+//   - kind "uuid": (session_id, uuid), Claude's native transcript identity.
+//     provider=claude queries scan raw Claude JSONL, whose matched records
+//     carry uuid but no seq.
+//
+// Both forms are looked up in a stream loaded through the same projection as
+// the original query, so the same logical history expands to the same logical
+// window regardless of the provider argument that produced it.
+type recordKey struct {
 	sessionID string
-	seq       int
+	kind      string
+	value     string
 }
+
+const (
+	recordKeyKindSeq  = "seq"
+	recordKeyKindUUID = "uuid"
+)
 
 // recordSessionID extracts a record's session ID, accepting both the
 // camelCase ("sessionId") and snake_case ("session_id") forms used across the
@@ -53,34 +68,85 @@ func recordSeq(obj map[string]interface{}) (int, bool) {
 	}
 }
 
-// ExpandContextTurnsCanonical is the provider-neutral counterpart to
-// ExpandContextTurns (DIR-036). Rather than assuming a Claude uuid and
-// rescanning a Claude JSONL project directory, it:
+// recordUUID extracts a record's native Claude transcript uuid, if present.
+func recordUUID(obj map[string]interface{}) (string, bool) {
+	uuid, ok := obj["uuid"].(string)
+	return uuid, ok && uuid != ""
+}
+
+// recordKeyFor derives a record's within-session identity. It prefers the
+// canonical (session_id, seq) pair and falls back to Claude's native uuid, so
+// one window-expansion implementation serves both projections. It returns
+// ok=false for records that carry no usable identity (malformed input, or a
+// caller jq projection that dropped the identity fields); callers retain those
+// records verbatim rather than dropping them.
+func recordKeyFor(obj map[string]interface{}) (recordKey, bool) {
+	sid := recordSessionID(obj)
+	if sid == "" {
+		return recordKey{}, false
+	}
+	if seq, ok := recordSeq(obj); ok {
+		return recordKey{sessionID: sid, kind: recordKeyKindSeq, value: strconv.Itoa(seq)}, true
+	}
+	if uuid, ok := recordUUID(obj); ok {
+		return recordKey{sessionID: sid, kind: recordKeyKindUUID, value: uuid}, true
+	}
+	return recordKey{}, false
+}
+
+// ClaudeSessionRecordLoader returns a SessionRecordLoader that reloads one
+// Claude session's raw transcript records from baseDir. It is the
+// provider=claude counterpart of the providerrecords.BuildForSession-backed
+// loader the pipeline uses for codex/all: both feed the same
+// ExpandContextTurnsCanonical implementation, and the only difference is the
+// projection (raw Claude JSONL vs normalized), which is also the projection
+// the original query used.
+func ClaudeSessionRecordLoader(baseDir string) SessionRecordLoader {
+	return func(sessionID string) ([]interface{}, error) {
+		return loadTurnsForSession(baseDir, sessionID)
+	}
+}
+
+// ExpandContextTurnsCanonical is the single implementation of context-window
+// expansion for every provider. It:
 //
 //  1. Groups rawData's already-matched records by session ID.
-//  2. For each distinct session, reloads that session's full canonical
-//     record stream via loadSession (routed through the provider/session
-//     abstraction by the caller).
-//  3. Locates each matched record inside that reloaded stream by
-//     (session_id, seq) identity, expands a bounded +/-N window, merges
-//     overlapping windows without duplicates, and marks matches
-//     context:false / added context context:true.
+//  2. For each distinct session, reloads that session's full record stream via
+//     loadSession (routed through the provider/session abstraction by the
+//     caller, or through ClaudeSessionRecordLoader for provider=claude).
+//  3. Locates each matched record inside that reloaded stream by its
+//     (session_id, seq) or (session_id, uuid) identity, expands a bounded
+//     +/-N window, merges overlapping windows without duplicates, and marks
+//     matches context:false / added context context:true.
 //
 // Contract (DIR-036): a session that loadSession cannot supply context for
 // must never cause its already-matched records to vanish. Those matches are
 // retained verbatim (context:false, no added context) and a warning
 // describing the failure is returned alongside the data — never a silently
 // empty result for a session that had real matches.
+//
+// Compact summaries are excluded from the reloaded stream (and therefore from
+// window counting and output) only when excludeCompactSummaries is true. A
+// matched record that is itself excluded is retained verbatim rather than
+// dropped, matching the DIR-036 "context_turns never removes matches" rule.
 func ExpandContextTurnsCanonical(rawData []interface{}, n int, loadSession SessionRecordLoader, excludeCompactSummaries bool) ([]interface{}, []string, error) {
 	if n <= 0 || len(rawData) == 0 {
 		return rawData, nil, nil
 	}
+	result, warnings := expandContextWindow(rawData, n, loadSession, excludeCompactSummaries)
+	return result, warnings, nil
+}
 
+// expandContextWindow is the provider-neutral window algorithm behind
+// ExpandContextTurnsCanonical. Splitting it out keeps the exported surface
+// small and makes the algorithm directly testable without an error return
+// that can never be non-nil.
+func expandContextWindow(rawData []interface{}, n int, loadSession SessionRecordLoader, excludeCompactSummaries bool) ([]interface{}, []string) {
 	// 1. Group matched records by session, preserving first-seen session order.
 	var sessionOrder []string
 	sessionSeen := make(map[string]bool)
-	matchedKeys := make(map[canonicalKey]bool)
-	// Records that cannot be matched to a (session_id, seq) identity at all
+	matchedKeys := make(map[recordKey]bool)
+	// Records that cannot be matched to any within-session identity at all
 	// (malformed input) are retained verbatim rather than dropped.
 	var unidentifiable []interface{}
 
@@ -90,22 +156,36 @@ func ExpandContextTurnsCanonical(rawData []interface{}, n int, loadSession Sessi
 			unidentifiable = append(unidentifiable, entry)
 			continue
 		}
-		sid := recordSessionID(obj)
-		seq, hasSeq := recordSeq(obj)
-		if sid == "" || !hasSeq {
+		key, ok := recordKeyFor(obj)
+		if !ok {
 			unidentifiable = append(unidentifiable, entry)
 			continue
 		}
-		if !sessionSeen[sid] {
-			sessionOrder = append(sessionOrder, sid)
-			sessionSeen[sid] = true
+		if !sessionSeen[key.sessionID] {
+			sessionOrder = append(sessionOrder, key.sessionID)
+			sessionSeen[key.sessionID] = true
 		}
-		matchedKeys[canonicalKey{sid, seq}] = true
+		matchedKeys[key] = true
 	}
 
 	var warnings []string
-	seenKeys := make(map[canonicalKey]bool)
+	seenKeys := make(map[recordKey]bool)
 	var result []interface{}
+
+	// retainWithoutContext emits a matched record unchanged (plus
+	// context:false) when it cannot be anchored in the reloaded window.
+	retainWithoutContext := func(obj map[string]interface{}, key recordKey) {
+		if seenKeys[key] {
+			return
+		}
+		seenKeys[key] = true
+		newObj := make(map[string]interface{}, len(obj)+1)
+		for k, v := range obj {
+			newObj[k] = v
+		}
+		newObj["context"] = false
+		result = append(result, newObj)
+	}
 
 	for _, sid := range sessionOrder {
 		turns, err := loadSession(sid)
@@ -120,31 +200,16 @@ func ExpandContextTurnsCanonical(rawData []interface{}, n int, loadSession Sessi
 				if !ok {
 					continue
 				}
-				if recordSessionID(obj) != sid {
+				key, ok := recordKeyFor(obj)
+				if !ok || key.sessionID != sid {
 					continue
 				}
-				seq, hasSeq := recordSeq(obj)
-				if !hasSeq {
-					continue
-				}
-				k := canonicalKey{sid, seq}
-				if seenKeys[k] {
-					continue
-				}
-				seenKeys[k] = true
-				newObj := make(map[string]interface{}, len(obj)+1)
-				for kk, vv := range obj {
-					newObj[kk] = vv
-				}
-				newObj["context"] = false
-				result = append(result, newObj)
+				retainWithoutContext(obj, key)
 			}
 			continue
 		}
 
-		// Filter compact summaries (Claude-shaped records reachable via
-		// provider=all) before building the seq->index map, mirroring
-		// ExpandContextTurns's semantics.
+		// Filter compact summaries before building the identity->index map.
 		filtered := make([]map[string]interface{}, 0, len(turns))
 		for _, t := range turns {
 			m, ok := t.(map[string]interface{})
@@ -159,10 +224,10 @@ func ExpandContextTurnsCanonical(rawData []interface{}, n int, loadSession Sessi
 			filtered = append(filtered, m)
 		}
 
-		seqToIdx := make(map[int]int, len(filtered))
+		idxOf := make(map[recordKey]int, len(filtered))
 		for i, m := range filtered {
-			if seq, ok := recordSeq(m); ok {
-				seqToIdx[seq] = i
+			if key, ok := recordKeyFor(m); ok {
+				idxOf[key] = i
 			}
 		}
 
@@ -172,29 +237,17 @@ func ExpandContextTurnsCanonical(rawData []interface{}, n int, loadSession Sessi
 			if !ok {
 				continue
 			}
-			if recordSessionID(obj) != sid {
+			key, ok := recordKeyFor(obj)
+			if !ok || key.sessionID != sid {
 				continue
 			}
-			seq, hasSeq := recordSeq(obj)
-			if !hasSeq {
-				continue
-			}
-			idx, exists := seqToIdx[seq]
+			idx, exists := idxOf[key]
 			if !exists {
 				// The matched record's identity isn't present in the reloaded
 				// stream (e.g. it was excluded as a compact summary, or the
 				// reloaded session no longer contains it). Retain the match
 				// itself rather than silently dropping it.
-				k := canonicalKey{sid, seq}
-				if !seenKeys[k] {
-					seenKeys[k] = true
-					newObj := make(map[string]interface{}, len(obj)+1)
-					for kk, vv := range obj {
-						newObj[kk] = vv
-					}
-					newObj["context"] = false
-					result = append(result, newObj)
-				}
+				retainWithoutContext(obj, key)
 				continue
 			}
 			lo := idx - n
@@ -215,26 +268,25 @@ func ExpandContextTurnsCanonical(rawData []interface{}, n int, loadSession Sessi
 				continue
 			}
 			m := filtered[i]
-			seq, hasSeq := recordSeq(m)
-			if !hasSeq {
+			key, ok := recordKeyFor(m)
+			if !ok {
 				continue
 			}
-			k := canonicalKey{sid, seq}
-			if seenKeys[k] {
+			if seenKeys[key] {
 				continue
 			}
-			seenKeys[k] = true
+			seenKeys[key] = true
 
 			newObj := make(map[string]interface{}, len(m)+1)
-			for kk, vv := range m {
-				newObj[kk] = vv
+			for k, v := range m {
+				newObj[k] = v
 			}
-			newObj["context"] = !matchedKeys[k]
+			newObj["context"] = !matchedKeys[key]
 			result = append(result, newObj)
 		}
 	}
 
 	result = append(result, unidentifiable...)
 
-	return result, warnings, nil
+	return result, warnings
 }

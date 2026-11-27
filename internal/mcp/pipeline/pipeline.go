@@ -111,31 +111,19 @@ func BuildResponse(cfg *config.Config, result mcquerypkg.QueryResult, args map[s
 		scope := pipelineStringArg(args, "scope", "project")
 		workingDir := pipelineStringArg(args, "working_dir", "")
 
-		if providerName == "claude" {
-			// Claude-only queries keep the pre-existing behavior exactly:
-			// matched records carry a native Claude uuid, so the direct
-			// baseDir JSONL rescan remains correct and backward compatible.
-			baseDir, err := mcquerypkg.GetQueryBaseDir(scope, workingDir)
-			if err != nil {
-				return "", err
-			}
-			parsedData, err = filterspkg.ExpandContextTurns(parsedData, pc.ContextTurns, baseDir, pc.ExcludeCompactSummaries)
-			if err != nil {
-				return "", err
-			}
-		} else {
-			// DIR-036: codex/all queries never carry a Claude uuid and are
-			// never backed by a Claude project directory, so context must be
-			// loaded through the provider/session abstraction instead of
-			// rescanning a provider-blind base directory.
-			expanded, ctxWarnings, err := expandProviderContext(providerName, workingDir, parsedData, pc.ContextTurns, pc.ExcludeCompactSummaries)
-			if err != nil {
-				return "", err
-			}
-			parsedData = expanded
-			if len(ctxWarnings) > 0 {
-				result.Warnings = append(result.Warnings, ctxWarnings...)
-			}
+		// DIR-036: one provider-neutral expansion path for every provider.
+		// provider=claude reloads raw Claude JSONL (uuid identity) while
+		// codex/all reloads normalized records (session_id+seq identity), but
+		// both feed the same filters.ExpandContextTurnsCanonical window
+		// algorithm and share its retain-matches-with-warning failure
+		// contract, so a window fix lands in exactly one implementation.
+		expanded, ctxWarnings, err := expandProviderContext(providerName, scope, workingDir, parsedData, pc.ContextTurns, pc.ExcludeCompactSummaries)
+		if err != nil {
+			return "", err
+		}
+		parsedData = expanded
+		if len(ctxWarnings) > 0 {
+			result.Warnings = append(result.Warnings, ctxWarnings...)
 		}
 	}
 
@@ -171,19 +159,30 @@ func BuildResponse(cfg *config.Config, result mcquerypkg.QueryResult, args map[s
 }
 
 // expandProviderContext is the DIR-036 provider-neutral context-expansion
-// entry point for any provider that did not resolve to claude ("codex" or
-// "all"). It resolves the same Claude+Codex provider registry the original
-// query used (internal/provider/rawfiles.NewRegistry), and for each session
-// referenced by an already-matched record, reloads that session's full
-// canonical, normalized turn stream via providerrecords.BuildForSession —
-// the same projection (internal/provider/records.Normalize) the original
-// query itself was built from — rather than reaching behind the provider
-// abstraction to rescan raw Codex rollout/app-server files directly.
+// entry point for every provider. Both branches feed the same
+// filters.ExpandContextTurnsCanonical implementation; the provider only selects
+// which projection the reloaded session stream comes from:
+//
+//   - claude: raw Claude JSONL through filters.ClaudeSessionRecordLoader,
+//     matched by the record's native uuid (the same projection the raw Claude
+//     query produced).
+//   - codex/all: canonical, normalized records through
+//     providerrecords.BuildForSession — the same projection
+//     (internal/provider/records.Normalize) the original query itself was
+//     built from — matched by (session_id, seq).
 //
 // Per the DIR-036 contract, a session that fails to (re)load never causes its
 // already-matched records to silently disappear: ExpandContextTurnsCanonical
 // retains those matches and returns a warning describing the failure instead.
-func expandProviderContext(providerName, workingDir string, parsedData []interface{}, n int, excludeCompactSummaries bool) ([]interface{}, []string, error) {
+func expandProviderContext(providerName, scope, workingDir string, parsedData []interface{}, n int, excludeCompactSummaries bool) ([]interface{}, []string, error) {
+	if providerName == "claude" {
+		baseDir, err := mcquerypkg.GetQueryBaseDir(scope, workingDir)
+		if err != nil {
+			return nil, nil, err
+		}
+		return filterspkg.ExpandContextTurnsCanonical(parsedData, n, filterspkg.ClaudeSessionRecordLoader(baseDir), excludeCompactSummaries)
+	}
+
 	projectPath := workingDir
 	if projectPath == "" {
 		cwd, err := os.Getwd()

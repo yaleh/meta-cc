@@ -2,7 +2,6 @@ package filters
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"github.com/yaleh/meta-cc/internal/mcp/query/engine"
 )
@@ -130,10 +129,10 @@ func ApplyContentSummary(messages []interface{}, previewLength int) []interface{
 		// Create summary object. "uuid" (Claude) and "seq" (provider-normalized
 		// records, see internal/provider/records.Normalize) are both preserved
 		// even though this is a summary projection: context-window expansion
-		// (ExpandContextTurns / ExpandContextTurnsCanonical) needs one of them
-		// to locate the matched record inside a freshly reloaded session
-		// stream, so content_summary must not erase whichever identity the
-		// record actually carries (DIR-036).
+		// (ExpandContextTurnsCanonical) needs one of them to locate the matched
+		// record inside a freshly reloaded session stream, so content_summary
+		// must not erase whichever identity the record actually carries
+		// (DIR-036).
 		summary[i] = map[string]interface{}{
 			"session_id":      msgMap["sessionId"],
 			"turn_sequence":   i,
@@ -191,174 +190,13 @@ func ApplyMessageFiltersToData(messages []interface{}, maxMessageLength int, con
 	return TruncateMessageContent(messages, maxMessageLength)
 }
 
-// ExpandContextTurns takes rawData (matched entries) and expands each matched turn
-// by including up to N turns before and after it (within the same session).
-// Matched turns are marked with "context":false; surrounding context turns with "context":true.
-// Overlapping windows are merged (no duplicates). Order is chronological within each session.
-// When excludeCompactSummaries is true, entries with isCompactSummary=true are filtered out
-// from both the loaded session turns and the final results.
-func ExpandContextTurns(rawData []interface{}, N int, baseDir string, excludeCompactSummaries bool) ([]interface{}, error) {
-	if N <= 0 || len(rawData) == 0 {
-		return rawData, nil
-	}
-
-	// 1. Build set of matched UUIDs and collect distinct sessionIds (preserving order)
-	matchedUUIDs := make(map[string]bool)
-	var sessionOrder []string
-	sessionSeen := make(map[string]bool)
-
-	for _, entry := range rawData {
-		obj, ok := entry.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		uuid, _ := obj["uuid"].(string)
-		if uuid != "" {
-			matchedUUIDs[uuid] = true
-		}
-		// Raw data uses camelCase sessionId
-		sessionID, _ := obj["sessionId"].(string)
-		if sessionID == "" {
-			// Fallback to snake_case
-			sessionID, _ = obj["session_id"].(string)
-		}
-		if sessionID != "" && !sessionSeen[sessionID] {
-			sessionOrder = append(sessionOrder, sessionID)
-			sessionSeen[sessionID] = true
-		}
-	}
-
-	// 2. For each distinct sessionId, load all turns for that session
-	sessionTurns := make(map[string][]interface{})
-	for _, sessionID := range sessionOrder {
-		turns, err := loadTurnsForSession(baseDir, sessionID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to load turns for session %s: %w", sessionID, err)
-		}
-		// Filter out compact summaries before building the index
-		if excludeCompactSummaries {
-			filtered := turns[:0:0]
-			for _, turn := range turns {
-				obj, ok := turn.(map[string]interface{})
-				if !ok {
-					filtered = append(filtered, turn)
-					continue
-				}
-				isCompact, _ := obj["isCompactSummary"].(bool)
-				if !isCompact {
-					filtered = append(filtered, turn)
-				}
-			}
-			turns = filtered
-		}
-		sessionTurns[sessionID] = turns
-	}
-
-	// 3. For each session, find windows around matched turns and mark context field
-	// Use seen-uuid map to deduplicate across overlapping windows
-	seenUUIDs := make(map[string]bool)
-	var result []interface{}
-
-	for _, sessionID := range sessionOrder {
-		turns := sessionTurns[sessionID]
-		if len(turns) == 0 {
-			continue
-		}
-
-		// Build UUID→index map for this session
-		uuidToIndex := make(map[string]int, len(turns))
-		for i, turn := range turns {
-			obj, ok := turn.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			isCompact, _ := obj["isCompactSummary"].(bool)
-			if isCompact {
-				continue
-			}
-			uuid, _ := obj["uuid"].(string)
-			if uuid != "" {
-				uuidToIndex[uuid] = i
-			}
-		}
-
-		// Collect all window indices for matched turns in this session
-		// Process in index order for chronological output
-		windowSet := make(map[int]bool)
-		for _, entry := range rawData {
-			obj, ok := entry.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			entrySessionID, _ := obj["sessionId"].(string)
-			if entrySessionID == "" {
-				entrySessionID, _ = obj["session_id"].(string)
-			}
-			if entrySessionID != sessionID {
-				continue
-			}
-			uuid, _ := obj["uuid"].(string)
-			idx, exists := uuidToIndex[uuid]
-			if !exists {
-				continue
-			}
-			lo := idx - N
-			if lo < 0 {
-				lo = 0
-			}
-			hi := idx + N
-			if hi >= len(turns) {
-				hi = len(turns) - 1
-			}
-			for i := lo; i <= hi; i++ {
-				windowSet[i] = true
-			}
-		}
-
-		// Emit turns in index order, skipping duplicates
-		for i := 0; i < len(turns); i++ {
-			if !windowSet[i] {
-				continue
-			}
-			turnObj, ok := turns[i].(map[string]interface{})
-			if !ok {
-				continue
-			}
-			isCompact, _ := turnObj["isCompactSummary"].(bool)
-			if isCompact {
-				continue
-			}
-			uuid, _ := turnObj["uuid"].(string)
-			if uuid != "" && seenUUIDs[uuid] {
-				continue
-			}
-			if uuid != "" {
-				seenUUIDs[uuid] = true
-			}
-
-			// Copy the object and add the "context" field
-			newObj := make(map[string]interface{}, len(turnObj)+1)
-			for k, v := range turnObj {
-				newObj[k] = v
-			}
-			if matchedUUIDs[uuid] {
-				newObj["context"] = false
-			} else {
-				newObj["context"] = true
-			}
-			result = append(result, newObj)
-		}
-	}
-
-	return result, nil
-}
-
 // loadTurnsForSession reads all JSONL files in baseDir and returns the turns
 // (entries) that belong to sessionID. Returns nil, nil if no entries are found.
 //
-// It delegates to the query engine rather than keeping a private copy, so the
-// filters and query code paths apply the same file ordering and Codex record
-// normalization (session.Normalizer) instead of drifting apart.
+// It backs ClaudeSessionRecordLoader (the provider=claude context-expansion
+// loader) and delegates to the query engine rather than keeping a private copy,
+// so the filters and query code paths apply the same file ordering and Codex
+// record normalization (session.Normalizer) instead of drifting apart.
 func loadTurnsForSession(baseDir, sessionID string) ([]interface{}, error) {
 	return engine.LoadTurnsForSession(baseDir, sessionID)
 }

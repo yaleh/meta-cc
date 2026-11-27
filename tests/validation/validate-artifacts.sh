@@ -35,10 +35,15 @@ TOTAL=0
 PASSED=0
 FAILED=()
 
-pass()  { echo -e "  ${GREEN}✓${NC} $1"; PASSED=$((PASSED+1)); TOTAL=$((TOTAL+1)); }
-fail()  { echo -e "  ${RED}✗${NC} $1${2:+ — $2}"; FAILED+=("$1"); TOTAL=$((TOTAL+1)); }
-info()  { echo -e "${CYAN}$1${NC}"; }
-warn()  { echo -e "${YELLOW}⚠  $1${NC}"; }
+# Shared reporting helpers: validation output shape, counters + failure list.
+CHECK_FORMAT=validation
+CHECK_FAIL_MODE=array
+CHECK_PASS_MODE=count
+CHECK_PASS_VAR=PASSED
+CHECK_FAIL_ARRAY=FAILED
+CHECK_TOTAL_VAR=TOTAL
+# shellcheck source=../../scripts/lib/check-helpers.sh
+. "$PROJECT_ROOT/scripts/lib/check-helpers.sh"
 
 # Use a fake version for skills/binary artifacts.
 # For combined package, use the real marketplace version so smoke tests pass.

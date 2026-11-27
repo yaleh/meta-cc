@@ -306,6 +306,16 @@ func writeJSONLFile(t *testing.T, dir string, name string, objects []map[string]
 	return path
 }
 
+// expandClaudeContext exercises the unified ExpandContextTurnsCanonical
+// implementation through the provider=claude loader, exactly as the pipeline's
+// claude branch does. It keeps the pre-unification two-value call shape for
+// these tests; the error is always nil because session load failures are
+// reported as warnings with their matches retained (DIR-036).
+func expandClaudeContext(rawData []interface{}, n int, baseDir string, excludeCompactSummaries bool) ([]interface{}, error) {
+	result, _, err := ExpandContextTurnsCanonical(rawData, n, ClaudeSessionRecordLoader(baseDir), excludeCompactSummaries)
+	return result, err
+}
+
 // --- ApplyContentSummary tool_use tests ---
 
 func TestApplyContentSummary_ToolUse_NonEmpty(t *testing.T) {
@@ -405,7 +415,7 @@ func TestApplyContentSummary_ToolResult_Unchanged(t *testing.T) {
 }
 
 func TestExpandContextTurns_EmptyInput(t *testing.T) {
-	result, err := ExpandContextTurns([]interface{}{}, 2, "/tmp", false)
+	result, err := expandClaudeContext([]interface{}{}, 2, "/tmp", false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -418,7 +428,7 @@ func TestExpandContextTurns_ZeroN(t *testing.T) {
 	rawData := []interface{}{
 		map[string]interface{}{"uuid": "u1", "sessionId": "s1"},
 	}
-	result, err := ExpandContextTurns(rawData, 0, "/tmp", false)
+	result, err := expandClaudeContext(rawData, 0, "/tmp", false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -446,7 +456,7 @@ func TestExpandContextTurns_Basic(t *testing.T) {
 		map[string]interface{}{"uuid": "u2", "sessionId": sessionID, "turn": float64(2)},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, false)
+	result, err := expandClaudeContext(rawData, 1, dir, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -486,7 +496,7 @@ func TestExpandContextTurns_WindowClampAtStart(t *testing.T) {
 		map[string]interface{}{"uuid": "u0", "sessionId": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 2, dir, false)
+	result, err := expandClaudeContext(rawData, 2, dir, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -512,7 +522,7 @@ func TestExpandContextTurns_WindowClampAtEnd(t *testing.T) {
 		map[string]interface{}{"uuid": "u2", "sessionId": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 2, dir, false)
+	result, err := expandClaudeContext(rawData, 2, dir, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -541,7 +551,7 @@ func TestExpandContextTurns_OverlappingWindows(t *testing.T) {
 		map[string]interface{}{"uuid": "u3", "sessionId": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, false)
+	result, err := expandClaudeContext(rawData, 1, dir, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -588,7 +598,7 @@ func TestExpandContextTurns_MultipleSessionOrder(t *testing.T) {
 		map[string]interface{}{"uuid": "b0", "sessionId": sessB},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, false)
+	result, err := expandClaudeContext(rawData, 1, dir, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -616,7 +626,7 @@ func TestExpandContextTurns_SnakeCaseSessionID(t *testing.T) {
 		map[string]interface{}{"uuid": "u1", "session_id": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, false)
+	result, err := expandClaudeContext(rawData, 1, dir, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -671,14 +681,31 @@ func TestLoadTurnsForSession_LargeImageLine_NoError(t *testing.T) {
 	}
 }
 
+// TestExpandContextTurns_InvalidBaseDir pins the DIR-036 failure contract of
+// the provider=claude loader path: an unreadable base dir is reported as a
+// warning and the already-matched record is retained (context:false) instead of
+// failing the whole query or silently dropping the match.
 func TestExpandContextTurns_InvalidBaseDir(t *testing.T) {
 	rawData := []interface{}{
-		map[string]interface{}{"uuid": "u1", "sessionId": "s1"},
+		map[string]interface{}{"uuid": "u1", "sessionId": "s1", "marker": "keep-me"},
 	}
 
-	_, err := ExpandContextTurns(rawData, 1, "/nonexistent/path/that/does/not/exist", false)
-	if err == nil {
-		t.Error("expected error for invalid base dir")
+	result, warnings, err := ExpandContextTurnsCanonical(rawData, 1, ClaudeSessionRecordLoader("/nonexistent/path/that/does/not/exist"), false)
+	if err != nil {
+		t.Fatalf("expected no hard error (load failure is a warning per DIR-036), got: %v", err)
+	}
+	if len(warnings) == 0 {
+		t.Fatal("expected a warning describing the unreadable base dir")
+	}
+	if len(result) != 1 {
+		t.Fatalf("expected the original match to be retained, got %d results", len(result))
+	}
+	obj := result[0].(map[string]interface{})
+	if obj["marker"] != "keep-me" {
+		t.Errorf("retained record lost its original fields: %#v", obj)
+	}
+	if ctx, ok := obj["context"].(bool); !ok || ctx != false {
+		t.Errorf("retained match should have context=false, got %#v", obj["context"])
 	}
 }
 
@@ -696,7 +723,7 @@ func TestExpandContextTurns_ContextFieldAdded(t *testing.T) {
 		map[string]interface{}{"uuid": "u0", "sessionId": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, false)
+	result, err := expandClaudeContext(rawData, 1, dir, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -729,7 +756,7 @@ func TestExpandContextTurns_SkipsCompactSummary(t *testing.T) {
 		map[string]interface{}{"uuid": "u2", "sessionId": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 2, dir, true)
+	result, err := expandClaudeContext(rawData, 2, dir, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -766,7 +793,7 @@ func TestExpandContextTurns_ExcludeCompactSummaries(t *testing.T) {
 		map[string]interface{}{"uuid": "u2", "sessionId": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 2, dir, true)
+	result, err := expandClaudeContext(rawData, 2, dir, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -820,7 +847,7 @@ func TestExpandContextTurns_CompactSummaryNotCountedAsTurn(t *testing.T) {
 		map[string]interface{}{"uuid": "u2", "sessionId": sessionID},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, true)
+	result, err := expandClaudeContext(rawData, 1, dir, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -837,9 +864,11 @@ func TestExpandContextTurns_CompactSummaryNotCountedAsTurn(t *testing.T) {
 	}
 }
 
-// TestExpandContextTurns_MatchedCompactSummarySkipped verifies that when the matched
-// entry itself is a compact summary it is also excluded from results.
-func TestExpandContextTurns_MatchedCompactSummarySkipped(t *testing.T) {
+// TestExpandContextTurns_MatchedCompactSummaryRetained verifies that when the
+// matched entry itself is a compact summary and compact summaries are excluded
+// from the window, the match is retained (context:false) rather than dropped.
+// DIR-036: enabling context_turns must never remove a record the query matched.
+func TestExpandContextTurns_MatchedCompactSummaryRetained(t *testing.T) {
 	dir := t.TempDir()
 
 	sessionID := "session-compact-matched"
@@ -853,18 +882,23 @@ func TestExpandContextTurns_MatchedCompactSummarySkipped(t *testing.T) {
 		map[string]interface{}{"uuid": "u0", "sessionId": sessionID, "isCompactSummary": true},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, true)
+	result, err := expandClaudeContext(rawData, 1, dir, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if len(result) != 0 {
-		t.Fatalf("expected empty result when matched entry is compact summary, got %d", len(result))
+	if len(result) != 1 {
+		t.Fatalf("expected the matched compact summary to be retained, got %d", len(result))
+	}
+	obj := result[0].(map[string]interface{})
+	if ctx, ok := obj["context"].(bool); !ok || ctx != false {
+		t.Errorf("retained match should have context=false, got %#v", obj["context"])
 	}
 }
 
-// TestExpandContextTurns_AllCompactSummarySession verifies that when an entire session
-// consists of compact summary entries, the result is empty.
+// TestExpandContextTurns_AllCompactSummarySession verifies that an
+// all-compact-summary session still retains its matched record when compact
+// summaries are excluded from the added context window.
 func TestExpandContextTurns_AllCompactSummarySession(t *testing.T) {
 	dir := t.TempDir()
 
@@ -881,12 +915,19 @@ func TestExpandContextTurns_AllCompactSummarySession(t *testing.T) {
 		map[string]interface{}{"uuid": "u1", "sessionId": sessionID, "isCompactSummary": true},
 	}
 
-	result, err := ExpandContextTurns(rawData, 1, dir, true)
+	result, err := expandClaudeContext(rawData, 1, dir, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if len(result) != 0 {
-		t.Fatalf("expected empty result for all-compact session, got %d", len(result))
+	if len(result) != 1 {
+		t.Fatalf("expected the matched record to be retained for all-compact session, got %d", len(result))
+	}
+	obj := result[0].(map[string]interface{})
+	if uuid, _ := obj["uuid"].(string); uuid != "u1" {
+		t.Errorf("expected retained match u1, got %#v", obj["uuid"])
+	}
+	if ctx, ok := obj["context"].(bool); !ok || ctx != false {
+		t.Errorf("retained match should have context=false, got %#v", obj["context"])
 	}
 }

@@ -14,16 +14,13 @@ TESTS_RUN=0
 TESTS_PASSED=0
 TESTS_FAILED=0
 
-# Helper functions
-pass() {
-    echo -e "${GREEN}✓${NC} $1"
-    TESTS_PASSED=$((TESTS_PASSED + 1))
-}
-
-fail() {
-    echo -e "${RED}✗${NC} $1"
-    TESTS_FAILED=$((TESTS_FAILED + 1))
-}
+# Helper functions (shared implementation: scripts/lib/check-helpers.sh)
+CHECK_FAIL_MODE=count
+CHECK_PASS_MODE=count
+CHECK_PASS_VAR=TESTS_PASSED
+CHECK_FAIL_VAR=TESTS_FAILED
+# shellcheck source=../scripts/lib/check-helpers.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../scripts/lib/check-helpers.sh"
 
 test_start() {
     TESTS_RUN=$((TESTS_RUN + 1))

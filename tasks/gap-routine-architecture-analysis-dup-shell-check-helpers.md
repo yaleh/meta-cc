@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-shell-check-helpers
 title: "architecture-analysis: 34 copies of the same reporting helpers across 14
   scripts, with divergent semantics: fail() exits 1 at
   tests/marketplace_metadata_test.sh:14, increments a co"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed

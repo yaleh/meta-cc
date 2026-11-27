@@ -375,3 +375,78 @@ func TestQuerySessionContent_Codex_ContextTurnsWithPagination(t *testing.T) {
 	total, _ := pagination["total_records"].(float64)
 	require.Equal(t, float64(3), total, "pagination total_records should reflect the full expanded window, not just the page")
 }
+
+// TestQuerySessionContent_ClaudeProviderAllContextTurnsParity pins the
+// consumer-visible parity this dedup exists for: the SAME Claude session,
+// queried with the SAME pattern and N, returns the same logical context window
+// under provider=claude (raw Claude JSONL, uuid identity) and provider=all
+// (normalized records, session_id+seq identity). Before the unification the two
+// arms ran separate window implementations, so a window fix could land in only
+// one of them.
+func TestQuerySessionContent_ClaudeProviderAllContextTurnsParity(t *testing.T) {
+	// Codex leg of the fixture project keeps provider=all's registry complete;
+	// the Claude fixture below is the session both queries match.
+	projectPath := setupCodexRolloutFixtureProject(t, "rollout-context-turns-sample.jsonl")
+
+	projectsRoot := t.TempDir()
+	t.Setenv("META_CC_PROJECTS_ROOT", projectsRoot)
+
+	msgs := []string{
+		"claude-window one",
+		"claude-window two",
+		"claude-marker match",
+		"claude-window four",
+		"claude-window five",
+	}
+	var lines []string
+	for i, m := range msgs {
+		// cwd is required for the provider=all indexed-content candidate search,
+		// which scopes by project cwd, and for BuildForSession's project-boundary
+		// check. Both provider arms must see the same one-project corpus.
+		lines = append(lines, fmt.Sprintf(
+			`{"type":"user","uuid":"pw%d","sessionId":"claude-parity-window","cwd":%q,"timestamp":"2026-07-20T10:00:%02dZ","message":{"role":"user","content":"%s"}}`,
+			i, projectPath, i, m,
+		))
+	}
+	writeClaudeSessionFixtureAt(t, projectsRoot, projectPath, "claude-parity-window", joinLines(lines))
+
+	e := NewToolExecutor()
+	cfg := &config.Config{}
+
+	query := func(provider string) []map[string]interface{} {
+		out, err := e.ExecuteTool(cfg, "query_session_content", map[string]interface{}{
+			"role": "user", "provider": provider, "pattern": "claude-marker",
+			"context_turns": float64(1), "working_dir": projectPath,
+		})
+		require.NoError(t, err)
+		return extractDataArray(t, out)
+	}
+
+	type observed struct {
+		content string
+		context bool
+	}
+	observe := func(data []map[string]interface{}) []observed {
+		out := make([]observed, 0, len(data))
+		for _, rec := range data {
+			msg, _ := rec["message"].(map[string]interface{})
+			content, _ := msg["content"].(string)
+			ctx, _ := rec["context"].(bool)
+			out = append(out, observed{content: content, context: ctx})
+		}
+		return out
+	}
+
+	claudeWindow := observe(query("claude"))
+	allWindow := observe(query("all"))
+
+	want := []observed{
+		{content: msgs[1], context: true},
+		{content: msgs[2], context: false},
+		{content: msgs[3], context: true},
+	}
+	require.Equal(t, want, claudeWindow, "provider=claude window")
+	require.Equal(t, want, allWindow, "provider=all window")
+	require.Equal(t, claudeWindow, allWindow,
+		"provider=claude and provider=all must return the same logical window for the same Claude history")
+}
