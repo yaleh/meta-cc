@@ -1,7 +1,7 @@
 ---
 id: gap-codex-dev-checkout-local-mcp
 title: Codex 自开发支持：checkout-local 项目级 MCP/skills 覆盖（make dev-codex）
-status: todo
+status: ready
 labels:
   - gap
   - codex
