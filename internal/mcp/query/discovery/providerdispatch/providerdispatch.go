@@ -9,13 +9,19 @@
 // to land twice and could silently drift (finding
 // arch-dup-discovery-provider-dispatch). The shared code lives here, below both
 // callers, so discovery -> metadata stays acyclic.
+//
+// The provider *name set* and the canonical invalid-provider error are owned by
+// internal/provider/selection, the same resolver the raw-file selection surface
+// uses, so the dispatcher never re-implements the claude/codex/all switch
+// (finding dup-provider-dispatch-and-validation).
 package providerdispatch
 
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
+
+	"github.com/yaleh/meta-cc/internal/provider/selection"
 )
 
 // Builder produces one provider's shaped result. The context is the caller's
@@ -31,10 +37,12 @@ type Provider struct {
 }
 
 // Dispatch runs the builder selected by providerName. The special name "all"
-// fans out to every declared provider through FanOut. An unknown name is
-// rejected with the same message callers have always received.
+// fans out to every declared provider through FanOut. An omitted/empty name
+// resolves through the shared provider-selection rule, and an unknown name is
+// rejected with the canonical message every surface uses.
 func Dispatch(ctx context.Context, providerName, scope string, providers []Provider, extra map[string]interface{}) (map[string]interface{}, error) {
-	if providerName == "all" {
+	providerName = selection.Normalize(providerName)
+	if selection.IsAll(providerName) {
 		return FanOut(ctx, scope, providers, extra)
 	}
 	for _, p := range providers {
@@ -42,11 +50,7 @@ func Dispatch(ctx context.Context, providerName, scope string, providers []Provi
 			return p.Build(ctx)
 		}
 	}
-	quoted := make([]string, 0, len(providers))
-	for _, p := range providers {
-		quoted = append(quoted, strconv.Quote(p.Name))
-	}
-	return nil, fmt.Errorf("invalid provider %q: must be %s, or \"all\"", providerName, strings.Join(quoted, ", "))
+	return nil, selection.InvalidError(providerName)
 }
 
 // FanOut runs every declared provider's builder, keeping the results that
