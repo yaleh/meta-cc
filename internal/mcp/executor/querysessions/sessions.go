@@ -9,7 +9,6 @@ package querysessions
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
@@ -84,13 +83,9 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 		return mcquery.QueryResult{}, err
 	}
 
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return mcquery.QueryResult{}, err
-		}
-		projectPath = cwd
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return mcquery.QueryResult{}, err
 	}
 	projectPath = physicalProjectPath(projectPath)
 	// The project/cwd boundary: an explicit "cwd" filter narrows further,

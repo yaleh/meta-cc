@@ -5,8 +5,6 @@
 package paths
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/yaleh/meta-cc/internal/locator"
@@ -25,16 +23,9 @@ import (
 // equivalent; on resolution failure the Abs'd path is kept, so a genuinely
 // nonexistent path stays the existing loud, named miss.
 func ResolveProjectPath(workingDir string) (string, error) {
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return "", fmt.Errorf("failed to determine working directory: %w", err)
-		}
-		projectPath = cwd
-	}
-	if abs, err := filepath.Abs(projectPath); err == nil {
-		projectPath = abs
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return "", err
 	}
 	if resolved, err := filepath.EvalSymlinks(projectPath); err == nil {
 		return resolved, nil

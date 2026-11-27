@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 
 	"github.com/yaleh/meta-cc/internal/config"
@@ -35,21 +34,19 @@ type loadRequest struct {
 
 // resolveLoadRequest extracts the loader's inputs from the MCP args and fills
 // the host defaults: scope defaults to "project", working_dir to the process
-// cwd, and an omitted/empty provider to config.OmittedProviderDefault (DIR-073).
-func resolveLoadRequest(args map[string]interface{}) loadRequest {
+// cwd (via locator.ResolveWorkingDir, the single working_dir fallback), and an
+// omitted/empty provider to config.OmittedProviderDefault (DIR-073).
+func resolveLoadRequest(args map[string]interface{}) (loadRequest, error) {
 	req := loadRequest{scope: "project"}
 	if v, ok := args["scope"].(string); ok && v != "" {
 		req.scope = v
 	}
 
-	req.workingDir = params.GetStringParam(args, "working_dir", "")
-	if req.workingDir == "" {
-		var err error
-		req.workingDir, err = os.Getwd()
-		if err != nil {
-			req.workingDir = "."
-		}
+	workingDir, err := locator.ResolveWorkingDir(params.GetStringParam(args, "working_dir", ""))
+	if err != nil {
+		return loadRequest{}, err
 	}
+	req.workingDir = workingDir
 
 	req.providerName = params.GetStringParam(args, "provider", "")
 	// DIR-073: an omitted/empty provider resolves to the process host
@@ -62,7 +59,7 @@ func resolveLoadRequest(args map[string]interface{}) loadRequest {
 	// from scope="session" ("most recent session") — it takes precedence
 	// over scope entirely and reads only the one requested session.
 	req.sessionID = params.GetStringParam(args, "session_id", "")
-	return req
+	return req, nil
 }
 
 // Load locates session files, parses them, and extracts tool calls.
@@ -75,7 +72,10 @@ func resolveLoadRequest(args map[string]interface{}) loadRequest {
 // is also logged at WARN level. Callers must surface the warnings in their
 // marshaled results so MCP responses never hide data exclusion.
 func (sessionLoader) Load(args map[string]interface{}) ([]types.SessionEntry, []types.ToolCall, []string, error) {
-	req := resolveLoadRequest(args)
+	req, err := resolveLoadRequest(args)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	if req.providerName != "claude" {
 		// DIR-094: the provider path already accumulates per-session and
 		// per-file diagnostics (providerrecords.Build / BuildForSession), but

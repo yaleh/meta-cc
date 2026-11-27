@@ -8,12 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/yaleh/meta-cc/internal/config"
 	filterpkg "github.com/yaleh/meta-cc/internal/filter"
+	"github.com/yaleh/meta-cc/internal/locator"
 	filterspkg "github.com/yaleh/meta-cc/internal/mcp/filters"
 	mcquerypkg "github.com/yaleh/meta-cc/internal/mcp/query"
 	responsepkg "github.com/yaleh/meta-cc/internal/mcp/response"
@@ -183,16 +182,9 @@ func expandProviderContext(providerName, scope, workingDir string, parsedData []
 		return filterspkg.ExpandContextTurnsCanonical(parsedData, n, filterspkg.ClaudeSessionRecordLoader(baseDir), excludeCompactSummaries)
 	}
 
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return nil, nil, fmt.Errorf("failed to resolve working directory for context expansion: %w", err)
-		}
-		projectPath = cwd
-	}
-	if abs, err := filepath.Abs(projectPath); err == nil {
-		projectPath = abs
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to resolve working directory for context expansion: %w", err)
 	}
 
 	filters, err := rawfiles.ParseProviderFilter(providerName)

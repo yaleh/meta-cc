@@ -196,13 +196,9 @@ func (l *SessionLocator) AllSessionsFromProject(projectPath string) ([]string, e
 // as thin delegates and adds no new coupling between the discovery and engine
 // packages.
 func SessionDirectoryForScope(scope, workingDir string) (string, error) {
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			cwd = "."
-		}
-		projectPath = cwd
+	projectPath, err := ResolveWorkingDir(workingDir)
+	if err != nil {
+		return "", err
 	}
 
 	loc := NewSessionLocator()

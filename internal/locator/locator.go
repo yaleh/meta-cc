@@ -2,7 +2,6 @@ package locator
 
 import (
 	"fmt"
-	"os"
 )
 
 // LocateOptions 定位选项
@@ -30,7 +29,7 @@ func (l *SessionLocator) Locate(opts LocateOptions) (string, error) {
 		// leave it as a landmine for any future CLI-flag reintroduction. The
 		// current working directory is used as the project boundary, since
 		// Locate has no separate working_dir input of its own.
-		cwd, cwdErr := os.Getwd()
+		cwd, cwdErr := ResolveWorkingDir("")
 		if cwdErr != nil {
 			return "", fmt.Errorf("session ID %q not found: %w", opts.SessionID, cwdErr)
 		}
@@ -45,7 +44,7 @@ func (l *SessionLocator) Locate(opts LocateOptions) (string, error) {
 	// Phase 13: 默认使用当前工作目录作为项目路径（除非明确指定 --project）
 	projectPath := opts.ProjectPath
 	if projectPath == "" && !opts.SessionOnly {
-		cwd, err := os.Getwd()
+		cwd, err := ResolveWorkingDir("")
 		if err != nil {
 			return "", fmt.Errorf("failed to get current directory: %w", err)
 		}

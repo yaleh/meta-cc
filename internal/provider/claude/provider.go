@@ -91,13 +91,9 @@ func (p *Provider) IsAvailable(context.Context) bool {
 
 func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, error) {
 	_ = ctx
-	projectPath := p.workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return nil, err
-		}
-		projectPath = cwd
+	projectPath, err := locator.ResolveWorkingDir(p.workingDir)
+	if err != nil {
+		return nil, err
 	}
 
 	files, err := p.locator.AllTranscriptsFromProject(projectPath)

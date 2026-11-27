@@ -310,13 +310,9 @@ func (e *QueryExecutor) RunQueryWithTimeRange(ctx context.Context, files []strin
 // the query corpus and the listed corpus cannot drift apart
 // (gap-claude-listsessions-misses-subagents).
 func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, error) {
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			cwd = "."
-		}
-		projectPath = cwd
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return nil, err
 	}
 
 	loc := locator.NewSessionLocator()

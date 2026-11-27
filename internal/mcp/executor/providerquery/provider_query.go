@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -48,15 +46,10 @@ func ExecuteWithTimeRangeForProvider(providerName, scope, jqFilter string, limit
 		return ExecuteQueryWithTimeRange(scope, jqFilter, limit, workingDir, tr, includeSubagents...)
 	}
 
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return mcquery.QueryResult{}, err
-		}
-		projectPath = cwd
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return mcquery.QueryResult{}, err
 	}
-	projectPath, _ = filepath.Abs(projectPath)
 
 	registry := rawfiles.NewRegistry(projectPath)
 
@@ -110,16 +103,9 @@ func ExecuteForSession(providerName, sessionID, jqFilter string, limit int, work
 		// identically. A workingDir of "" is a no-op here, matching
 		// FilterSessionsForScope/BuildForSession's existing behavior when no
 		// project scope was requested.
-		projectPath := workingDir
-		if projectPath == "" {
-			cwd, err := os.Getwd()
-			if err != nil {
-				return mcquery.QueryResult{}, err
-			}
-			projectPath = cwd
-		}
-		if abs, err := filepath.Abs(projectPath); err == nil {
-			projectPath = abs
+		projectPath, err := locator.ResolveWorkingDir(workingDir)
+		if err != nil {
+			return mcquery.QueryResult{}, err
 		}
 		file, err := locator.NewSessionLocator().FromSessionIDScoped(sessionID, projectPath)
 		if err != nil {
@@ -140,15 +126,10 @@ func ExecuteForSession(providerName, sessionID, jqFilter string, limit int, work
 		return executor.StreamFilesWithTimeRange(context.Background(), files, code, limit, tr), nil
 	}
 
-	projectPath := workingDir
-	if projectPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return mcquery.QueryResult{}, err
-		}
-		projectPath = cwd
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return mcquery.QueryResult{}, err
 	}
-	projectPath, _ = filepath.Abs(projectPath)
 
 	registry := rawfiles.NewRegistry(projectPath)
 	filters, err := rawfiles.ParseProviderFilter(providerName)
@@ -171,15 +152,10 @@ func executeIndexedContent(providerName, scope, literal, jqFilter string, limit 
 	if providerName == "claude" || literal == "" {
 		return mcquery.QueryResult{}, false, nil
 	}
-	projectPath := workingDir
-	if projectPath == "" {
-		var err error
-		projectPath, err = os.Getwd()
-		if err != nil {
-			return mcquery.QueryResult{}, false, err
-		}
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return mcquery.QueryResult{}, false, err
 	}
-	projectPath, _ = filepath.Abs(projectPath)
 	filters, err := rawfiles.ParseProviderFilter(providerName)
 	if err != nil {
 		return mcquery.QueryResult{}, false, err
