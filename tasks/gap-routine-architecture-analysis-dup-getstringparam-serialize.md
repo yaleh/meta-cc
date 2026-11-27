@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-getstringparam-serialize
 title: "architecture-analysis: Byte-identical 6-statement copy of
   params.GetStringParam inside a package that already imports internal/params
   (output_manager.go:13), while params.go:1-12 d"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
