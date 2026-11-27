@@ -63,19 +63,14 @@ func entryTypeLabel(t string) string {
 	}
 }
 
-// entryToTimestamp parses an entry timestamp into time.Time.
+// entryToTimestamp parses an entry timestamp into time.Time through the one
+// shared format list, returning the zero time when nothing matches.
 func entryToTimestamp(ts string) time.Time {
-	formats := []string{
-		"2006-01-02T15:04:05.000Z",
-		time.RFC3339Nano,
-		time.RFC3339,
+	t, err := types.ParseTimestamp(ts)
+	if err != nil {
+		return time.Time{}
 	}
-	for _, f := range formats {
-		if t, err := time.Parse(f, ts); err == nil {
-			return t
-		}
-	}
-	return time.Time{}
+	return t
 }
 
 // formatSpan formats a duration as "Xh Ym", "Ym", or "Xs".
