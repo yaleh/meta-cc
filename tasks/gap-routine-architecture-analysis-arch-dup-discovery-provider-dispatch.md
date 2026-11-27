@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch
 title: "architecture-analysis: BuildDirectoryResult/BuildMetadataResult are an
   exact structural clone (10 normalized statements, 43 tokens, identical
   provider switch) and buildAllDirectory"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
