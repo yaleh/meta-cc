@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-god-file-claude-provider
 title: "architecture-analysis: provider.go is 462 lines (290 non-comment) with
   20 funcs mixing the provider interface implementation, filesystem discovery
   (findSessionFile), path/UUID heur"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
