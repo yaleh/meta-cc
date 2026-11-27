@@ -43,7 +43,6 @@ const (
 // files (with SQLite access in files/store), so this package stays a facade.
 type Provider struct {
 	locator  *locator.CodexLocator
-	maxLines int
 	mode     Mode
 
 	appServer *appserver.Backend
@@ -82,7 +81,6 @@ func NewProviderWithMode(loc *locator.CodexLocator, mode Mode) *Provider {
 func newProvider(loc *locator.CodexLocator, mode Mode, appServer *appserver.Backend) *Provider {
 	return &Provider{
 		locator:   loc,
-		maxLines:  500_000,
 		mode:      mode,
 		appServer: appServer,
 		files:     files.New(loc),
