@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-god-package-codex-backends
 title: "architecture-analysis: internal/provider/codex is 1,190 non-test LOC in
   8 files with 70 funcs and 21 imports (6 internal), owning three backends
   (app-server RPC, modernc SQLite sta"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
