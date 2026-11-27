@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-dup-errors-stats-timerange
 title: "architecture-analysis: AnalyzeErrorsStats repeats AnalyzeErrors' 23-line
   entry timestamp-to-TimeRange block verbatim (lines 51-68 vs 170-187; pair
   similarity 0.859) plus the same e"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
