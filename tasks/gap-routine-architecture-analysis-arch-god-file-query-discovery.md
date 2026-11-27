@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-god-file-query-discovery
 title: "architecture-analysis: discovery.go is the package's only file - 632
   lines (513 non-comment) and 17 funcs - mixing provider dispatch, per-provider
   directory shaping, per-provider m"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
