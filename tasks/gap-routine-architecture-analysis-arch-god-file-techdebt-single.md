@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-arch-god-file-techdebt-single
 title: "architecture-analysis: tech_debt.go is the package's only source file —
   534 lines (379 non-comment), 20 funcs, 7 types — holding four independent
   concerns: a per-language marker le"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
