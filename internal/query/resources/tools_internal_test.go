@@ -59,6 +59,22 @@ func TestRunToolsQueryRejectsInvalidFilters(t *testing.T) {
 	assert.ErrorIs(t, err, ErrFilterInvalid)
 }
 
+func TestFilterToolCalls(t *testing.T) {
+	got, err := FilterToolCalls(toolFixture(), "tool = 'Read'")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"2"}, toolUUIDs(got))
+
+	// An empty expression is a no-op that preserves the input.
+	all, err := FilterToolCalls(toolFixture(), "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"2", "1", "3"}, toolUUIDs(all))
+
+	// An invalid expression is reported as ErrFilterInvalid.
+	_, err = FilterToolCalls(toolFixture(), "tool =")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrFilterInvalid)
+}
+
 func TestRunToolsQuerySorts(t *testing.T) {
 	tests := []struct {
 		name    string
