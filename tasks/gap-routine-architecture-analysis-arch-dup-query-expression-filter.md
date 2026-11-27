@@ -55,5 +55,6 @@ Export one FilterToolCalls(toolCalls, expression) helper in resources and have A
 
 ## Touches
 - `internal/query/resources/tools.go`
+- `internal/query/resources/tools_internal_test.go`
 - `internal/query/stats/stats_helpers.go`
 - `tasks/gap-routine-architecture-analysis-arch-dup-query-expression-filter.md`
