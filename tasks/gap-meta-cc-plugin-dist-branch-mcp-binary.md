@@ -18,7 +18,7 @@ extra:
 
 P0 packaging defect, reproduced against v3.9.0 and still present on main (2026-11-27):
 
-- `plugin-src/.mcp.json:2` launches `${CLAUDE_PLUGIN_ROOT}/bin/meta-cc-mcp`, but `.gitignore:3-5` ignores `/meta-cc-mcp`, `/bin/`, `/plugin-src/bin/`; `git ls-files plugin-src` contains NO bin file.
+- `plugin-src/.mcp.json:3` launches `${CLAUDE_PLUGIN_ROOT}/bin/meta-cc-mcp`, but `.gitignore:3-5` ignores `/meta-cc-mcp`, `/bin/`, `/plugin-src/bin/`; `git ls-files plugin-src` contains NO bin file.
 - Root `.claude-plugin/marketplace.json` declares `"source": "./plugin-src"`, so `/plugin marketplace add yaleh/meta-cc` + `/plugin install meta-cc` copies the git tree into `~/.claude/plugins/cache/meta-cc-marketplace/meta-cc/<version>/` with no binary. Spawn fails ENOENT; all 16 MCP tools are unavailable while `/prompt-*` and skills still work.
 - Only `.github/workflows/release.yml:165-166` copies a binary, and only into `build/packages/meta-cc-plugin-${platform}/bin/` (Method 2 tarball). Method 1 never consumes release assets.
 - `ci.yml:56-61` "Verify plugin files (lightweight check)" runs `bash scripts/sync-plugin-files.sh || true`, so the red path is unreachable; `sync-plugin-files.sh --verify` never checks that the `.mcp.json` command target exists.
