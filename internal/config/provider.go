@@ -64,6 +64,22 @@ func OmittedProviderDefault() string {
 	return processDefault
 }
 
+// ResolveProvider applies the DIR-073 omitted-provider rule to a raw
+// `provider` tool argument value: an explicit claude/codex/all string passes
+// through unchanged, while an omitted, empty, or non-string value resolves to
+// OmittedProviderDefault — the host that launched this MCP process.
+//
+// This is the one implementation of that rule. The executor dispatch family
+// (dispatch.ProviderParam) and Stage-1 discovery (stage.stageProviderArg)
+// extract their own `args["provider"]` value and delegate the decision here,
+// so the omitted-provider default can never drift between the two surfaces.
+func ResolveProvider(value interface{}) string {
+	if v, ok := value.(string); ok && v != "" {
+		return v
+	}
+	return OmittedProviderDefault()
+}
+
 // applyProcessDefault publishes the validated default after a successful
 // Load(). Kept unexported: production processes get exactly one source of
 // truth (the validated config); tests use SwapProcessDefault.

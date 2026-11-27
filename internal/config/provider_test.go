@@ -87,3 +87,33 @@ func TestSwapProcessDefault(t *testing.T) {
 		t.Fatalf("after restore = %q, want %q", got, StandaloneHostFallback)
 	}
 }
+
+// TestResolveProvider is the DIR-073 contract for the single shared resolver:
+// an explicit provider always wins; an omitted/empty/non-string value falls
+// back to the process default. The test swaps the default away from the
+// standalone fallback so a passing case proves the resolver actually reads it
+// rather than hard-coding "claude".
+func TestResolveProvider(t *testing.T) {
+	restore := SwapProcessDefault("codex")
+	defer restore()
+
+	tests := []struct {
+		name  string
+		value interface{}
+		want  string
+	}{
+		{name: "explicit provider passes through", value: "claude", want: "claude"},
+		{name: "explicit all passes through", value: "all", want: "all"},
+		{name: "empty provider falls back to default", value: "", want: "codex"},
+		{name: "nil provider falls back to default", value: nil, want: "codex"},
+		{name: "non-string provider falls back to default", value: 42, want: "codex"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ResolveProvider(tt.value); got != tt.want {
+				t.Errorf("ResolveProvider(%v) = %q, want %q", tt.value, got, tt.want)
+			}
+		})
+	}
+}
