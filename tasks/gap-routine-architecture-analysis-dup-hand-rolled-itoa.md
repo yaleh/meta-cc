@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-hand-rolled-itoa
 title: "architecture-analysis: Three byte-identical 11-line hand-rolled
   integer-to-decimal loops; the production copy at quality_analysis.go:153
   reimplements stdlib strconv.Itoa and the tw"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed

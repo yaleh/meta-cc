@@ -63,17 +63,3 @@ func makeFileToolResultEntry(uuid, sessionID, timestamp, toolUseID string) types
 		},
 	}
 }
-
-// itoa is the decimal formatter the moved quality domain uses for RawValue
-// strings; the facade-level provenance tests build the same fixtures.
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	buf := make([]byte, 0, 10)
-	for n > 0 {
-		buf = append([]byte{byte('0' + n%10)}, buf...)
-		n /= 10
-	}
-	return string(buf)
-}

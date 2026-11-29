@@ -16,21 +16,6 @@ func writeFile(t *testing.T, path, content string) {
 	require.NoError(t, err)
 }
 
-// itoa is a minimal decimal formatter used by the tech-debt fixture builders.
-// The production package no longer carries one (the quality domain owns that
-// helper), so the subpackage test keeps its own copy.
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	buf := make([]byte, 0, 10)
-	for n > 0 {
-		buf = append([]byte{byte('0' + n%10)}, buf...)
-		n /= 10
-	}
-	return string(buf)
-}
-
 func containsString(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
