@@ -456,7 +456,7 @@ func TestEditSequencesEstimatedFieldsMatchConcreteJSONShapes(t *testing.T) {
 				timestamp string
 				tool      string
 				input     map[string]interface{}
-			}{itoa(i), "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": path}}
+			}{strconv.Itoa(i), "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": path}}
 		}
 		return BuildEditSequences(buildEntries("shape-session", specs), nil, false, 10)
 	}

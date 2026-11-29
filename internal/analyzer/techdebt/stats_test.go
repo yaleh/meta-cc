@@ -3,6 +3,7 @@ package techdebt
 import (
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 func TestTechDebtResultStats_OmitsHotspotFileList(t *testing.T) {
 	var toolCalls []types.ToolCall
 	for i := 0; i < 50; i++ {
-		toolCalls = append(toolCalls, makeToolCallWithOutput("Read", filepath.Join("pkg", "file"+itoa(i)+".go"), "// TODO: fix this", "success"))
+		toolCalls = append(toolCalls, makeToolCallWithOutput("Read", filepath.Join("pkg", "file"+strconv.Itoa(i)+".go"), "// TODO: fix this", "success"))
 	}
 
 	full, err := GetTechDebt(nil, toolCalls)

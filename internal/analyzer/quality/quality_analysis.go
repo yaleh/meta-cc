@@ -2,6 +2,7 @@ package quality
 
 import (
 	"math"
+	"strconv"
 
 	"github.com/yaleh/meta-cc/internal/analyzer/provenance"
 	"github.com/yaleh/meta-cc/internal/types"
@@ -125,10 +126,10 @@ func QualityScan(entries []types.SessionEntry, toolCalls []types.ToolCall) (*Qua
 
 	return &QualityScanResult{
 		Dimensions: []QualityDimension{
-			{Name: "error_rate", Score: errorScore, RawValue: itoa(errors) + "/" + itoa(total)},
-			{Name: "retry_rate", Score: retryScore, RawValue: itoa(retries) + "/" + itoa(total)},
-			{Name: "tool_diversity", Score: diversityScore, RawValue: itoa(unique) + "/" + itoa(total)},
-			{Name: "completion_rate", Score: completionScore, RawValue: itoa(completed) + "/" + itoa(total)},
+			{Name: "error_rate", Score: errorScore, RawValue: strconv.Itoa(errors) + "/" + strconv.Itoa(total)},
+			{Name: "retry_rate", Score: retryScore, RawValue: strconv.Itoa(retries) + "/" + strconv.Itoa(total)},
+			{Name: "tool_diversity", Score: diversityScore, RawValue: strconv.Itoa(unique) + "/" + strconv.Itoa(total)},
+			{Name: "completion_rate", Score: completionScore, RawValue: strconv.Itoa(completed) + "/" + strconv.Itoa(total)},
 		},
 		DataSource:      provenance.DataSourceMeasured,
 		EstimatedFields: []string{"dimensions"},
@@ -148,16 +149,4 @@ type QualityScanStats = QualityScanResult
 // (DIR-042).
 func QualityScanStatsOnly(entries []types.SessionEntry, toolCalls []types.ToolCall) (*QualityScanStats, error) {
 	return QualityScan(entries, toolCalls)
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	buf := make([]byte, 0, 10)
-	for n > 0 {
-		buf = append([]byte{byte('0' + n%10)}, buf...)
-		n /= 10
-	}
-	return string(buf)
 }
