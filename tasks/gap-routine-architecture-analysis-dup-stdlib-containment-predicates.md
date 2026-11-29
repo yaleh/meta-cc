@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-stdlib-containment-predicates
 title: "architecture-analysis: Seven byte-identical hand-rolled membership
   predicates: five slice-membership loops (contains/containsString) and two
   substring loops (stringContains/contain"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
