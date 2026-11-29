@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
+	"github.com/yaleh/meta-cc/internal/provider/codex/store"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -133,7 +134,7 @@ func (b *turnBuilder) applyLegacyResponseItem(line []byte, event rolloutEvent) {
 		// from function/custom tool calls so searches never pollute the
 		// legacy ToolCalls projection or tool stats. Correlates with its
 		// tool_search_output via ToolCallID.
-		b.appendToolSearchCallItem(firstNonEmpty(envelope.CallID, envelope.ID), envelope.Name, json.RawMessage(envelope.Arguments), event.Timestamp)
+		b.appendToolSearchCallItem(store.FirstNonEmpty(envelope.CallID, envelope.ID), envelope.Name, json.RawMessage(envelope.Arguments), event.Timestamp)
 	case "tool_search_output":
 		// DIR-072: typed search-tool result linked to its call via
 		// ToolCallID, retaining status/error information (error text
@@ -152,7 +153,7 @@ func (b *turnBuilder) applyLegacyResponseItem(line []byte, event rolloutEvent) {
 }
 
 func (b *turnBuilder) applyResponseItemToolCall(envelope legacyResponseItem, timestamp string) {
-	callID := firstNonEmpty(envelope.CallID, envelope.ID)
+	callID := store.FirstNonEmpty(envelope.CallID, envelope.ID)
 	input := json.RawMessage(envelope.Arguments)
 	if envelope.Type == "custom_tool_call" {
 		input = encodeCustomToolInput(envelope.Input)
@@ -169,7 +170,7 @@ func (e legacyResponseItem) toolOutput() (callID, output string, isError bool) {
 	if output == "" {
 		output = e.Error
 	}
-	return firstNonEmpty(e.CallID, e.ID), output, isError
+	return store.FirstNonEmpty(e.CallID, e.ID), output, isError
 }
 
 func (b *turnBuilder) applyResponseItemMessage(line []byte, envelope legacyResponseItem, timestamp string) {

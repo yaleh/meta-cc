@@ -203,14 +203,3 @@ func extractResponseItemText(content json.RawMessage) string {
 	}
 	return strings.Join(parts, "\n")
 }
-
-// firstNonEmpty returns the first non-empty value, used to fall back from
-// an explicit call_id to the enclosing item id.
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
