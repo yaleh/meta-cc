@@ -575,7 +575,7 @@ func TestStreamFilesWithWarnings(t *testing.T) {
 	// Verify warning contains the file path
 	found := false
 	for _, w := range result.Warnings {
-		if stringContains(w, "unreadable.jsonl") {
+		if strings.Contains(w, "unreadable.jsonl") {
 			found = true
 			break
 		}
@@ -713,16 +713,6 @@ func TestProcessFileWithTimeRange_LargeImageLine_NoError(t *testing.T) {
 	if len(results) != 1 {
 		t.Errorf("expected 1 result, got %d", len(results))
 	}
-}
-
-// stringContains is a helper to check if a string contains a substring
-func stringContains(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
 }
 
 // TestContextCancellation tests context cancellation during streaming

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/types"
@@ -77,15 +78,15 @@ func TestDetectErrorPatterns_RepeatedError(t *testing.T) {
 		t.Errorf("Expected tool name 'Bash', got '%s'", pattern.ToolName)
 	}
 
-	if !contains(pattern.Context.TurnUUIDs, "uuid-1") {
+	if !slices.Contains(pattern.Context.TurnUUIDs, "uuid-1") {
 		t.Error("Expected uuid-1 in turn UUIDs")
 	}
 
-	if !contains(pattern.Context.TurnUUIDs, "uuid-3") {
+	if !slices.Contains(pattern.Context.TurnUUIDs, "uuid-3") {
 		t.Error("Expected uuid-3 in turn UUIDs")
 	}
 
-	if !contains(pattern.Context.TurnUUIDs, "uuid-5") {
+	if !slices.Contains(pattern.Context.TurnUUIDs, "uuid-5") {
 		t.Error("Expected uuid-5 in turn UUIDs")
 	}
 }
@@ -257,14 +258,4 @@ func TestDetectErrorPatterns_ExampleOutput(t *testing.T) {
 	t.Logf("  Turn UUIDs: %v", pattern.Context.TurnUUIDs)
 	t.Logf("  Turn Indices: %v", pattern.Context.TurnIndices)
 	t.Logf("  Signature: %s", pattern.Signature)
-}
-
-// 辅助函数
-func contains(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
-		}
-	}
-	return false
 }

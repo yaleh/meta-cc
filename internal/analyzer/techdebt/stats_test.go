@@ -3,6 +3,7 @@ package techdebt
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestTechDebtResultStats_OmitsHotspotFileList(t *testing.T) {
 		t.Errorf("expected OpenIssueCount to pass through: got %d, want %d", stats.OpenIssueCount, full.OpenIssues)
 	}
 
-	if !containsString(stats.EstimatedFields, "open_issue_count") {
+	if !slices.Contains(stats.EstimatedFields, "open_issue_count") {
 		t.Errorf("expected stats EstimatedFields to contain open_issue_count, got %v", stats.EstimatedFields)
 	}
 	assertEstimatedJSONPathsExist(t, stats)

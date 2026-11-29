@@ -2,6 +2,7 @@ package editseq
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/analyzer/provenance"
@@ -184,7 +185,7 @@ func TestBuildEditSequences_EmptyEntries(t *testing.T) {
 	}
 	// The empty result still serializes the heuristic pattern-distribution
 	// zeros, so estimated_fields must advertise that path (ADR-007).
-	if !containsString(result.EstimatedFields, "summary.patternDistribution") {
+	if !slices.Contains(result.EstimatedFields, "summary.patternDistribution") {
 		t.Errorf("EstimatedFields = %v, want it to contain %q", result.EstimatedFields, "summary.patternDistribution")
 	}
 	data, err := json.Marshal(result)

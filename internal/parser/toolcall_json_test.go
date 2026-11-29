@@ -2,6 +2,7 @@ package parser
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -69,7 +70,7 @@ func TestToolCallJSONFieldNamesExplicit(t *testing.T) {
 	// This matches the schema documentation in cmd/mcp-server/tools.go
 	expectedInJSON := []string{`"uuid"`, `"tool_name"`, `"input"`, `"output"`, `"status"`, `"error"`, `"timestamp"`}
 	for _, expected := range expectedInJSON {
-		if !containsString(jsonStr, expected) {
+		if !strings.Contains(jsonStr, expected) {
 			t.Errorf("JSON output missing expected field name %s, got: %s", expected, jsonStr)
 		}
 	}
@@ -102,18 +103,4 @@ func TestToolCallJSONUnmarshaling(t *testing.T) {
 	if toolCall.Status != "success" {
 		t.Errorf("Status mismatch: got %s, want success", toolCall.Status)
 	}
-}
-
-// Helper function to check if a string contains a substring
-func containsString(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > len(substr) && containsSubstring(s, substr))
-}
-
-func containsSubstring(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -114,7 +115,7 @@ func (c *Config) Validate() error {
 
 	// Validate output mode
 	validModes := []string{"auto", "inline", "file_ref"}
-	if !contains(validModes, c.Output.Mode) {
+	if !slices.Contains(validModes, c.Output.Mode) {
 		return fmt.Errorf("invalid META_CC_OUTPUT_MODE: %s (must be one of: %v)",
 			c.Output.Mode, validModes)
 	}
@@ -220,15 +221,6 @@ func parseLogLevel(levelStr string) slog.Level {
 	default:
 		return slog.LevelInfo
 	}
-}
-
-func contains(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
-		}
-	}
-	return false
 }
 
 // LevelString returns the string representation of the log level.

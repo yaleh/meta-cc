@@ -16,15 +16,6 @@ func writeFile(t *testing.T, path, content string) {
 	require.NoError(t, err)
 }
 
-func containsString(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
 // assertEstimatedJSONPathsExist verifies that every path advertised in
 // estimated_fields actually resolves in the serialized result (ADR-007).
 func assertEstimatedJSONPathsExist(t *testing.T, value interface{}) {

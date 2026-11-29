@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -237,7 +238,7 @@ func TestGetTechDebt_SurfacesEstimatedOpenIssues(t *testing.T) {
 	if session.DataSource != DataSourceMeasured {
 		t.Errorf("session DataSource = %q, want %q", session.DataSource, DataSourceMeasured)
 	}
-	if !containsString(session.EstimatedFields, "open_issues") {
+	if !slices.Contains(session.EstimatedFields, "open_issues") {
 		t.Errorf("session EstimatedFields = %v, want it to contain %q", session.EstimatedFields, "open_issues")
 	}
 
@@ -247,7 +248,7 @@ func TestGetTechDebt_SurfacesEstimatedOpenIssues(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	for _, field := range []string{"markers", "hotspot_files"} {
-		if !containsString(source.EstimatedFields, field) {
+		if !slices.Contains(source.EstimatedFields, field) {
 			t.Errorf("source EstimatedFields = %v, want it to contain %q", source.EstimatedFields, field)
 		}
 	}
@@ -263,7 +264,7 @@ func TestGetTechDebt_SurfacesEstimatedOpenIssues(t *testing.T) {
 		t.Fatalf("unmarshal source result: %v", err)
 	}
 	for _, field := range []string{"markers", "hotspot_files"} {
-		if !containsString(decoded.EstimatedFields, field) {
+		if !slices.Contains(decoded.EstimatedFields, field) {
 			t.Errorf("source JSON estimated_fields = %v, want it to contain %q; JSON: %s", decoded.EstimatedFields, field, data)
 		}
 	}
@@ -280,7 +281,7 @@ func TestGetWorkPatterns_SurfacesEstimatedContextSwitches(t *testing.T) {
 	if result.DataSource != DataSourceMeasured {
 		t.Errorf("DataSource = %q, want %q", result.DataSource, DataSourceMeasured)
 	}
-	if !containsString(result.EstimatedFields, "context_switches") {
+	if !slices.Contains(result.EstimatedFields, "context_switches") {
 		t.Errorf("EstimatedFields = %v, want it to contain %q", result.EstimatedFields, "context_switches")
 	}
 }
@@ -295,7 +296,7 @@ func TestAnalyzeBugs_SurfacesEstimatedCausalPairing(t *testing.T) {
 		t.Fatalf("AnalyzeBugs: %v", err)
 	}
 	for _, field := range []string{"patterns", "total_pairs", "unfixed_errors"} {
-		if !containsString(full.EstimatedFields, field) {
+		if !slices.Contains(full.EstimatedFields, field) {
 			t.Errorf("BugAnalysisResult.EstimatedFields = %v, want %q", full.EstimatedFields, field)
 		}
 	}
@@ -305,7 +306,7 @@ func TestAnalyzeBugs_SurfacesEstimatedCausalPairing(t *testing.T) {
 		t.Fatalf("AnalyzeBugsStats: %v", err)
 	}
 	for _, field := range []string{"patterns", "total_pairs", "total_patterns", "unfixed_errors"} {
-		if !containsString(stats.EstimatedFields, field) {
+		if !slices.Contains(stats.EstimatedFields, field) {
 			t.Errorf("BugAnalysisStats.EstimatedFields = %v, want %q", stats.EstimatedFields, field)
 		}
 	}
@@ -319,7 +320,7 @@ func TestQualityScan_SurfacesEstimatedRetryRate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("QualityScan: %v", err)
 	}
-	if !containsString(result.EstimatedFields, "dimensions") {
+	if !slices.Contains(result.EstimatedFields, "dimensions") {
 		t.Errorf("QualityScanResult.EstimatedFields = %v, want dimensions", result.EstimatedFields)
 	}
 }
@@ -488,12 +489,12 @@ func TestEditSequencesEstimatedFieldsMatchConcreteJSONShapes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assertEstimatedJSONPathsExist(t, tc.result)
 			for _, path := range tc.want {
-				if !containsString(tc.result.EstimatedFields, path) {
+				if !slices.Contains(tc.result.EstimatedFields, path) {
 					t.Errorf("EstimatedFields = %v, want %q", tc.result.EstimatedFields, path)
 				}
 			}
 			for _, path := range tc.doNotWant {
-				if containsString(tc.result.EstimatedFields, path) {
+				if slices.Contains(tc.result.EstimatedFields, path) {
 					t.Errorf("EstimatedFields = %v, must not advertise absent optional path %q", tc.result.EstimatedFields, path)
 				}
 			}
@@ -523,21 +524,13 @@ func TestTechDebtEstimatedPathsExistForResultMergeAndStatsJSON(t *testing.T) {
 
 	wantStats := []string{"open_issue_count", "markers", "marker_count", "hotspot_file_count"}
 	for _, field := range wantStats {
-		if !containsString(stats.EstimatedFields, field) {
+		if !slices.Contains(stats.EstimatedFields, field) {
 			t.Errorf("TechDebtStats.EstimatedFields = %v, want %q", stats.EstimatedFields, field)
 		}
 	}
 	for _, stale := range []string{"open_issues", "hotspot_files"} {
-		if containsString(stats.EstimatedFields, stale) {
+		if slices.Contains(stats.EstimatedFields, stale) {
 			t.Errorf("TechDebtStats.EstimatedFields retains result-only path %q: %v", stale, stats.EstimatedFields)
 		}
 	}
-}
-func containsString(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
