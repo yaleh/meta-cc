@@ -75,5 +75,6 @@ go test ./internal/provider/codex/...              # ok：codex / appserver / ro
 
 ## Touches
 - `internal/provider/codex/rollout/items.go`
+- `internal/provider/codex/rollout/legacy.go`
 - `internal/provider/codex/store/store.go`
 - `tasks/gap-routine-architecture-analysis-dup-first-non-empty-helper.md`
