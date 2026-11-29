@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-first-non-empty-helper
 title: "architecture-analysis: Exact 8-line body match (whitespace-normalized):
   store.FirstNonEmpty is documented as the shared implementation, yet rollout
   keeps a private byte-identical c"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
