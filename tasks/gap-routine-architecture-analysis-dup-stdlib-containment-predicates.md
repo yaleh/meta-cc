@@ -42,19 +42,24 @@ Replace every call site with slices.Contains / strings.Contains and delete the h
 - recorded_at: 2026-11-29T00:24:07.447Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-stdlib-containment-predicates`（routine `architecture-analysis`，runId `architecture-analysis-1795911847447`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-stdlib-containment-predicates`（routine `architecture-analysis`，runId `architecture-analysis-1795911847447`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## ADR-007 dark-axis record
+该轴仍暗,理由:本任务是删除重复的成员判定谓词并改用 Go 1.24 stdlib（slices.Contains/strings.Contains），不涉及层图/依赖边，无可测的 L_D/L_G 读数变化。
 
 ## Touches
 - `internal/config/config.go`
 - `internal/analyzer/session/patterns_test.go`
 - `internal/analyzer/editseq/testutil_test.go`
+- `internal/analyzer/editseq/edit_sequences_test.go`
 - `internal/analyzer/provenance_enforcement_test.go`
 - `internal/analyzer/techdebt/testutil_test.go`
+- `internal/analyzer/techdebt/stats_test.go`
 - `cmd/mcp-server/query_executor_test.go`
 - `internal/parser/toolcall_json_test.go`
 - `tasks/gap-routine-architecture-analysis-dup-stdlib-containment-predicates.md`
