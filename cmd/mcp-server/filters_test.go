@@ -430,44 +430,12 @@ func TestApplyContentSummary_Immutability(t *testing.T) {
 	}
 }
 
-// TestTruncateMessageContent_NestedStructure tests truncation with nested message.content
-func TestTruncateMessageContent_NestedStructure(t *testing.T) {
-	messages := []interface{}{
-		map[string]interface{}{
-			"type":      "user",
-			"timestamp": "2026-03-08T07:57:25Z",
-			"message": map[string]interface{}{
-				"content": strings.Repeat("x", 500),
-				"role":    "user",
-			},
-		},
-	}
-
-	result := TruncateMessageContent(messages, 100)
-
-	if len(result) != 1 {
-		t.Fatalf("expected 1 result, got %d", len(result))
-	}
-
-	msgMap := result[0].(map[string]interface{})
-	nested, ok := msgMap["message"].(map[string]interface{})
-	if !ok {
-		t.Fatal("expected nested message map to exist")
-	}
-
-	content, ok := nested["content"].(string)
-	if !ok {
-		t.Fatal("expected content to be string")
-	}
-
-	if len(content) > 120 { // 100 + "... [TRUNCATED]"
-		t.Errorf("content not truncated, length=%d", len(content))
-	}
-
-	if truncated, ok := msgMap["content_truncated"].(bool); !ok || !truncated {
-		t.Error("expected content_truncated=true")
-	}
-}
+// TestTruncateMessageContent_NestedStructure was removed: it was byte-identical to
+// internal/mcp/filters/filters_test.go's function of the same name, and the cmd-level
+// TruncateMessageContent is a pure pass-through to filterspkg.TruncateMessageContent
+// (cmd/mcp-server/filters.go), so the cmd copy only re-tested the library. The nested
+// behavior remains covered by the library test; this package keeps its delegation and
+// immutability coverage below.
 
 // TestTruncateMessageContent_NestedImmutability tests that nested original messages are not mutated
 func TestTruncateMessageContent_NestedImmutability(t *testing.T) {
