@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-executor-registry-name-helper
 title: "architecture-analysis: Two byte-identical 10-line helpers in the same
   package build the union of specialToolRegistry and queryHandlerRegistry under
   different names."
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
