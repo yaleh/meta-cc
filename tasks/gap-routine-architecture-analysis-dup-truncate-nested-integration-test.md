@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-truncate-nested-integration-test
 title: "architecture-analysis: Byte-identical 37-line test function declared in
   both cmd/mcp-server and internal/mcp/filters; the cmd-level copy re-tests the
   library function instead of ha"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
