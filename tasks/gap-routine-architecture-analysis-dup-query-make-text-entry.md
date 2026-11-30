@@ -2,7 +2,7 @@
 id: gap-routine-architecture-analysis-dup-query-make-text-entry
 title: "architecture-analysis: Byte-identical 11-line SessionEntry text fixture
   duplicated across two internal/query test packages."
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
