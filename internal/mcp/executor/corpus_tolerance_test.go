@@ -247,7 +247,7 @@ func TestCorpusTolerance_CorruptSiblingsChangeNothing(t *testing.T) {
 // rewrite silently dropped DIR-018's tolerance — fails here instead of shipping.
 func TestCorpusTolerance_EveryRegisteredToolIsClassified(t *testing.T) {
 	t.Parallel()
-	problems := classifyCorpusTools(registeredToolNames())
+	problems := classifyCorpusTools(dispatchableTools())
 	assert.Empty(t, problems, "every registered tool must be registered in corpusToolCases or "+
 		"nonCorpusTools (see docs/reference/corpus-tolerance-gate.md):\n  - %s",
 		strings.Join(problems, "\n  - "))
@@ -262,28 +262,13 @@ func TestCorpusTolerance_EveryRegisteredToolIsClassified(t *testing.T) {
 // registered name that neither table mentions.
 func TestCorpusTolerance_ClassifierRejectsAnUnclassifiedTool(t *testing.T) {
 	t.Parallel()
-	registered := registeredToolNames()
+	registered := dispatchableTools()
 	registered["scratch_tool_that_lacks_tolerance"] = true
 
 	problems := classifyCorpusTools(registered)
 	require.NotEmpty(t, problems, "a registered but unclassified tool must be reported")
 	require.Contains(t, strings.Join(problems, "\n"), "scratch_tool_that_lacks_tolerance",
 		"the report must name the offending tool, not just fail")
-}
-
-// registeredToolNames is every tool the executor can dispatch: the special
-// handlers and the convenience query handlers. It is read from the live
-// registries rather than a hand-kept list, so the coverage check cannot drift
-// from what the server actually serves.
-func registeredToolNames() map[string]bool {
-	names := make(map[string]bool, len(specialToolRegistry)+len(queryHandlerRegistry))
-	for name := range specialToolRegistry {
-		names[name] = true
-	}
-	for name := range queryHandlerRegistry {
-		names[name] = true
-	}
-	return names
 }
 
 // classifyCorpusTools returns one problem string per way the two registration

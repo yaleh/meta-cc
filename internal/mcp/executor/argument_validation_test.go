@@ -80,6 +80,11 @@ func TestExecuteTool_QuerySessionsRejectsInvalidOutputMode(t *testing.T) {
 // pipeline registry. DIR-079: schema/runtime drift historically produced
 // declared-but-ignored and executable-but-undeclared arguments (DIR-023/041/
 // 045/048); these gates pin both dispatch paths to the declared schema.
+//
+// It is read from the live registries rather than a hand-kept list, so both
+// the drift gates here and the corpus-tolerance coverage check cannot drift
+// from what the server actually serves. It is the single union helper for the
+// executor package; do not add a second, identically-shaped copy.
 func dispatchableTools() map[string]bool {
 	names := make(map[string]bool, len(specialToolRegistry)+len(queryHandlerRegistry))
 	for name := range specialToolRegistry {
