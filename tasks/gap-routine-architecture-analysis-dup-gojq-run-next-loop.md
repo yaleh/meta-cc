@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-gojq-run-next-loop
 title: "architecture-analysis: runJQQuery reimplements the gojq Run/Next/append
   loop that stream.Drain explicitly documents as 'the one place both engines'
   gojq Run/Next/limit loops live' "
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
