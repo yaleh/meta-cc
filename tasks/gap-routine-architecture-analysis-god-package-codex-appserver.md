@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-codex-appserver
 title: "architecture-analysis: archguard god-package flags
   internal/provider/codex/appserver with tooManyStructs: 20 non-test structs
   across 8 files (~1.4k non-test LOC), 12 of them wire-p"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
