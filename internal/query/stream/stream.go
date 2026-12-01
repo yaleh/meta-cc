@@ -17,9 +17,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/itchyny/gojq"
 
+	mcerrors "github.com/yaleh/meta-cc/internal/errors"
 	"github.com/yaleh/meta-cc/internal/parser"
 	"github.com/yaleh/meta-cc/internal/session"
 )
@@ -125,6 +127,34 @@ func ReadFile(filepath string, opts Options) ([]interface{}, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	return records, nil
+}
+
+// ReadJSONL parses in-memory JSONL data into one value per non-empty line.
+//
+// Unlike Scan/ReadFile it neither opens a file nor runs the session
+// normalizer: callers use it when records are already shaped (for example an
+// entries array re-encoded as JSONL for a jq post-filter) and only need the
+// values that a jq query runs against. Errors carry the same line-numbered
+// message as Scan and wrap mcerrors.ErrParseError.
+func ReadJSONL(jsonlData string) ([]interface{}, error) {
+	trimmed := strings.TrimSpace(jsonlData)
+	if trimmed == "" {
+		return nil, nil
+	}
+
+	lines := strings.Split(trimmed, "\n")
+	records := make([]interface{}, 0, len(lines))
+	for lineNum, line := range lines {
+		if line == "" {
+			continue
+		}
+		var value interface{}
+		if err := json.Unmarshal([]byte(line), &value); err != nil {
+			return nil, fmt.Errorf("invalid JSON at line %d: %w", lineNum+1, mcerrors.ErrParseError)
+		}
+		records = append(records, value)
 	}
 	return records, nil
 }

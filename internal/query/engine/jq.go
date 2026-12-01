@@ -8,6 +8,7 @@ import (
 	"github.com/itchyny/gojq"
 
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
+	"github.com/yaleh/meta-cc/internal/query/stream"
 )
 
 // ApplyJQFilter applies a jq expression to JSONL data.
@@ -23,7 +24,11 @@ func ApplyJQFilter(jsonlData string, jqExpr string) (string, error) {
 		return "", err
 	}
 
-	results, err := runJQQuery(query, records)
+	// The gojq run/next/append loop lives in the shared stream package so this
+	// entry point and both query engines cannot drift apart.
+	results, _, err := stream.Drain(query.Run(records), nil, 0, func(runErr error) error {
+		return runErr
+	})
 	if err != nil {
 		return "", err
 	}
@@ -57,43 +62,11 @@ func isLikelyQuoted(expr string) bool {
 		(strings.HasPrefix(expr, `"`) && strings.HasSuffix(expr, `"`))
 }
 
+// parseJSONLRecords parses in-memory JSONL through the shared stream scanner.
+// It stays a thin engine-local entry point so this package's tests can assert
+// the line-numbered error contract without importing the stream package.
 func parseJSONLRecords(jsonlData string) ([]interface{}, error) {
-	lines := strings.Split(strings.TrimSpace(jsonlData), "\n")
-	var records []interface{}
-
-	for lineNum, line := range lines {
-		if line == "" {
-			continue
-		}
-
-		var obj interface{}
-		if err := json.Unmarshal([]byte(line), &obj); err != nil {
-			return nil, fmt.Errorf("invalid JSON at line %d: %w", lineNum+1, mcerrors.ErrParseError)
-		}
-		records = append(records, obj)
-	}
-
-	return records, nil
-}
-
-func runJQQuery(query *gojq.Query, data []interface{}) ([]interface{}, error) {
-	var results []interface{}
-	iter := query.Run(data)
-
-	for {
-		value, ok := iter.Next()
-		if !ok {
-			break
-		}
-
-		if err, ok := value.(error); ok {
-			return nil, err
-		}
-
-		results = append(results, value)
-	}
-
-	return results, nil
+	return stream.ReadJSONL(jsonlData)
 }
 
 func encodeJQResults(results []interface{}) (string, error) {
