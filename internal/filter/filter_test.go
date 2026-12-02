@@ -298,3 +298,34 @@ func TestApplyWhere_MultipleConditions(t *testing.T) {
 		t.Errorf("Expected Bash tool with error status, got %s/%s", filtered[0].ToolName, filtered[0].Status)
 	}
 }
+
+// TestFilterSlice pins the behaviour of the single loop body shared by both
+// ApplyFilter dispatch branches: order is preserved, non-matching elements are
+// dropped, and no matches yields an empty (not nil-dereferenced) slice.
+func TestFilterSlice(t *testing.T) {
+	items := []int{1, 2, 3, 4, 5}
+	even := func(n int) bool { return n%2 == 0 }
+
+	got := filterSlice(items, even)
+	want := []int{2, 4}
+	if len(got) != len(want) {
+		t.Fatalf("Expected %d items, got %d: %v", len(want), len(got), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("item %d: expected %d, got %d", i, want[i], got[i])
+		}
+	}
+
+	// is to be generic across element types too.
+	entries := []types.SessionEntry{{UUID: "a", Type: "user"}, {UUID: "b", Type: "assistant"}}
+	users := filterSlice(entries, func(e types.SessionEntry) bool { return e.Type == "user" })
+	if len(users) != 1 || users[0].UUID != "a" {
+		t.Errorf("generic filtering over SessionEntry failed: %v", users)
+	}
+
+	none := filterSlice(items, func(int) bool { return false })
+	if len(none) != 0 {
+		t.Errorf("Expected 0 items when nothing matches, got %d", len(none))
+	}
+}

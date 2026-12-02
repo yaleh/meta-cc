@@ -71,16 +71,26 @@ func ApplyFilter(data interface{}, filter *Filter) interface{} {
 	}
 }
 
-func filterToolCalls(toolCalls []types.ToolCall, filter *Filter) []types.ToolCall {
-	var result []types.ToolCall
+// filterSlice is the single range/append filtering loop shared by every
+// ApplyFilter dispatch branch. Keeping one loop body here means the filtering
+// semantics (order preserved, non-matching elements dropped, nil on no match)
+// cannot drift between element types; callers supply only the predicate.
+func filterSlice[T any](items []T, keep func(T) bool) []T {
+	var result []T
 
-	for _, tc := range toolCalls {
-		if matchesToolCall(tc, filter) {
-			result = append(result, tc)
+	for _, item := range items {
+		if keep(item) {
+			result = append(result, item)
 		}
 	}
 
 	return result
+}
+
+func filterToolCalls(toolCalls []types.ToolCall, filter *Filter) []types.ToolCall {
+	return filterSlice(toolCalls, func(tc types.ToolCall) bool {
+		return matchesToolCall(tc, filter)
+	})
 }
 
 func matchesToolCall(tc types.ToolCall, filter *Filter) bool {
@@ -105,15 +115,9 @@ func matchesToolCall(tc types.ToolCall, filter *Filter) bool {
 }
 
 func filterSessionEntries(entries []types.SessionEntry, filter *Filter) []types.SessionEntry {
-	var result []types.SessionEntry
-
-	for _, entry := range entries {
-		if matchesSessionEntry(entry, filter) {
-			result = append(result, entry)
-		}
-	}
-
-	return result
+	return filterSlice(entries, func(entry types.SessionEntry) bool {
+		return matchesSessionEntry(entry, filter)
+	})
 }
 
 func matchesSessionEntry(entry types.SessionEntry, filter *Filter) bool {
