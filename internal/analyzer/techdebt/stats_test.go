@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/yaleh/meta-cc/internal/testutil"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -45,7 +46,7 @@ func TestTechDebtResultStats_OmitsHotspotFileList(t *testing.T) {
 	if !slices.Contains(stats.EstimatedFields, "open_issue_count") {
 		t.Errorf("expected stats EstimatedFields to contain open_issue_count, got %v", stats.EstimatedFields)
 	}
-	assertEstimatedJSONPathsExist(t, stats)
+	testutil.AssertEstimatedJSONPathsExist(t, stats)
 
 	data, err := json.Marshal(stats)
 	if err != nil {
