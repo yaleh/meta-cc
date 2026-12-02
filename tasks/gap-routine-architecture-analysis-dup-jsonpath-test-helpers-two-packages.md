@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages
 title: "architecture-analysis: Normalized-AST hash is identical for both helpers
   in two test packages: 21-line assertEstimatedJSONPathsExist + 35-line
   serializedPathExists (56 lines mainta"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
