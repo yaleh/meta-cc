@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/testutil"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -354,64 +355,6 @@ func TestMixedProvenanceJSONIncludesEstimatedFields(t *testing.T) {
 	}
 }
 
-func assertEstimatedJSONPathsExist(t *testing.T, value interface{}) {
-	t.Helper()
-	data, err := json.Marshal(value)
-	if err != nil {
-		t.Fatalf("marshal serialized output: %v", err)
-	}
-	var root map[string]interface{}
-	if err := json.Unmarshal(data, &root); err != nil {
-		t.Fatalf("decode serialized output: %v", err)
-	}
-	fields, _ := root["estimated_fields"].([]interface{})
-	for _, raw := range fields {
-		path, ok := raw.(string)
-		if !ok {
-			t.Fatalf("estimated_fields contains non-string %T", raw)
-		}
-		if !serializedPathExists(root, strings.Split(path, ".")) {
-			t.Errorf("estimated_fields path %q does not exist in serialized output: %s", path, data)
-		}
-	}
-}
-
-func serializedPathExists(value interface{}, path []string) bool {
-	if len(path) == 0 {
-		return true
-	}
-	switch current := value.(type) {
-	case map[string]interface{}:
-		if path[0] == "*" {
-			if len(current) == 0 {
-				return false
-			}
-			for _, child := range current {
-				if !serializedPathExists(child, path[1:]) {
-					return false
-				}
-			}
-			return true
-		}
-		child, ok := current[path[0]]
-		return ok && serializedPathExists(child, path[1:])
-	case []interface{}:
-		if len(current) == 0 {
-			return false
-		}
-		if path[0] == "*" {
-			path = path[1:]
-		}
-		for _, child := range current {
-			if !serializedPathExists(child, path) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
 func TestEstimatedFieldsPathsExistInRuntimeJSON(t *testing.T) {
 	calls := []types.ToolCall{{ToolName: "Read", Status: "error", Error: "not found"}, {ToolName: "Read", Status: "success"}}
 	quality, _ := QualityScan(nil, calls)
@@ -439,7 +382,7 @@ func TestEstimatedFieldsPathsExistInRuntimeJSON(t *testing.T) {
 		"errors": errors, "error_stats": errorStats, "work": work,
 		"edit_sequences": edit, "edit_sequences_empty": emptyEdit,
 	} {
-		t.Run(name, func(t *testing.T) { assertEstimatedJSONPathsExist(t, value) })
+		t.Run(name, func(t *testing.T) { testutil.AssertEstimatedJSONPathsExist(t, value) })
 	}
 }
 
@@ -487,7 +430,7 @@ func TestEditSequencesEstimatedFieldsMatchConcreteJSONShapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assertEstimatedJSONPathsExist(t, tc.result)
+			testutil.AssertEstimatedJSONPathsExist(t, tc.result)
 			for _, path := range tc.want {
 				if !slices.Contains(tc.result.EstimatedFields, path) {
 					t.Errorf("EstimatedFields = %v, want %q", tc.result.EstimatedFields, path)
@@ -517,10 +460,10 @@ func TestTechDebtEstimatedPathsExistForResultMergeAndStatsJSON(t *testing.T) {
 	merged := MergeTechDebtResults(session, source, DataSourceMeasured)
 	stats := TechDebtResultStats(merged)
 
-	assertEstimatedJSONPathsExist(t, session)
-	assertEstimatedJSONPathsExist(t, source)
-	assertEstimatedJSONPathsExist(t, merged)
-	assertEstimatedJSONPathsExist(t, stats)
+	testutil.AssertEstimatedJSONPathsExist(t, session)
+	testutil.AssertEstimatedJSONPathsExist(t, source)
+	testutil.AssertEstimatedJSONPathsExist(t, merged)
+	testutil.AssertEstimatedJSONPathsExist(t, stats)
 
 	wantStats := []string{"open_issue_count", "markers", "marker_count", "hotspot_file_count"}
 	for _, field := range wantStats {
