@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/config"
+	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
 // mcpManifestFile models the two shapes a shipped MCP manifest can take:
@@ -39,7 +40,7 @@ func (m mcpManifestFile) server(t *testing.T, path string) mcpServerEntry {
 // host that launched it. A drift here silently revives the "Codex session
 // sees only Claude history" defect.
 func TestPackagedManifestsInjectHostMarker(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 
 	tests := []struct {
 		manifest string
