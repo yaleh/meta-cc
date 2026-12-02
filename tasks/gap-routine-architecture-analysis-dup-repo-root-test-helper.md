@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-repo-root-test-helper
 title: "architecture-analysis: Both 15-line helpers resolve the repo root with
   the same body (os.Getwd -> filepath.Abs(../..) -> os.Stat(go.mod)); only the
   error text differs, and they are"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
