@@ -38,15 +38,23 @@ Extract both helpers into a shared internal/testutil package and have provenance
 - statement: 修复后 `<none>` 不再以同一 subject 复发（同 concept_key 的后续记录数应为 0）
 - recorded_at: 2026-12-02T00:25:07.276Z
 
+## Evidence
+- 复核 + 处置：两份实现逐行相同。已抽到共享包 `internal/testutil/jsonpath.go`（导出 `AssertEstimatedJSONPathsExist` / `SerializedPathExists`），`internal/analyzer/provenance_enforcement_test.go`、`internal/analyzer/techdebt/testutil_test.go` 删除本地副本，调用方改为共享实现（`techdebt/stats_test.go` 是同一 helper 的既有调用点，一并更新）。
+- `grep -rniE '^func (assertEstimatedJSONPathsExist|serializedPathExists)\(' --include=*.go .` → 恰好各 1 处定义：`internal/testutil/jsonpath.go:14`（AssertEstimatedJSONPathsExist）、`internal/testutil/jsonpath.go:39`（SerializedPathExists）。
+- `go test ./internal/analyzer/... ./internal/testutil/...` → 全部 `ok`（2026-12-02，go1.24.9）。
+- 该轴仍暗,理由:该任务是测试辅助函数去重，不产生架构层 L_D/L_G 读数。
+
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-jsonpath-test-helpers-two-packages`（routine `architecture-analysis`，runId `architecture-analysis-1796171107276`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-jsonpath-test-helpers-two-packages`（routine `architecture-analysis`，runId `architecture-analysis-1796171107276`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
 - `internal/analyzer/provenance_enforcement_test.go`
 - `internal/analyzer/techdebt/testutil_test.go`
+- `internal/analyzer/techdebt/stats_test.go`
+- `internal/testutil/jsonpath.go`
 - `tasks/gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages.md`
