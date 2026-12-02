@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-filter-typed-collection-loops
 title: "architecture-analysis: The two 11-line range/append loops are
   structurally identical modulo element type (types.ToolCall vs
   types.SessionEntry), so filtering semantics can diverge "
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
