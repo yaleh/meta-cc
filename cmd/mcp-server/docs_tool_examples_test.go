@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/mcp/tools"
+	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
 var removedToolNames = []string{
@@ -42,22 +43,6 @@ var legacyAllowedDocs = map[string]string{
 	"docs/examples/multi-file-jsonl-queries.md": "historical session-record fixtures",
 }
 
-func docsRepoRoot(t *testing.T) string {
-	t.Helper()
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("os.Getwd: %v", err)
-	}
-	root, err := filepath.Abs(filepath.Join(wd, "..", ".."))
-	if err != nil {
-		t.Fatalf("resolving repo root: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		t.Fatalf("repo root has no go.mod (from %s): %v", wd, err)
-	}
-	return root
-}
-
 func normativeDocFiles(t *testing.T, root string) []string {
 	t.Helper()
 	var files []string
@@ -80,7 +65,7 @@ func normativeDocFiles(t *testing.T, root string) []string {
 // removed tool name without being explicitly labeled migration/historical
 // material.
 func TestNormativeDocsKeepRemovedToolsOutOfCurrentGuidance(t *testing.T) {
-	root := docsRepoRoot(t)
+	root := testutil.RepoRoot(t)
 	for _, rel := range normativeDocFiles(t, root) {
 		body, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
@@ -115,7 +100,7 @@ var mcpToolCallPatterns = []*regexp.Regexp{
 // against the live tool schemas, so docs cannot drift back to any removed
 // tool, not just the four names hard-listed above.
 func TestNormativeDocExamplesOnlyCallRegisteredTools(t *testing.T) {
-	root := docsRepoRoot(t)
+	root := testutil.RepoRoot(t)
 	index := tools.BuildToolSchemaIndex()
 	for _, rel := range normativeDocFiles(t, root) {
 		if _, allowed := legacyAllowedDocs[rel]; allowed {

@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
 // docScope labels a markdown file for the current-doc contract.
@@ -381,7 +383,7 @@ func brokenRelativeLinks(baseDir, content string) []brokenLink {
 // examples may call a tool removed from the registry (AC: a removed-tool
 // invocation added to a current guide or example fails).
 func TestCurrentDocsDoNotInvokeRemovedTools(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	for _, rel := range currentMarkdownFiles(t, root) {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
@@ -403,7 +405,7 @@ func TestCurrentDocsDoNotInvokeRemovedTools(t *testing.T) {
 // page must be at or above the go.mod baseline (AC: a documented Go
 // prerequisite below the baseline is detected).
 func TestCurrentDocsGoVersionAtLeastBaseline(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	baseMajor, baseMinor := goModBaseline(t, root)
 	for _, rel := range currentMarkdownFiles(t, root) {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
@@ -424,7 +426,7 @@ func TestCurrentDocsGoVersionAtLeastBaseline(t *testing.T) {
 // index/navigation pages and in every current docs/guides/*.md page must
 // resolve (AC: a broken relative link in a current index or guide is detected).
 func TestCurrentNavigationLinksResolve(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	files := linkCheckedFiles(t, root)
 	if guides := currentGuideDocs(t, root); len(guides) == 0 {
 		t.Fatal("no current docs/guides/*.md pages resolved — the guide link check would silently cover nothing")
@@ -551,7 +553,7 @@ func TestRemovedToolInvocationNestedFence(t *testing.T) {
 // TestCurrentGuideDocs locks in the DIR-078 audit fix (R3): the link gate covers
 // every current docs/guides/*.md page, while migration guides stay excluded.
 func TestCurrentGuideDocs(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	guides := currentGuideDocs(t, root)
 	if len(guides) < 5 {
 		t.Fatalf("expected the current guide surface to be sizeable, got %d: %v", len(guides), guides)

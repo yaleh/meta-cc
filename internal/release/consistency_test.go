@@ -20,26 +20,9 @@ import (
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/mcp/tools"
+	"github.com/yaleh/meta-cc/internal/testutil"
 	"github.com/yaleh/meta-cc/internal/version"
 )
-
-// repoRoot resolves the repository root relative to this package's directory
-// (internal/release), so the test works regardless of the caller's cwd.
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("os.Getwd: %v", err)
-	}
-	root, err := filepath.Abs(filepath.Join(wd, "..", ".."))
-	if err != nil {
-		t.Fatalf("resolving repo root: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		t.Fatalf("could not locate repo root (no go.mod) starting from %s: %v", wd, err)
-	}
-	return root
-}
 
 type marketplaceFile struct {
 	Plugins []struct {
@@ -69,7 +52,7 @@ func readJSON(t *testing.T, path string, v interface{}) {
 // the canonical release version (AC: "Every shipped Claude/Codex/server
 // version surface agrees with that source").
 func TestPluginManifestVersionsMatchReleaseVersion(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	want := version.Version
 
 	var rootMarketplace marketplaceFile
@@ -182,7 +165,7 @@ var currentToolCountDocs = []docToolCountCheck{
 // count"). The count is never hardcoded here as an independent constant;
 // it is always read from the actual tool registry.
 func TestAdvertisedToolCountMatchesRegisteredTools(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	actual := len(tools.GetToolDefinitions())
 	if actual == 0 {
 		t.Fatal("tools.GetToolDefinitions() returned 0 tools — registry looks broken")
@@ -250,7 +233,7 @@ func liveToolNames(t *testing.T) map[string]bool {
 // inside descriptions are deliberately ignored — only line-leading tool
 // bullets are matched.
 func TestFeatureCatalogMatchesLiveToolRegistry(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	live := liveToolNames(t)
 
 	data, err := os.ReadFile(filepath.Join(root, "docs/reference/features.md"))
@@ -300,7 +283,7 @@ func TestFeatureCatalogMatchesLiveToolRegistry(t *testing.T) {
 // + N two-stage + N analysis + N cleanup" sums to the live registered tool
 // count, so the overview arithmetic cannot silently drift (DIR-074).
 func TestReadmeCategoryBreakdownSumsToLiveCount(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 	actual := len(tools.GetToolDefinitions())
 
 	data, err := os.ReadFile(filepath.Join(root, "README.md"))
@@ -335,7 +318,7 @@ func TestReadmeCategoryBreakdownSumsToLiveCount(t *testing.T) {
 // README.md states the same major.minor toolchain as the go directive in
 // go.mod, so the documented requirement cannot silently drift (DIR-074).
 func TestReadmeGoRequirementMatchesGoMod(t *testing.T) {
-	root := repoRoot(t)
+	root := testutil.RepoRoot(t)
 
 	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
