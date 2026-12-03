@@ -47,12 +47,12 @@ Extract a shared provenance.Envelope struct (DataSource, EstimatedFields, Warnin
 - recorded_at: 2026-12-03T00:25:19.470Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-provenance-result-envelope`（routine `architecture-analysis`，runId `architecture-analysis-1796257519470`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-provenance-result-envelope`（routine `architecture-analysis`，runId `architecture-analysis-1796257519470`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
 - `internal/analyzer/bugs/bugs_analysis.go`
@@ -60,8 +60,16 @@ Extract a shared provenance.Envelope struct (DataSource, EstimatedFields, Warnin
 - `internal/analyzer/quality/quality_analysis.go`
 - `internal/analyzer/techdebt/tech_debt.go`
 - `internal/analyzer/techdebt/stats.go`
+- `internal/analyzer/techdebt/result_merge.go`
 - `internal/analyzer/timeline/timeline.go`
 - `internal/analyzer/editseq/edit_sequences.go`
 - `internal/analyzer/workpatterns/work_patterns.go`
+- `internal/analyzer/data_source.go`
+- `internal/analyzer/provenance/envelope.go`
+- `internal/analyzer/provenance_enforcement_test.go`
+- `internal/analyzer/techdebt/result_merge_test.go`
 - `internal/analysis/bugs.go`
 - `tasks/gap-routine-architecture-analysis-dup-provenance-result-envelope.md`
+
+## Dark Axis
+- 该轴仍暗,理由:本任务只做结构去重（12 处 provenance 定义收敛为 1 处），不产出 L_D/L_G 数值读数；验证走 go build ./...、go test ./internal/... 与 JSON golden 断言。
