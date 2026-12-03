@@ -77,12 +77,9 @@ const (
 // Provenance follows ADR-007: access events and counts are observed, while
 // file/document roles, pattern hints, and gap signals use threshold heuristics.
 type EditSequencesResult struct {
-	Files           map[string]FileEditSequence `json:"files"`
-	Summary         EditSequenceSummary         `json:"summary"`
-	DataSource      provenance.DataSource       `json:"data_source"`
-	EstimatedFields []string                    `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	Files   map[string]FileEditSequence `json:"files"`
+	Summary EditSequenceSummary         `json:"summary"`
+	provenance.Envelope
 	// Resolution maps every queried path to its outcome, so a caller can tell an
 	// unreadable input apart from a readable one with no events without having
 	// to infer it from an empty Files map. Always serialized.
@@ -244,8 +241,10 @@ func groupFileEvents(toolCalls []types.ToolCall, fileSet map[string]bool, uuidTo
 // newEditSequencesResult builds the result shell with every map non-nil.
 func newEditSequencesResult(numFiles int) EditSequencesResult {
 	return EditSequencesResult{
-		Files:      make(map[string]FileEditSequence),
-		DataSource: provenance.DataSourceMeasured,
+		Files: make(map[string]FileEditSequence),
+		Envelope: provenance.Envelope{
+			DataSource: provenance.DataSourceMeasured,
+		},
 		Summary: EditSequenceSummary{
 			PatternDistribution: map[string]int{"A": 0, "B": 0, "C": 0},
 		},

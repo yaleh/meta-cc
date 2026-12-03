@@ -55,13 +55,10 @@ type FileDebt struct {
 // is heuristic (error call with no subsequent success for the same tool), so
 // session-scan results carry EstimatedFields ["open_issues"].
 type TechDebtResult struct {
-	Markers         []MarkerCount         `json:"markers"`
-	HotspotFiles    []FileDebt            `json:"hotspot_files"`
-	OpenIssues      int                   `json:"open_issues"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	Markers      []MarkerCount `json:"markers"`
+	HotspotFiles []FileDebt    `json:"hotspot_files"`
+	OpenIssues   int           `json:"open_issues"`
+	provenance.Envelope
 }
 
 // scannerToolNames is the set of tool names whose Output we scan for markers.

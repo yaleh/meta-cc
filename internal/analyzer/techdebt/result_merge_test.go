@@ -20,7 +20,7 @@ func TestMergeTechDebtResults(t *testing.T) {
 			{File: "b.go", MarkerCount: 1, Provenance: ProvenanceSession},
 		},
 		OpenIssues: 2,
-		DataSource: provenance.DataSourceMeasured,
+		Envelope:   provenance.Envelope{DataSource: provenance.DataSourceMeasured},
 	}
 	b := &TechDebtResult{
 		Markers: []MarkerCount{{Label: "TODO", Count: 1}, {Label: "HACK", Count: 4}},
@@ -29,7 +29,7 @@ func TestMergeTechDebtResults(t *testing.T) {
 			{File: "c.go", MarkerCount: 4, Provenance: ProvenanceSource},
 		},
 		OpenIssues: 1,
-		DataSource: provenance.DataSourceMeasured,
+		Envelope:   provenance.Envelope{DataSource: provenance.DataSourceMeasured},
 	}
 
 	merged := MergeTechDebtResults(a, b, provenance.DataSourceMeasured)

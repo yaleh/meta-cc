@@ -21,27 +21,21 @@ type TimelineEvent struct {
 // DataSource is always "measured": Events are parsed directly from session
 // entries with no heuristic inference.
 type TimelineResult struct {
-	Events          []TimelineEvent       `json:"events"`
-	TotalSpan       string                `json:"total_span"`
-	Truncated       bool                  `json:"truncated,omitempty"`
-	TotalEvents     int                   `json:"total_events,omitempty"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	Events      []TimelineEvent `json:"events"`
+	TotalSpan   string          `json:"total_span"`
+	Truncated   bool            `json:"truncated,omitempty"`
+	TotalEvents int             `json:"total_events,omitempty"`
+	provenance.Envelope
 }
 
 // TimelineStats holds aggregate statistics for a set of session entries.
 // DataSource is always "measured": all fields aggregate observable entries
 // and timestamps directly (ADR-007).
 type TimelineStats struct {
-	TotalEntries    int                   `json:"total_entries"`
-	TimeRange       *TimeRange            `json:"time_range,omitempty"`
-	EventTypeCounts map[string]int        `json:"event_type_counts"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	TotalEntries    int            `json:"total_entries"`
+	TimeRange       *TimeRange     `json:"time_range,omitempty"`
+	EventTypeCounts map[string]int `json:"event_type_counts"`
+	provenance.Envelope
 }
 
 // TimeRange holds the first and last timestamps plus a human-readable span.
@@ -93,7 +87,7 @@ func formatSpan(d time.Duration) string {
 // GetTimeline converts session entries to a sorted, merged timeline.
 func GetTimeline(entries []types.SessionEntry, limit int) (*TimelineResult, error) {
 	if len(entries) == 0 {
-		return &TimelineResult{Events: []TimelineEvent{}, TotalSpan: "0s", DataSource: provenance.DataSourceMeasured}, nil
+		return &TimelineResult{Events: []TimelineEvent{}, TotalSpan: "0s", Envelope: provenance.Envelope{DataSource: provenance.DataSourceMeasured}}, nil
 	}
 
 	// Convert to events and sort by timestamp.
@@ -157,7 +151,7 @@ func GetTimeline(entries []types.SessionEntry, limit int) (*TimelineResult, erro
 		span = formatSpan(last.Sub(first))
 	}
 
-	result := &TimelineResult{Events: merged, TotalSpan: span, DataSource: provenance.DataSourceMeasured}
+	result := &TimelineResult{Events: merged, TotalSpan: span, Envelope: provenance.Envelope{DataSource: provenance.DataSourceMeasured}}
 	if truncated {
 		result.Truncated = true
 		result.TotalEvents = totalMerged
@@ -169,7 +163,7 @@ func GetTimeline(entries []types.SessionEntry, limit int) (*TimelineResult, erro
 func GetTimelineStats(entries []types.SessionEntry) *TimelineStats {
 	counts := map[string]int{}
 	if len(entries) == 0 {
-		return &TimelineStats{TotalEntries: 0, EventTypeCounts: counts, DataSource: provenance.DataSourceMeasured}
+		return &TimelineStats{TotalEntries: 0, EventTypeCounts: counts, Envelope: provenance.Envelope{DataSource: provenance.DataSourceMeasured}}
 	}
 
 	var earliest, latest time.Time
@@ -188,7 +182,7 @@ func GetTimelineStats(entries []types.SessionEntry) *TimelineStats {
 		}
 	}
 
-	stats := &TimelineStats{TotalEntries: len(entries), EventTypeCounts: counts, DataSource: provenance.DataSourceMeasured}
+	stats := &TimelineStats{TotalEntries: len(entries), EventTypeCounts: counts, Envelope: provenance.Envelope{DataSource: provenance.DataSourceMeasured}}
 	if !earliest.IsZero() {
 		stats.TimeRange = &TimeRange{
 			From: earliest.UTC().Format(time.RFC3339),

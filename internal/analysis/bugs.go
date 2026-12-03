@@ -78,12 +78,9 @@ type bugAnalysisView struct {
 	UnfixedErrors int              `json:"unfixed_errors"`
 	// TotalPatterns counts every pattern found, before max_patterns clipped the
 	// list; TruncatedPatterns reports how many were dropped.
-	TotalPatterns     int                 `json:"total_patterns"`
-	TruncatedPatterns int                 `json:"truncated_patterns,omitempty"`
-	DataSource        analyzer.DataSource `json:"data_source"`
-	EstimatedFields   []string            `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	TotalPatterns     int `json:"total_patterns"`
+	TruncatedPatterns int `json:"truncated_patterns,omitempty"`
+	analyzer.Envelope
 }
 
 // AnalyzeBugs implements the analyze_bugs MCP tool.
@@ -147,14 +144,16 @@ func shapeBugAnalysis(result *analyzer.BugAnalysisResult, entries []types.Sessio
 	examples := collectBugExamples(entries, toolCalls, perPattern)
 
 	view := bugAnalysisView{
-		Patterns:        make([]bugPatternView, 0, len(kept)),
-		TotalPairs:      result.TotalPairs,
-		TotalErrors:     result.TotalErrors,
-		UnfixedErrors:   result.UnfixedErrors,
-		TotalPatterns:   len(patterns),
-		DataSource:      result.DataSource,
-		EstimatedFields: result.EstimatedFields,
-		Warnings:        result.Warnings,
+		Patterns:      make([]bugPatternView, 0, len(kept)),
+		TotalPairs:    result.TotalPairs,
+		TotalErrors:   result.TotalErrors,
+		UnfixedErrors: result.UnfixedErrors,
+		TotalPatterns: len(patterns),
+		Envelope: analyzer.Envelope{
+			DataSource:      result.DataSource,
+			EstimatedFields: result.EstimatedFields,
+			Warnings:        result.Warnings,
+		},
 	}
 	if dropped := len(patterns) - len(kept); dropped > 0 {
 		view.TruncatedPatterns = dropped

@@ -31,11 +31,13 @@ func buildTechDebtResult(labelCounts map[string]int, fileDebt map[string]FileDeb
 	})
 
 	return &TechDebtResult{
-		Markers:         markers,
-		HotspotFiles:    hotspots,
-		OpenIssues:      openIssues,
-		DataSource:      source,
-		EstimatedFields: estimatedFields,
+		Markers:      markers,
+		HotspotFiles: hotspots,
+		OpenIssues:   openIssues,
+		Envelope: provenance.Envelope{
+			DataSource:      source,
+			EstimatedFields: estimatedFields,
+		},
 	}
 }
 

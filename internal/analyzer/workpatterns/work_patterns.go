@@ -23,21 +23,18 @@ type ToolCount struct {
 // (file-path changes within a 5-minute window), so results carry
 // EstimatedFields ["context_switches"].
 type WorkPatternsResult struct {
-	ToolFrequency   []ToolCount           `json:"tool_frequency"`
-	HourlyActivity  [24]int               `json:"hourly_activity"`
-	ContextSwitches int                   `json:"context_switches"`
-	PeakHour        int                   `json:"peak_hour"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	ToolFrequency   []ToolCount `json:"tool_frequency"`
+	HourlyActivity  [24]int     `json:"hourly_activity"`
+	ContextSwitches int         `json:"context_switches"`
+	PeakHour        int         `json:"peak_hour"`
+	provenance.Envelope
 }
 
 // GetWorkPatterns analyzes work patterns from session entries and tool calls
 func GetWorkPatterns(entries []types.SessionEntry, toolCalls []types.ToolCall) (*WorkPatternsResult, error) {
 	// ContextSwitches is heuristic, so it is surfaced in EstimatedFields
 	// (ADR-007) even though the dominant provenance is measured.
-	result := &WorkPatternsResult{DataSource: provenance.DataSourceMeasured, EstimatedFields: []string{"context_switches"}}
+	result := &WorkPatternsResult{Envelope: provenance.Envelope{DataSource: provenance.DataSourceMeasured, EstimatedFields: []string{"context_switches"}}}
 
 	// 1. Count tool frequency
 	freqMap := make(map[string]int)

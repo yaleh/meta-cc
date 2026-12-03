@@ -11,6 +11,12 @@ import "github.com/yaleh/meta-cc/internal/analyzer/provenance"
 // analyzer.DataSource API.
 type DataSource = provenance.DataSource
 
+// Envelope is the shared ADR-007 provenance block (DataSource,
+// EstimatedFields, Warnings) embedded anonymously by every analysis result.
+// The alias preserves the facade API while the type lives in the provenance
+// subpackage.
+type Envelope = provenance.Envelope
+
 const (
 	// DataSourceMeasured indicates the value was computed by directly counting
 	// or aggregating observable events from the session trace (tool calls,

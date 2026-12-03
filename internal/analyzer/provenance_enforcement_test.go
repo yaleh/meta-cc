@@ -114,6 +114,12 @@ func governedResultStructs(t *testing.T) map[string]*ast.StructType {
 
 func validateProvenanceStruct(name string, structType *ast.StructType) error {
 	for _, field := range structType.Fields.List {
+		if len(field.Names) == 0 && isEnvelopeType(field.Type) {
+			// The shared provenance.Envelope supplies DataSource (and the rest
+			// of the ADR-007 block) through anonymous embedding; its own shape
+			// is pinned by TestProvenanceEnvelopeJSONContract.
+			return nil
+		}
 		if len(field.Names) != 1 || field.Names[0].Name != "DataSource" {
 			continue
 		}
@@ -152,6 +158,19 @@ func isDataSourceType(expr ast.Expr) bool {
 type provenanceViolation struct{ message string }
 
 func (e *provenanceViolation) Error() string { return "ADR-007 violation: " + e.message }
+
+// isEnvelopeType accepts the embedded ADR-007 provenance block written either
+// as the bare Envelope identifier (facade package) or a provenance.Envelope
+// selector (domain subpackages).
+func isEnvelopeType(expr ast.Expr) bool {
+	switch t := expr.(type) {
+	case *ast.Ident:
+		return t.Name == "Envelope"
+	case *ast.SelectorExpr:
+		return t.Sel.Name == "Envelope"
+	}
+	return false
+}
 
 // TestProvenanceConvention_DiscoversNewResultOmissions is the regression proof
 // for the audit finding: a newly declared exported result is discovered from
@@ -192,6 +211,11 @@ func TestProvenanceConvention_EstimatedFieldsField(t *testing.T) {
 
 func validateEstimatedFieldsStruct(name string, structType *ast.StructType) error {
 	for _, field := range structType.Fields.List {
+		if len(field.Names) == 0 && isEnvelopeType(field.Type) {
+			// The embedded provenance.Envelope owns EstimatedFields, so the
+			// result advertises the same optional field through promotion.
+			return nil
+		}
 		if len(field.Names) != 1 || field.Names[0].Name != "EstimatedFields" {
 			continue
 		}
@@ -258,15 +282,10 @@ func TestGetTechDebt_SurfacesEstimatedOpenIssues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal source result: %v", err)
 	}
-	var decoded struct {
-		EstimatedFields []string `json:"estimated_fields"`
-	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatalf("unmarshal source result: %v", err)
-	}
+	estimatedFields := jsonStringSlice(t, data, "estimated_fields")
 	for _, field := range []string{"markers", "hotspot_files"} {
-		if !slices.Contains(decoded.EstimatedFields, field) {
-			t.Errorf("source JSON estimated_fields = %v, want it to contain %q; JSON: %s", decoded.EstimatedFields, field, data)
+		if !slices.Contains(estimatedFields, field) {
+			t.Errorf("source JSON estimated_fields = %v, want it to contain %q; JSON: %s", estimatedFields, field, data)
 		}
 	}
 }
@@ -332,9 +351,9 @@ func TestMixedProvenanceJSONIncludesEstimatedFields(t *testing.T) {
 		value interface{}
 		want  []string
 	}{
-		{"quality", QualityScanResult{DataSource: DataSourceMeasured, EstimatedFields: []string{"dimensions"}}, []string{"dimensions"}},
-		{"bugs", BugAnalysisResult{DataSource: DataSourceMeasured, EstimatedFields: []string{"patterns", "total_pairs", "unfixed_errors"}}, []string{"patterns", "total_pairs", "unfixed_errors"}},
-		{"bug_stats", BugAnalysisStats{DataSource: DataSourceMeasured, EstimatedFields: []string{"patterns", "total_pairs", "total_patterns", "unfixed_errors"}}, []string{"patterns", "total_pairs", "total_patterns", "unfixed_errors"}},
+		{"quality", QualityScanResult{Envelope: Envelope{DataSource: DataSourceMeasured, EstimatedFields: []string{"dimensions"}}}, []string{"dimensions"}},
+		{"bugs", BugAnalysisResult{Envelope: Envelope{DataSource: DataSourceMeasured, EstimatedFields: []string{"patterns", "total_pairs", "unfixed_errors"}}}, []string{"patterns", "total_pairs", "unfixed_errors"}},
+		{"bug_stats", BugAnalysisStats{Envelope: Envelope{DataSource: DataSourceMeasured, EstimatedFields: []string{"patterns", "total_pairs", "total_patterns", "unfixed_errors"}}}, []string{"patterns", "total_pairs", "total_patterns", "unfixed_errors"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -342,14 +361,8 @@ func TestMixedProvenanceJSONIncludesEstimatedFields(t *testing.T) {
 			if err != nil {
 				t.Fatalf("marshal: %v", err)
 			}
-			var decoded struct {
-				EstimatedFields []string `json:"estimated_fields"`
-			}
-			if err := json.Unmarshal(data, &decoded); err != nil {
-				t.Fatalf("unmarshal: %v", err)
-			}
-			if !reflect.DeepEqual(decoded.EstimatedFields, tc.want) {
-				t.Errorf("estimated_fields = %v, want %v; JSON: %s", decoded.EstimatedFields, tc.want, data)
+			if !reflect.DeepEqual(jsonStringSlice(t, data, "estimated_fields"), tc.want) {
+				t.Errorf("estimated_fields = %v, want %v; JSON: %s", jsonStringSlice(t, data, "estimated_fields"), tc.want, data)
 			}
 		})
 	}
@@ -475,5 +488,79 @@ func TestTechDebtEstimatedPathsExistForResultMergeAndStatsJSON(t *testing.T) {
 		if slices.Contains(stats.EstimatedFields, stale) {
 			t.Errorf("TechDebtStats.EstimatedFields retains result-only path %q: %v", stale, stats.EstimatedFields)
 		}
+	}
+}
+
+// jsonStringSlice decodes the named top-level JSON field as a []string. It
+// exists so the provenance tests never declare their own estimated-fields
+// struct: the ADR-007 block should have exactly one definition,
+// provenance.Envelope.
+func jsonStringSlice(t *testing.T, data []byte, field string) []string {
+	t.Helper()
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(data, &root); err != nil {
+		t.Fatalf("unmarshal result: %v", err)
+	}
+	raw, ok := root[field]
+	if !ok {
+		return nil
+	}
+	var out []string
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("unmarshal %s: %v", field, err)
+	}
+	return out
+}
+
+// TestProvenanceEnvelopeJSONContract pins the flattened ADR-007 JSON contract
+// on representative full analyses: embedding provenance.Envelope anonymously
+// must keep data_source, estimated_fields, and warnings at the result's top
+// level (never nested under an "Envelope" key), exactly as the hand-written
+// fields did before the extraction.
+func TestProvenanceEnvelopeJSONContract(t *testing.T) {
+	toolCalls := []types.ToolCall{
+		{ToolName: "Bash", Status: "error", Error: "failed"},
+		{ToolName: "Bash", Status: "success"},
+	}
+	bugs, err := AnalyzeBugs(nil, toolCalls, 1)
+	if err != nil {
+		t.Fatalf("AnalyzeBugs: %v", err)
+	}
+	bugs.Warnings = []string{"skipped unreadable.jsonl"}
+
+	timeline, err := GetTimeline(nil, 0)
+	if err != nil {
+		t.Fatalf("GetTimeline: %v", err)
+	}
+	timeline.EstimatedFields = []string{"events"}
+	timeline.Warnings = []string{"skipped unreadable.jsonl"}
+
+	cases := map[string]interface{}{"analyze_bugs": bugs, "get_timeline": timeline}
+	for name, value := range cases {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(value)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			var root map[string]json.RawMessage
+			if err := json.Unmarshal(data, &root); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			for _, key := range []string{"data_source", "estimated_fields", "warnings"} {
+				if _, ok := root[key]; !ok {
+					t.Errorf("top-level JSON key %q missing; JSON: %s", key, data)
+				}
+			}
+			if _, nested := root["Envelope"]; nested {
+				t.Errorf("provenance block nested under Envelope instead of flattened; JSON: %s", data)
+			}
+			var dataSource string
+			if err := json.Unmarshal(root["data_source"], &dataSource); err != nil {
+				t.Fatalf("unmarshal data_source: %v", err)
+			}
+			if dataSource != string(DataSourceMeasured) {
+				t.Errorf("data_source = %q, want %q", dataSource, DataSourceMeasured)
+			}
+		})
 	}
 }

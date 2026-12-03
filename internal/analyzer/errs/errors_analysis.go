@@ -28,14 +28,11 @@ type ErrorTypeGroup struct {
 // ADR-007: counts and examples are observed, while ByType uses normalized
 // signatures and human-readable classification heuristics.
 type ErrorAnalysisResult struct {
-	TimeRange       types.TimeRange       `json:"time_range"`
-	TotalErrors     int                   `json:"total_errors"`
-	ByTool          []ToolErrorGroup      `json:"by_tool"`
-	ByType          []ErrorTypeGroup      `json:"by_type"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	TimeRange   types.TimeRange  `json:"time_range"`
+	TotalErrors int              `json:"total_errors"`
+	ByTool      []ToolErrorGroup `json:"by_tool"`
+	ByType      []ErrorTypeGroup `json:"by_type"`
+	provenance.Envelope
 }
 
 // entryTimeRange computes the RFC3339 start/end of the entries' timestamps.
@@ -112,8 +109,10 @@ func scanErrors(toolCalls []types.ToolCall, onError func(tc types.ToolCall, labe
 // limit controls the maximum number of example messages per group (0 = no limit).
 func AnalyzeErrors(entries []types.SessionEntry, toolCalls []types.ToolCall, limit int) (*ErrorAnalysisResult, error) {
 	result := &ErrorAnalysisResult{
-		DataSource:      provenance.DataSourceMeasured,
-		EstimatedFields: []string{"by_type"},
+		Envelope: provenance.Envelope{
+			DataSource:      provenance.DataSourceMeasured,
+			EstimatedFields: []string{"by_type"},
+		},
 	}
 
 	result.TimeRange = entryTimeRange(entries)
@@ -182,14 +181,11 @@ type ErrorTypeCount struct {
 // by_type[].examples full-text arrays that make AnalyzeErrors's own output
 // unbounded (DIR-042).
 type ErrorAnalysisStats struct {
-	TimeRange       types.TimeRange       `json:"time_range"`
-	TotalErrors     int                   `json:"total_errors"`
-	ByTool          []ToolErrorCount      `json:"by_tool"`
-	ByType          []ErrorTypeCount      `json:"by_type"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	TimeRange   types.TimeRange  `json:"time_range"`
+	TotalErrors int              `json:"total_errors"`
+	ByTool      []ToolErrorCount `json:"by_tool"`
+	ByType      []ErrorTypeCount `json:"by_type"`
+	provenance.Envelope
 }
 
 // AnalyzeErrorsStats computes the same tool/type error groupings as
@@ -198,8 +194,10 @@ type ErrorAnalysisStats struct {
 // are.
 func AnalyzeErrorsStats(entries []types.SessionEntry, toolCalls []types.ToolCall) (*ErrorAnalysisStats, error) {
 	result := &ErrorAnalysisStats{
-		DataSource:      provenance.DataSourceMeasured,
-		EstimatedFields: []string{"by_type"},
+		Envelope: provenance.Envelope{
+			DataSource:      provenance.DataSourceMeasured,
+			EstimatedFields: []string{"by_type"},
+		},
 	}
 
 	result.TimeRange = entryTimeRange(entries)

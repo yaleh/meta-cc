@@ -11,14 +11,11 @@ import (
 // (DIR-042). Provenance is preserved per ADR-007: DataSource and
 // EstimatedFields pass through from the source result.
 type TechDebtStats struct {
-	MarkerCount      int                   `json:"marker_count"`
-	Markers          []MarkerCount         `json:"markers"`
-	HotspotFileCount int                   `json:"hotspot_file_count"`
-	OpenIssueCount   int                   `json:"open_issue_count"`
-	DataSource       provenance.DataSource `json:"data_source"`
-	EstimatedFields  []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	MarkerCount      int           `json:"marker_count"`
+	Markers          []MarkerCount `json:"markers"`
+	HotspotFileCount int           `json:"hotspot_file_count"`
+	OpenIssueCount   int           `json:"open_issue_count"`
+	provenance.Envelope
 }
 
 // TechDebtResultStats converts an already-computed TechDebtResult (which may
@@ -34,9 +31,11 @@ func TechDebtResultStats(result *TechDebtResult) *TechDebtStats {
 		Markers:          result.Markers,
 		HotspotFileCount: len(result.HotspotFiles),
 		OpenIssueCount:   result.OpenIssues,
-		DataSource:       result.DataSource,
-		EstimatedFields:  techDebtStatsEstimatedFields(result.EstimatedFields),
-		Warnings:         result.Warnings,
+		Envelope: provenance.Envelope{
+			DataSource:      result.DataSource,
+			EstimatedFields: techDebtStatsEstimatedFields(result.EstimatedFields),
+			Warnings:        result.Warnings,
+		},
 	}
 }
 

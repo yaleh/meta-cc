@@ -21,14 +21,11 @@ type BugPattern struct {
 // ADR-007: error and success calls are observed, but treating a same-tool
 // success within three positions as the error's fix is a causal heuristic.
 type BugAnalysisResult struct {
-	Patterns        []BugPattern          `json:"patterns"`
-	TotalPairs      int                   `json:"total_pairs"`
-	TotalErrors     int                   `json:"total_errors"`
-	UnfixedErrors   int                   `json:"unfixed_errors"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	Patterns      []BugPattern `json:"patterns"`
+	TotalPairs    int          `json:"total_pairs"`
+	TotalErrors   int          `json:"total_errors"`
+	UnfixedErrors int          `json:"unfixed_errors"`
+	provenance.Envelope
 }
 
 // bugPatternData is the per-error-signature accumulator shared by both the
@@ -119,12 +116,14 @@ func AnalyzeBugs(entries []types.SessionEntry, toolCalls []types.ToolCall, limit
 	})
 
 	return &BugAnalysisResult{
-		Patterns:        patterns,
-		TotalPairs:      scan.totalPairs,
-		TotalErrors:     scan.totalErrors,
-		UnfixedErrors:   scan.totalErrors - scan.totalPairs,
-		DataSource:      provenance.DataSourceMeasured,
-		EstimatedFields: []string{"patterns", "total_pairs", "unfixed_errors"},
+		Patterns:      patterns,
+		TotalPairs:    scan.totalPairs,
+		TotalErrors:   scan.totalErrors,
+		UnfixedErrors: scan.totalErrors - scan.totalPairs,
+		Envelope: provenance.Envelope{
+			DataSource:      provenance.DataSourceMeasured,
+			EstimatedFields: []string{"patterns", "total_pairs", "unfixed_errors"},
+		},
 	}, nil
 }
 
@@ -140,15 +139,12 @@ type BugPatternStat struct {
 // with no Examples text, mirroring GetTimelineStats's role for GetTimeline
 // (DIR-042).
 type BugAnalysisStats struct {
-	TotalPairs      int                   `json:"total_pairs"`
-	TotalErrors     int                   `json:"total_errors"`
-	UnfixedErrors   int                   `json:"unfixed_errors"`
-	TotalPatterns   int                   `json:"total_patterns"`
-	Patterns        []BugPatternStat      `json:"patterns"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	TotalPairs    int              `json:"total_pairs"`
+	TotalErrors   int              `json:"total_errors"`
+	UnfixedErrors int              `json:"unfixed_errors"`
+	TotalPatterns int              `json:"total_patterns"`
+	Patterns      []BugPatternStat `json:"patterns"`
+	provenance.Envelope
 }
 
 // AnalyzeBugsStats computes the same error->success fix-pair analysis as
@@ -173,12 +169,14 @@ func AnalyzeBugsStats(entries []types.SessionEntry, toolCalls []types.ToolCall) 
 	})
 
 	return &BugAnalysisStats{
-		TotalPairs:      scan.totalPairs,
-		TotalErrors:     scan.totalErrors,
-		UnfixedErrors:   scan.totalErrors - scan.totalPairs,
-		TotalPatterns:   len(patterns),
-		Patterns:        patterns,
-		DataSource:      provenance.DataSourceMeasured,
-		EstimatedFields: []string{"total_pairs", "total_patterns", "patterns", "unfixed_errors"},
+		TotalPairs:    scan.totalPairs,
+		TotalErrors:   scan.totalErrors,
+		UnfixedErrors: scan.totalErrors - scan.totalPairs,
+		TotalPatterns: len(patterns),
+		Patterns:      patterns,
+		Envelope: provenance.Envelope{
+			DataSource:      provenance.DataSourceMeasured,
+			EstimatedFields: []string{"total_pairs", "total_patterns", "patterns", "unfixed_errors"},
+		},
 	}, nil
 }

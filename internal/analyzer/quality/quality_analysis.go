@@ -36,11 +36,8 @@ type QualityDimension struct {
 // follows ADR-007: error rate, diversity, and completion are direct aggregates,
 // while retry_rate infers retries from same-tool proximity after an error.
 type QualityScanResult struct {
-	Dimensions      []QualityDimension    `json:"dimensions"`
-	DataSource      provenance.DataSource `json:"data_source"`
-	EstimatedFields []string              `json:"estimated_fields,omitempty"`
-	// Warnings names any session files skipped during load (DIR-018).
-	Warnings []string `json:"warnings,omitempty"`
+	Dimensions []QualityDimension `json:"dimensions"`
+	provenance.Envelope
 }
 
 // QualityScan computes four quality dimensions over the given tool calls.
@@ -56,8 +53,10 @@ func QualityScan(entries []types.SessionEntry, toolCalls []types.ToolCall) (*Qua
 				{Name: "tool_diversity", Score: 1.0, RawValue: "0/0"},
 				{Name: "completion_rate", Score: 1.0, RawValue: "0/0"},
 			},
-			DataSource:      provenance.DataSourceMeasured,
-			EstimatedFields: []string{"dimensions"},
+			Envelope: provenance.Envelope{
+				DataSource:      provenance.DataSourceMeasured,
+				EstimatedFields: []string{"dimensions"},
+			},
 		}, nil
 	}
 
@@ -131,8 +130,10 @@ func QualityScan(entries []types.SessionEntry, toolCalls []types.ToolCall) (*Qua
 			{Name: "tool_diversity", Score: diversityScore, RawValue: strconv.Itoa(unique) + "/" + strconv.Itoa(total)},
 			{Name: "completion_rate", Score: completionScore, RawValue: strconv.Itoa(completed) + "/" + strconv.Itoa(total)},
 		},
-		DataSource:      provenance.DataSourceMeasured,
-		EstimatedFields: []string{"dimensions"},
+		Envelope: provenance.Envelope{
+			DataSource:      provenance.DataSourceMeasured,
+			EstimatedFields: []string{"dimensions"},
+		},
 	}, nil
 }
 
