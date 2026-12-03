@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-provenance-result-envelope
 title: "architecture-analysis: The ADR-007 provenance block (DataSource
   provenance.DataSource with json tag data_source, EstimatedFields []string with
   tag estimated_fields,omitempty, Warni"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
