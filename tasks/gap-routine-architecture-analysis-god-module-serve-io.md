@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-module-serve-io
 title: "architecture-analysis: a four-file IO package carrying 66 entities —
   git-graph layout, task-graph layout, session routes, and delivery receipts all
   in one directory"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
