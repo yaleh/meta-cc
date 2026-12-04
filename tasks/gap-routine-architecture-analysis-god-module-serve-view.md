@@ -46,7 +46,4 @@ continue the increment: split serve-render.ts into styles / markdown / nav-chrom
 - [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
-- `packages/quay/src/serve/view/serve-dashboard.ts`
-- `packages/quay/src/serve/view/serve-render.ts`
-- `packages/quay/src/serve/view/serve-live-cell.ts`
 - `tasks/gap-routine-architecture-analysis-god-module-serve-view.md`
