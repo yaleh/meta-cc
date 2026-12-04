@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-module-serve-view
 title: "architecture-analysis: package fan-in is structural (shared render
   leaf), but two files remain >1300 lines mixing per-domain card renderers, page
   styles, markdown, and nav chrome —"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
