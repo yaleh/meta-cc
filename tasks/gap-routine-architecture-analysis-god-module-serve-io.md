@@ -46,7 +46,4 @@ split serve-git.ts into git-graph-layout / task-graph / client-script modules an
 - [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
-- `packages/quay/src/serve/io/serve-git.ts`
-- `packages/quay/src/serve/io/serve-sessions.ts`
-- `packages/quay/src/serve/io/serve-send.ts`
 - `tasks/gap-routine-architecture-analysis-god-module-serve-io.md`
