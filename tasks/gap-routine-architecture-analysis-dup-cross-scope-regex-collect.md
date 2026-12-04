@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-cross-scope-regex-collect
 title: "architecture-analysis: both helpers allocate an array, exec a global
   regex in a while-loop pushing group 1, then newline-join; the previous round's
   19-group exemption classified th"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
