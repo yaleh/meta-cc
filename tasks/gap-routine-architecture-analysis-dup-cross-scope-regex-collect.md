@@ -45,6 +45,4 @@ extract a shared `collectMatches(re, text)` helper in core and delegate both cal
 - [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
-- `packages/quay/src/core/criterion-fidelity.ts`
-- `plugin/scripts/shipped-shell-reachability.ts`
 - `tasks/gap-routine-architecture-analysis-dup-cross-scope-regex-collect.md`
