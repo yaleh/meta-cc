@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks
 title: "architecture-analysis: In the 510-line single-file pipeline package the
   stats dispatch is duplicated at 341-348 vs 429-436 (0.82 normalized-token
   similarity) and the AdaptResponse/"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
