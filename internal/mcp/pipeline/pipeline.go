@@ -325,6 +325,65 @@ func DataToJSONL(data []interface{}) (string, error) {
 	return output.String(), nil
 }
 
+// generateStats is the single stats dispatch shared by the stats_only and
+// stats_first builders: one place decides which GenerateStats variant runs, and
+// both callers propagate its error. It is a package-level variable (rather than
+// a plain function) so tests can inject a failure and assert that every caller
+// path returns it instead of silently dropping the stats section.
+var generateStats = func(jsonlData string, useTimestampStats bool, statsLevel string) (string, error) {
+	var output string
+	var err error
+	if statsLevel == "session" && useTimestampStats {
+		output, err = querypkg.GenerateSessionStats(jsonlData)
+	} else if useTimestampStats {
+		output, err = querypkg.GenerateTimestampStats(jsonlData)
+	} else {
+		output, err = querypkg.GenerateStats(jsonlData)
+	}
+	if err != nil {
+		slog.Error("stats generation failed",
+			"error", err.Error(),
+			"error_type", "execution_error",
+		)
+	}
+	return output, err
+}
+
+// renderResponse is the single AdaptResponse → TSV/JSON serialization block
+// shared by the standard and stats_first builders. Adaptation failures are now
+// wrapped identically on both paths: the old stats_first copy returned the raw
+// error while the standard copy wrapped it, which is the drift this extraction
+// closes.
+func renderResponse(cfg *config.Config, parsedData []interface{}, args map[string]interface{}, toolName string, paginationMeta *filterpkg.PaginationMetadata, outputFormat string) (string, error) {
+	response, err := responsepkg.AdaptResponse(cfg, parsedData, args, toolName, paginationMeta)
+	if err != nil {
+		slog.Error("response adaptation failed",
+			"tool_name", toolName,
+			"error", err.Error(),
+			"error_type", "execution_error",
+		)
+		return "", fmt.Errorf("response adaptation error for tool %s: %w", toolName, err)
+	}
+
+	if outputFormat == "tsv" {
+		if tsvOut, ok := responsepkg.SerializeResponseTSV(response); ok {
+			return tsvOut, nil
+		}
+	}
+
+	output, err := responsepkg.SerializeResponse(response)
+	if err != nil {
+		slog.Error("response serialization failed",
+			"tool_name", toolName,
+			"error", err.Error(),
+			"error_type", "parse_error",
+		)
+		return "", err
+	}
+
+	return output, nil
+}
+
 // BuildStatsOnlyResponse generates a stats-only response for the given data.
 // statsLevel may be "turn" (default) or "session".
 // useTimestampStats selects time-bucketed stats; when false, key-count stats are used.
@@ -338,23 +397,7 @@ func BuildStatsOnlyResponse(parsedData []interface{}, useTimestampStats bool, st
 		return "", err
 	}
 
-	var output string
-	if statsLevel == "session" && useTimestampStats {
-		output, err = querypkg.GenerateSessionStats(jsonlData)
-	} else if useTimestampStats {
-		output, err = querypkg.GenerateTimestampStats(jsonlData)
-	} else {
-		output, err = querypkg.GenerateStats(jsonlData)
-	}
-	if err != nil {
-		slog.Error("stats generation failed",
-			"error", err.Error(),
-			"error_type", "execution_error",
-		)
-		return "", err
-	}
-
-	return output, nil
+	return generateStats(jsonlData, useTimestampStats, statsLevel)
 }
 
 // InjectComposition adds a "composition" field to a stats_only response,
@@ -426,43 +469,18 @@ func BuildStatsFirstResponse(
 		return "", err
 	}
 
-	var stats string
-	if statsLevel == "session" && useTimestampStats {
-		stats, _ = querypkg.GenerateSessionStats(jsonlData)
-	} else if useTimestampStats {
-		stats, _ = querypkg.GenerateTimestampStats(jsonlData)
-	} else {
-		stats, _ = querypkg.GenerateStats(jsonlData)
+	stats, err := generateStats(jsonlData, useTimestampStats, statsLevel)
+	if err != nil {
+		return "", err
 	}
 
 	// Use parsedData for detail rendering (may have content_summary applied)
-	response, err := responsepkg.AdaptResponse(cfg, parsedData, args, toolName, paginationMeta)
+	rendered, err := renderResponse(cfg, parsedData, args, toolName, paginationMeta, outputFormat)
 	if err != nil {
-		slog.Error("response adaptation failed (stats_first)",
-			"tool_name", toolName,
-			"error", err.Error(),
-			"error_type", "execution_error",
-		)
 		return "", err
 	}
 
-	if outputFormat == "tsv" {
-		if tsvOut, ok := responsepkg.SerializeResponseTSV(response); ok {
-			return stats + "\n---\n" + tsvOut, nil
-		}
-	}
-
-	serialized, err := responsepkg.SerializeResponse(response)
-	if err != nil {
-		slog.Error("response serialization failed (stats_first)",
-			"tool_name", toolName,
-			"error", err.Error(),
-			"error_type", "parse_error",
-		)
-		return "", err
-	}
-
-	return stats + "\n---\n" + serialized, nil
+	return stats + "\n---\n" + rendered, nil
 }
 
 // BuildStandardResponse generates a standard (non-stats) response for the given data.
@@ -480,31 +498,5 @@ func BuildStandardResponse(
 	paginationMeta *filterpkg.PaginationMetadata,
 	outputFormat string,
 ) (string, error) {
-	response, err := responsepkg.AdaptResponse(cfg, parsedData, args, toolName, paginationMeta)
-	if err != nil {
-		slog.Error("response adaptation failed",
-			"tool_name", toolName,
-			"error", err.Error(),
-			"error_type", "execution_error",
-		)
-		return "", fmt.Errorf("response adaptation error for tool %s: %w", toolName, err)
-	}
-
-	if outputFormat == "tsv" {
-		if tsvOut, ok := responsepkg.SerializeResponseTSV(response); ok {
-			return tsvOut, nil
-		}
-	}
-
-	output, err := responsepkg.SerializeResponse(response)
-	if err != nil {
-		slog.Error("response serialization failed",
-			"tool_name", toolName,
-			"error", err.Error(),
-			"error_type", "parse_error",
-		)
-		return "", err
-	}
-
-	return output, nil
+	return renderResponse(cfg, parsedData, args, toolName, paginationMeta, outputFormat)
 }
