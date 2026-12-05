@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks
 title: "architecture-analysis: In the 510-line single-file pipeline package the
   stats dispatch is duplicated at 341-348 vs 429-436 (0.82 normalized-token
   similarity) and the AdaptResponse/"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
@@ -40,13 +40,29 @@ Extract generateStats(jsonlData,useTimestampStats,statsLevel)(string,error) and 
 - recorded_at: 2026-12-05T00:25:50.056Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-pipeline-stats-render-blocks`（routine `architecture-analysis`，runId `architecture-analysis-1796430350056`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-pipeline-stats-render-blocks`（routine `architecture-analysis`，runId `architecture-analysis-1796430350056`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+
+处置：已修复。stats dispatch 与 render block 各收敛为一处，stats_first 不再吞错，adapt 错误两条路径一致包装；实跑证据见 `## 验证记录`。
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+由派发链 worker 执行（本任务即派发链产物），非例程代跑。
+
+## 验证记录
+- 结构（`grep -n` 实核 `internal/mcp/pipeline/pipeline.go`）：stats dispatch 只剩 `generateStats` 内一处（`GenerateSessionStats` / `GenerateTimestampStats` / `GenerateStats` 各 1 次），render block 只剩 `renderResponse` 内一处（`AdaptResponse` = 1、`SerializeResponseTSV` = 1、`SerializeResponse` = 1）。
+- `grep -c 'stats, _ =' internal/mcp/pipeline/pipeline.go` → 0（原 stats_first 在 431/433/435 三处吞错）。
+- 行为修复：`BuildStatsFirstResponse` 改为 `stats, err := generateStats(...)` 并在 err 时 `return "", err`，与 `BuildStatsOnlyResponse` 一致；两条路径的 adapt 错误均由 `renderResponse` 统一包装为 `response adaptation error for tool <name>: <err>`。
+- 注入失败：测试 `TestGenerateStatsFailurePropagates` 用测试桩替换 `generateStats` 返回注入错误，stats_only 与 stats_first 均满足 `errors.Is(err, injected)`。
+- 结构回归：测试 `TestSingleStatsDispatchAndRenderBlock` 断言 dispatch/render 各调用点 = 1 且源码不含 `stats, _ =`。
+- 命令：`go build ./...` → OK；`go test ./internal/mcp/pipeline/...` → `ok github.com/yaleh/meta-cc/internal/mcp/pipeline 0.240s`；`go vet ./internal/mcp/pipeline/` → 无输出；`gofmt -l internal/mcp/pipeline/` → 无输出。
+
+## ADR-007 暗轴
+- L_D duplication: stats_dispatch_sites=1 (was 2), render_block_sites=1 (was 2), stats_error_discard_sites=0 (was 3)
 
 ## Touches
 - `internal/mcp/pipeline/pipeline.go`
+- `internal/mcp/pipeline/pipeline_refactor_test.go`
 - `tasks/gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks.md`
