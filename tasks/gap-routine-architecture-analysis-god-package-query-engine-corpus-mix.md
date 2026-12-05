@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-package-query-engine-corpus-mix
 title: "architecture-analysis: internal/mcp/query/engine is a single 469-line
   source file holding 20 functions and three unrelated responsibilities:
   time-range parsing (29-47), the gojq co"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
