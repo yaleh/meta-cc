@@ -20,9 +20,9 @@ import (
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/providerdispatch"
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/schema"
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/templates"
-	"github.com/yaleh/meta-cc/internal/mcp/query/engine"
 	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
 	"github.com/yaleh/meta-cc/internal/query/catalog"
+	"github.com/yaleh/meta-cc/internal/query/corpus"
 )
 
 // BuildMetadataResult dispatches get_session_metadata's provider-specific
@@ -49,7 +49,7 @@ func BuildMetadataResult(ctx context.Context, providerName, scope, workingDir st
 // compatible.
 func buildClaudeMetadataResult(scope, workingDir string) (map[string]interface{}, error) {
 	// Get JSONL files for the scope (include subagents by default)
-	files, err := engine.GetQueryFiles(scope, workingDir, true)
+	files, err := corpus.GetQueryFiles(scope, workingDir, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get JSONL files for scope %s: %w", scope, err)
 	}

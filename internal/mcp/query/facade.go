@@ -3,8 +3,9 @@
 // focused sub-packages (gap-routine-architecture-analysis-coupling-hub-
 // internal-mcp-query):
 //
-//   - query/engine: gojq expression compilation, JSONL streaming/processing,
-//     and query-corpus file enumeration
+//   - query/engine: gojq expression compilation and JSONL streaming/processing
+//   - query/corpus: query-corpus file resolution (scope paths, JSONL
+//     enumeration, per-session turn loading) over internal/locator
 //   - query/discovery: Stage-1 data shaping (session directory/metadata,
 //     Codex rollout summarization, JSONL schema/template documentation)
 //   - query/stage: MCP argument parsing and response shaping for the
@@ -19,6 +20,7 @@ import (
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery"
 	"github.com/yaleh/meta-cc/internal/mcp/query/engine"
 	"github.com/yaleh/meta-cc/internal/mcp/query/stage"
+	"github.com/yaleh/meta-cc/internal/query/corpus"
 )
 
 // Engine types.
@@ -52,15 +54,15 @@ var (
 	// NewQueryExecutor creates a new query executor.
 	NewQueryExecutor = engine.NewQueryExecutor
 	// GetQueryFiles returns the resolved list of JSONL file paths for the given scope.
-	GetQueryFiles = engine.GetQueryFiles
+	GetQueryFiles = corpus.GetQueryFiles
 	// SessionQueryFiles returns the .jsonl files making up ONE session's query corpus.
-	SessionQueryFiles = engine.SessionQueryFiles
+	SessionQueryFiles = corpus.SessionQueryFiles
 	// GetQueryBaseDir returns the base directory for the given scope.
-	GetQueryBaseDir = engine.GetQueryBaseDir
+	GetQueryBaseDir = corpus.GetQueryBaseDir
 	// GetJSONLFiles returns all .jsonl files in a directory sorted by modification time.
-	GetJSONLFiles = engine.GetJSONLFiles
+	GetJSONLFiles = corpus.GetJSONLFiles
 	// LoadTurnsForSession reads all JSONL files in baseDir and returns entries for sessionID.
-	LoadTurnsForSession = engine.LoadTurnsForSession
+	LoadTurnsForSession = corpus.LoadTurnsForSession
 )
 
 // Discovery functions.

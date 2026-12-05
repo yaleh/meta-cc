@@ -3,7 +3,7 @@ package filters
 import (
 	"encoding/json"
 
-	"github.com/yaleh/meta-cc/internal/mcp/query/engine"
+	"github.com/yaleh/meta-cc/internal/query/corpus"
 )
 
 const (
@@ -194,9 +194,10 @@ func ApplyMessageFiltersToData(messages []interface{}, maxMessageLength int, con
 // (entries) that belong to sessionID. Returns nil, nil if no entries are found.
 //
 // It backs ClaudeSessionRecordLoader (the provider=claude context-expansion
-// loader) and delegates to the query engine rather than keeping a private copy,
-// so the filters and query code paths apply the same file ordering and Codex
-// record normalization (session.Normalizer) instead of drifting apart.
+// loader) and delegates to the query corpus package rather than keeping a
+// private copy, so the filters and query code paths apply the same file
+// ordering and Codex record normalization (session.Normalizer) instead of
+// drifting apart.
 func loadTurnsForSession(baseDir, sessionID string) ([]interface{}, error) {
-	return engine.LoadTurnsForSession(baseDir, sessionID)
+	return corpus.LoadTurnsForSession(baseDir, sessionID)
 }

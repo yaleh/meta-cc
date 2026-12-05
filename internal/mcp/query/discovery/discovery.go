@@ -11,9 +11,9 @@
 //   - discovery/templates: jq query-template catalogs
 //
 // The MCP argument parsing for these tools lives in the sibling stage package;
-// the jq engine they read the corpus through lives in the sibling engine
-// package. The exported surface here is the directory-result dispatch plus thin
-// re-exports kept so existing callers (facade, stage) do not change.
+// the query corpus they read lives in internal/query/corpus. The exported
+// surface here is the directory-result dispatch plus thin re-exports kept so
+// existing callers (facade, stage) do not change.
 package discovery
 
 import (
@@ -27,9 +27,9 @@ import (
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/metadata"
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/paths"
 	"github.com/yaleh/meta-cc/internal/mcp/query/discovery/providerdispatch"
-	"github.com/yaleh/meta-cc/internal/mcp/query/engine"
 	providerpkg "github.com/yaleh/meta-cc/internal/provider"
 	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
+	"github.com/yaleh/meta-cc/internal/query/corpus"
 )
 
 // DirectoryMetadata holds metadata about a session directory
@@ -72,8 +72,8 @@ func buildClaudeDirectoryResult(scope, workingDir string) (map[string]interface{
 	}
 
 	// Count subagent files (always, regardless of include_subagents — so callers know what they're opting out of)
-	mainFiles, _ := engine.GetQueryFiles(scope, workingDir, false)
-	allFiles, _ := engine.GetQueryFiles(scope, workingDir, true)
+	mainFiles, _ := corpus.GetQueryFiles(scope, workingDir, false)
+	allFiles, _ := corpus.GetQueryFiles(scope, workingDir, true)
 	subagentFileCount := len(allFiles) - len(mainFiles)
 	if subagentFileCount < 0 {
 		subagentFileCount = 0
