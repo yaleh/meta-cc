@@ -23,14 +23,22 @@ Add a read-only turn-cost query to meta-cc. For a session and time window, retur
 - Fixtures: no tools; three identical `git status` calls; missing timestamps; a turn with only server-tool use. Golden-compare existing query outputs to prove no drift.
 
 ## AC
-- [ ] The new query returns one row per assistant turn with user_ts, first_tool_ts, last_tool_ts, next_user_ts, tool_counts, duplicate_command_groups, output_tokens, cache_read; a missing field is `NOT-EVALUATED`, never 0.
-- [ ] Duplicate groups are computed on normalized commands and include count plus the first raw example; a fixture with three identical `git status` calls returns one group with count 3.
-- [ ] A fixture with no tool calls returns `tool_counts:{}` and a measured user-to-next-user wall time, with `model_ms: not-measured`.
-- [ ] Existing query tool outputs are byte-identical on the existing fixtures (golden compare), and the meta-cc suite passes.
-- [ ] The tool is callable through the MCP server and its schema is registered in `tools.go`.
+- [x] The new query returns one row per assistant turn with user_ts, first_tool_ts, last_tool_ts, next_user_ts, tool_counts, duplicate_command_groups, output_tokens, cache_read; a missing field is `NOT-EVALUATED`, never 0.
+- [x] Duplicate groups are computed on normalized commands and include count plus the first raw example; a fixture with three identical `git status` calls returns one group with count 3.
+- [x] A fixture with no tool calls returns `tool_counts:{}` and a measured user-to-next-user wall time, with `model_ms: not-measured`.
+- [x] Existing query tool outputs are byte-identical on the existing fixtures (golden compare), and the meta-cc suite passes.
+- [x] The tool is callable through the MCP server and its schema is registered in `tools.go`.
 
 ## DoD
 The turn-cost query is callable from MCP, returns the documented shape, distinguishes measured wall time from unmeasured model time, and is covered by fixtures; no existing query output changes.
+
+## Evidence
+- `go test ./internal/query/turncost/...` PASS: no-tools wall time+model_ms, three identical git status → one group count 3, missing timestamps → NOT-EVALUATED, server-tool-only turn, JSON shape (tool_counts {} / groups []).
+- `go test ./cmd/mcp-server/ -run 'TestQueryTurnCostToolRegisteredAndCallable|TestExistingQueryOutputsGolden'` PASS: schema registered via getToolDefinitions() and callable through the executor; existing query_session_content / query_session_signals / query_file_activity output byte-identical to golden.
+- `go test ./internal/mcp/tools/... ./internal/mcp/executor/... ./internal/turnindex/...` PASS (incl. registry/schema drift gates and corpus-tolerance classification).
+
+## ADR-007 dark axis
+该轴仍暗,理由:新增只读查询，未改变既有模块依赖与分层结构，无可测 L_D/L_G 读数
 
 ## Touches
 - `cmd/mcp-server/executor_phase25_cleanup_test.go`
