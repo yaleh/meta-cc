@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted
 title: "architecture-analysis: AnalyzeErrors and AnalyzeBugs are 0.871
   normalized-token-similar and each re-inline the
   load→applyTimeWindow→stats_only→analyzer→warnings→marshalResult pipel"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
