@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-metrics-process-prologue
 title: "architecture-analysis: Both are 10-statement clones (0.966
   normalized-token similarity): pid→process.NewProcess→slog.Debug on
   error→return -1 differs only in the gopsutil accessor "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
