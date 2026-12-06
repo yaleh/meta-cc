@@ -18,7 +18,7 @@ Add a read-only turn-cost query to meta-cc. For a session and time window, retur
 ## Plan
 - Add `internal/query/turncost` with a pure projection over transcript entries, plus tests.
 - Normalize commands by removing paths, timestamps, pids, and run ids before hashing; preserve the first raw command as the group example.
-- Wire the projection into the existing query/MCP surface (`cmd/mcp-server/tools.go`, `cmd/mcp-server/handlers_query.go`) as a new read-only tool; do not change existing tool outputs.
+- Wire the projection into the existing query/MCP surface as a new read-only tool: schema in `internal/mcp/tools/tooldefs_query.go` (surfaced through `cmd/mcp-server/tools.go`'s `getToolDefinitions`), special-tool handler registered in `internal/mcp/executor/turncost_handler.go`; do not change existing tool outputs.
 - Reuse `internal/turnindex` for turn numbering and tool-call timestamps instead of re-deriving them.
 - Fixtures: no tools; three identical `git status` calls; missing timestamps; a turn with only server-tool use. Golden-compare existing query outputs to prove no drift.
 
@@ -33,9 +33,13 @@ Add a read-only turn-cost query to meta-cc. For a session and time window, retur
 The turn-cost query is callable from MCP, returns the documented shape, distinguishes measured wall time from unmeasured model time, and is covered by fixtures; no existing query output changes.
 
 ## Touches
-- `cmd/mcp-server/tools.go`
-- `cmd/mcp-server/handlers_query.go`
+- `cmd/mcp-server/executor_phase25_cleanup_test.go`
 - `cmd/mcp-server/handlers_query_test.go`
+- `cmd/mcp-server/tools_test.go`
+- `internal/mcp/executor/corpus_tolerance_test.go`
+- `internal/mcp/executor/turncost_handler.go`
+- `internal/mcp/tools/tooldefs_query.go`
+- `internal/mcp/tools/tools_test.go`
 - `internal/turnindex/turnindex.go`
 - `internal/query/turncost/turncost.go`
 - `internal/query/turncost/turncost_test.go`
