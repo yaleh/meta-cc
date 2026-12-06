@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-file-path-extraction-local-copies
 title: "architecture-analysis: Two package-local copies remain beside the
   documented single implementation: techdebt.getFilePath probes only
   file_path/path (0.939 similarity to ToolCall.Fi"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed

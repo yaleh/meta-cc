@@ -167,6 +167,32 @@ func TestFileStats_PathVariants(t *testing.T) {
 	}
 }
 
+// TestFileStats_FilePathFallThrough pins the shared ToolCall.FilePath()
+// semantics: an empty or non-string file_path falls through to path, and
+// notebook_path is a first-class alternative rather than a dropped field.
+func TestFileStats_FilePathFallThrough(t *testing.T) {
+	toolCalls := []types.ToolCall{
+		{ToolName: "Read", Input: map[string]interface{}{"file_path": "", "path": "/empty-file-path.go"}, Status: "success"},
+		{ToolName: "Edit", Input: map[string]interface{}{"file_path": 42, "path": "/non-string-file-path.go"}, Status: "success"},
+		{ToolName: "NotebookEdit", Input: map[string]interface{}{"notebook_path": "/notebook.ipynb", "path": "/ignored.go"}, Status: "success"},
+	}
+
+	stats := AnalyzeFileStats(toolCalls)
+
+	got := make(map[string]int, len(stats))
+	for _, s := range stats {
+		got[s.FilePath] = s.TotalOps
+	}
+	for _, want := range []string{"/empty-file-path.go", "/non-string-file-path.go", "/notebook.ipynb"} {
+		if got[want] != 1 {
+			t.Errorf("expected %q with 1 op, got stats %v", want, got)
+		}
+	}
+	if _, ok := got["/ignored.go"]; ok {
+		t.Errorf("path must not win over notebook_path: %v", got)
+	}
+}
+
 func TestFileStats_TopN(t *testing.T) {
 	stats := []FileStats{
 		{FilePath: "a.go", TotalOps: 10},

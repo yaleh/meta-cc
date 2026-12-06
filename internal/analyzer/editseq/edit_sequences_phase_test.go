@@ -72,9 +72,14 @@ func TestGroupFileEventsTable(t *testing.T) {
 		fileCall("u1", "Read", "/a.go"),
 		fileCall("u2", "Edit", "/a.go"),
 		fileCall("u3", "Read", "/b.md"),
-		fileCall("u4", "Bash", "/a.go"),            // non-file tool is ignored
-		fileCall("u5", "Read", ""),                 // empty path is ignored
-		fileCall("u6", "NotebookEdit", "/c.ipynb"), // maps to Edit
+		fileCall("u4", "Bash", "/a.go"), // non-file tool is ignored
+		fileCall("u5", "Read", ""),      // empty path is ignored
+		// NotebookEdit carries notebook_path, not file_path — it must still be
+		// attributed to the shared FilePath() implementation.
+		{uuid: "u6", timestamp: "2025-10-02T10:00:00.000Z", tool: "NotebookEdit", input: map[string]interface{}{"notebook_path": "/c.ipynb"}},
+		// An empty/non-string file_path must fall through to path rather than
+		// dropping the event.
+		{uuid: "u7", timestamp: "2025-10-02T10:00:00.000Z", tool: "Read", input: map[string]interface{}{"file_path": "", "path": "/d.go"}},
 	}
 	entries := makePhaseEntries("session-1", calls)
 	toolCalls := types.ExtractToolCalls(entries)
@@ -88,7 +93,7 @@ func TestGroupFileEventsTable(t *testing.T) {
 		{
 			name:      "no filter groups every file action",
 			files:     nil,
-			wantFiles: map[string]int{"/a.go": 2, "/b.md": 1, "/c.ipynb": 1},
+			wantFiles: map[string]int{"/a.go": 2, "/b.md": 1, "/c.ipynb": 1, "/d.go": 1},
 		},
 		{
 			name:      "filter keeps only queried paths",

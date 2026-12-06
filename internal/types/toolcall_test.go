@@ -76,6 +76,36 @@ func TestToolCallFilePath(t *testing.T) {
 			},
 			want: "",
 		},
+		{
+			name: "empty file_path falls through to path",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"file_path": "",
+					"path":      "/path/to/dir",
+				},
+			},
+			want: "/path/to/dir",
+		},
+		{
+			name: "non-string file_path falls through to path",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"file_path": 42,
+					"path":      "/path/to/dir",
+				},
+			},
+			want: "/path/to/dir",
+		},
+		{
+			name: "notebook_path takes precedence over path",
+			toolCall: types.ToolCall{
+				Input: map[string]interface{}{
+					"notebook_path": "/path/to/notebook.ipynb",
+					"path":          "/path/to/dir",
+				},
+			},
+			want: "/path/to/notebook.ipynb",
+		},
 	}
 
 	for _, tt := range tests {

@@ -74,16 +74,8 @@ func GetWorkPatterns(entries []types.SessionEntry, toolCalls []types.ToolCall) (
 	prevFile := ""
 	prevTs := int64(0)
 	for _, tc := range toolCalls {
-		// Extract file path
-		filePath := ""
-		for _, key := range []string{"file_path", "path"} {
-			if val, ok := tc.Input[key]; ok {
-				if s, ok := val.(string); ok && s != "" {
-					filePath = s
-					break
-				}
-			}
-		}
+		// Extract file path (single shared implementation)
+		filePath := tc.FilePath()
 		if filePath == "" {
 			continue
 		}
