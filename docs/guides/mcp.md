@@ -96,7 +96,7 @@ META_CC_CODEX_ROOT=/tmp/codex meta-cc-mcp
 
 ## Tool Catalog
 
-The MCP server currently registers **17 tools**, derived at test time from
+The MCP server currently registers **18 tools**, derived at test time from
 `internal/mcp/tools.GetToolDefinitions()` (see `internal/release` for the
 consistency check that keeps this document's tool-count claims from
 drifting from the live `tools/list` response).
@@ -119,6 +119,17 @@ These 3 tools replace the older set of individual `query_*` tools (see
 | `query_session_content` | Query messages by role: `user`, `assistant`, `tool`, or `all` | Yes | Yes |
 | `query_session_signals` | Query signals: `errors`, `tokens`, `system_errors`, `timestamps`, `tool_stats` | Yes | Yes (`system_errors` is Claude-specific) |
 | `query_file_activity` | Query file history (`type: "snapshots"`) | Yes | Host-specific empty |
+
+`query_turn_cost` is a new per-turn projection alongside these three (Claude
+transcripts only): one row per assistant turn with user/first-tool/last-tool/
+next-user timestamps, tool counts, normalized duplicate-command groups, output
+and cache-read tokens, an explicit `NOT-EVALUATED` for any field the transcript
+cannot supply, and an explicit `not-measured` model-time gap — never attributed
+to model reasoning.
+
+| Tool | Purpose | Claude Code | Codex |
+|------|---------|-------------|-------|
+| `query_turn_cost` | Per-assistant-turn cost reading: timestamps, tool counts, normalized duplicate commands, output/cache-read tokens, and an explicit `not-measured` model-time gap | Yes | No (Claude transcript projection) |
 
 All three of `query_session_content`, `query_session_signals`, and `query_file_activity` also accept an exact `session_id` parameter (DIR-030): when set, the query reads only that one session instead of listing/loading every session in scope — see [`scope` vs exact `session_id`](mcp-query-tools.md#scope-vs-exact-session_id-dir-030).
 
@@ -317,8 +328,9 @@ backslash-escaped. Envelope metadata (`mode`, `pagination`, `warnings`) is emitt
 `#`-prefixed comment lines before the header. TSV only applies to inline-mode responses —
 large (`file_ref`-mode) result sets remain JSON regardless of `output_format`.
 
-The other 12 tools (`analyze_errors`, `analyze_bugs`, `quality_scan`, `get_work_patterns`,
-`get_timeline`, `get_tech_debt`, `query_edit_sequences`, `cleanup_temp_files`,
+The other 14 tools (`analyze_errors`, `analyze_bugs`, `quality_scan`, `get_work_patterns`,
+`get_timeline`, `get_tech_debt`, `query_tool_sequences`, `query_turn_cost`,
+`query_edit_sequences`, `cleanup_temp_files`,
 `get_session_directory`, `inspect_session_files`, `execute_stage2_query`,
 `get_session_metadata`) do not declare `output_format` — they marshal their own typed,
 non-flat-record result structs directly and never route through the pipeline that
