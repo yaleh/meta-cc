@@ -222,5 +222,31 @@ func queryToolDefinitions() []Tool {
 				},
 				"output_format": OutputFormatProperty(),
 			}),
+
+		BuildTool("query_turn_cost",
+			"Read-only per-turn cost reading for one session (Claude only). Default scope: session.",
+			map[string]Property{
+				"session_id": SessionIDProperty(),
+				"scope": {
+					Type:        "string",
+					Description: `"session" reads the most recently modified session; session_id selects an exact session instead. "project" is not meaningful for a per-session reading and requires session_id.`,
+				},
+				"since": {
+					Type:        "string",
+					Description: `Include only turns whose user prompt timestamp is >= this value (RFC3339, e.g. "2026-03-07T00:00:00Z"). A turn with no readable timestamp is kept rather than silently dropped.`,
+				},
+				"until": {
+					Type:        "string",
+					Description: `Include only turns whose user prompt timestamp is < this value (RFC3339). Exclusive bound.`,
+				},
+				"working_dir": {
+					Type:        "string",
+					Description: "Override working directory for session lookup. Defaults to MCP server CWD.",
+				},
+				"provider": {
+					Type:        "string",
+					Description: `Only "claude" is supported: the projection reads Claude transcript entries. A codex/all request is rejected rather than returning rows whose token/time fields the codex transcript did not supply.`,
+				},
+			}),
 	}
 }

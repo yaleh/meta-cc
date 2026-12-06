@@ -44,3 +44,46 @@ func ParseTimestamp(ts string) int64 {
 	}
 	return t.Unix()
 }
+
+// ParseTimestampTime parses an RFC3339Nano timestamp string and reports
+// whether it was parseable. Callers that must distinguish "no timestamp"
+// from "the Unix epoch" use this instead of ParseTimestamp, whose 0 return
+// conflates the two.
+func ParseTimestampTime(ts string) (time.Time, bool) {
+	if ts == "" {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t.UTC(), true
+}
+
+// ToolResultTimestamps indexes each tool_use id by the timestamp of the entry
+// carrying its tool_result. A tool_use block lives in an assistant entry, so
+// its result entry is the first observation of when the tool actually
+// finished; callers that need the execution end of a tool call read it here
+// rather than re-deriving the call/result join.
+//
+// Ids whose result entry has no parseable timestamp are omitted (the caller
+// reports that field as unavailable rather than treating it as time zero).
+func ToolResultTimestamps(entries []types.SessionEntry) map[string]time.Time {
+	index := make(map[string]time.Time)
+	for i := range entries {
+		if entries[i].Type != "user" || entries[i].Message == nil {
+			continue
+		}
+		for _, block := range entries[i].Message.Content {
+			if block.Type != "tool_result" || block.ToolResult == nil {
+				continue
+			}
+			ts, ok := ParseTimestampTime(entries[i].Timestamp)
+			if !ok {
+				continue
+			}
+			index[block.ToolResult.ToolUseID] = ts
+		}
+	}
+	return index
+}
