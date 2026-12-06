@@ -82,6 +82,26 @@ func TestGetWorkPatterns_ContextSwitches(t *testing.T) {
 	}
 }
 
+func TestGetWorkPatterns_ContextSwitches_FilePathFallThrough(t *testing.T) {
+	// The shared ToolCall.FilePath() implementation must attribute events that
+	// carry path (with empty file_path) or notebook_path — the local copy used
+	// to drop both, undercounting context switches.
+	toolCalls := []types.ToolCall{
+		{ToolName: "Read", Input: map[string]interface{}{"file_path": "", "path": "file_a.go"}, Timestamp: "2025-10-02T10:00:00Z"},
+		{ToolName: "Read", Input: map[string]interface{}{"file_path": 42, "path": "file_b.go"}, Timestamp: "2025-10-02T10:01:00Z"},
+		{ToolName: "Read", Input: map[string]interface{}{"notebook_path": "file_c.ipynb"}, Timestamp: "2025-10-02T10:02:00Z"},
+	}
+
+	result, err := GetWorkPatterns([]types.SessionEntry{}, toolCalls)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if result.ContextSwitches != 2 {
+		t.Errorf("expected ContextSwitches == 2, got %d", result.ContextSwitches)
+	}
+}
+
 func TestGetWorkPatterns_DataSource(t *testing.T) {
 	result, err := GetWorkPatterns([]types.SessionEntry{}, []types.ToolCall{})
 	if err != nil {

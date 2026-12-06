@@ -22,8 +22,8 @@ func AnalyzeFileStats(toolCalls []types.ToolCall) []FileStats {
 	fileMap := make(map[string]*FileStats)
 
 	for _, tc := range toolCalls {
-		// Extract file path from tool input
-		filePath := extractFilePath(tc)
+		// Extract file path from tool input (single shared implementation)
+		filePath := tc.FilePath()
 		if filePath == "" {
 			continue // Skip non-file operations
 		}
@@ -72,24 +72,6 @@ func AnalyzeFileStats(toolCalls []types.ToolCall) []FileStats {
 	})
 
 	return results
-}
-
-// extractFilePath extracts file path from ToolCall input
-func extractFilePath(tc types.ToolCall) string {
-	// Try common field names
-	if filePath, ok := tc.Input["file_path"].(string); ok {
-		return filePath
-	}
-
-	if filePath, ok := tc.Input["path"].(string); ok {
-		return filePath
-	}
-
-	if filePath, ok := tc.Input["notebook_path"].(string); ok {
-		return filePath
-	}
-
-	return ""
 }
 
 // SortFileStats sorts file statistics by specified field
