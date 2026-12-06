@@ -75,6 +75,53 @@ func TestGetTechDebt_CountsPerFile(t *testing.T) {
 	}
 }
 
+func TestGetTechDebt_FilePathAttributionMatchesToolCall(t *testing.T) {
+	// Attribution must use the shared ToolCall.FilePath() implementation: an
+	// empty/non-string file_path falls through to path, and notebook_path is a
+	// first-class alternative (the local copy used to drop it).
+	toolCalls := []types.ToolCall{
+		{
+			UUID:      "u1",
+			ToolName:  "Read",
+			Input:     map[string]interface{}{"file_path": "", "path": "/fallthrough.go"},
+			Output:    "// TODO: fall-through",
+			Status:    "success",
+			Timestamp: "2025-10-02T10:00:00.000Z",
+		},
+		{
+			UUID:      "u2",
+			ToolName:  "Read",
+			Input:     map[string]interface{}{"file_path": 42, "path": "/non-string.go"},
+			Output:    "// FIXME: non-string",
+			Status:    "success",
+			Timestamp: "2025-10-02T10:01:00.000Z",
+		},
+		{
+			UUID:      "u3",
+			ToolName:  "Read",
+			Input:     map[string]interface{}{"notebook_path": "/notebook.ipynb"},
+			Output:    "// HACK: notebook",
+			Status:    "success",
+			Timestamp: "2025-10-02T10:02:00.000Z",
+		},
+	}
+
+	result, err := GetTechDebt(nil, toolCalls)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	hotspots := make(map[string]bool, len(result.HotspotFiles))
+	for _, f := range result.HotspotFiles {
+		hotspots[f.File] = true
+	}
+	for _, want := range []string{"/fallthrough.go", "/non-string.go", "/notebook.ipynb"} {
+		if !hotspots[want] {
+			t.Errorf("expected %q in HotspotFiles, got %v", want, result.HotspotFiles)
+		}
+	}
+}
+
 func TestGetTechDebt_DetectsOpenIssues(t *testing.T) {
 	toolCalls := []types.ToolCall{
 		makeToolCallWithOutput("Bash", "", "error: build failed", "error"),
