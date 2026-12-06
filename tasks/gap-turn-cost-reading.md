@@ -36,14 +36,23 @@ The turn-cost query is callable from MCP, returns the documented shape, distingu
 - `go test ./internal/query/turncost/...` PASS: no-tools wall time+model_ms, three identical git status → one group count 3, missing timestamps → NOT-EVALUATED, server-tool-only turn, JSON shape (tool_counts {} / groups []).
 - `go test ./cmd/mcp-server/ -run 'TestQueryTurnCostToolRegisteredAndCallable|TestExistingQueryOutputsGolden'` PASS: schema registered via getToolDefinitions() and callable through the executor; existing query_session_content / query_session_signals / query_file_activity output byte-identical to golden.
 - `go test ./internal/mcp/tools/... ./internal/mcp/executor/... ./internal/turnindex/...` PASS (incl. registry/schema drift gates and corpus-tolerance classification).
+- `go test ./internal/release/ ./internal/mcp/dispatch/ ./internal/mcp/tools/ ./cmd/mcp-server/` PASS after updating every 18-tool count surface (README counts + category breakdown, CLAUDE.md, docs/guides/{integration,mcp}.md, docs/reference/features.md catalog, docs/DOCUMENTATION_MAP.md, packaged marketplace/plugin manifests). The prior fan-in red was this tool-count drift (4 failures), not the reported `query_session_signals` io_error line — that line is an expected-failure path inside a passing test.
 
 ## ADR-007 dark axis
 该轴仍暗,理由:新增只读查询，未改变既有模块依赖与分层结构，无可测 L_D/L_G 读数
 
 ## Touches
+- `.claude-plugin/marketplace.json`
+- `CLAUDE.md`
+- `README.md`
 - `cmd/mcp-server/executor_phase25_cleanup_test.go`
 - `cmd/mcp-server/handlers_query_test.go`
 - `cmd/mcp-server/tools_test.go`
+- `docs/DOCUMENTATION_MAP.md`
+- `docs/guides/integration.md`
+- `docs/guides/mcp.md`
+- `docs/reference/features.md`
+- `internal/mcp/dispatch/dispatch_test.go`
 - `internal/mcp/executor/corpus_tolerance_test.go`
 - `internal/mcp/executor/turncost_handler.go`
 - `internal/mcp/tools/tooldefs_query.go`
@@ -51,4 +60,14 @@ The turn-cost query is callable from MCP, returns the documented shape, distingu
 - `internal/turnindex/turnindex.go`
 - `internal/query/turncost/turncost.go`
 - `internal/query/turncost/turncost_test.go`
+- `plugin-src/.claude-plugin/marketplace.json`
+- `plugin-src/.claude-plugin/plugin.json`
 - `tasks/gap-turn-cost-reading.md`
+
+## Blocker
+
+**2026-12-06T14:51:25.862Z — worker 未落地（exited-not-landed）**
+
+- 未落地原因：step=suite: 2026/12/06 22:51:20 ERROR tool execution failed tool_name=query_session_signals error="failed to get query files: failed to locate current session: no sessions found for project \"/data/home/yale/work/meta-cc-worktrees/gap-turn-cost-reading/cmd/mcp-server\" (hash: -data-home-yale-work-meta-cc-worktrees-gap-turn-cost-reading-cmd-mcp-server): checked transcript roots: claude=/tmp/TestQueryToolsDoNotUseCLI259529770/001/.claude/projects (project-hash), codex=/tmp/TestQueryToolsDoNotUseCLI259529770/002/codex-home/sessions" error_type=io_error
+- run_id：wk-prod-anchor
+- session_id：6b0f3b39-c310-4e9b-9474-f7fb90182665
