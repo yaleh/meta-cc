@@ -40,16 +40,26 @@ Extract loadWindowed(args) (returns entries, toolCalls, warnings, err) and deleg
 - recorded_at: 2026-12-06T00:26:17.913Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `dup-analysis-runaggregate-not-adopted`（routine `architecture-analysis`，runId `architecture-analysis-1796516777913`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `dup-analysis-runaggregate-not-adopted`（routine `architecture-analysis`，runId `architecture-analysis-1796516777913`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## 处置
+复核 + 修掉（不是「已注意到」）：`.quay/routine-findings.jsonl:198` 确有该 finding（findingId `dup-analysis-runaggregate-not-adopted`，routine `architecture-analysis`，runId `architecture-analysis-1796516777913`，symbols `AnalyzeErrors`/`AnalyzeBugs`/`runAggregate`/`GetTechDebt`/`GetTimeline`，verdict `duplicate-with-drift`），且 develop 上 AnalyzeErrors / AnalyzeBugs / runAggregate / GetTechDebt / GetTimeline 各自重复内联 load→applyTimeWindow 序言，QueryEditSequences / QueryToolSequences 再各自内联裸 load。
+
+- 修法：`timeline.go` 提取 `loadSessionData(args)`（唯一 `s.loader.Load(args)` 调用点 + 唯一的 "failed to load session data" 包装）与 `loadWindowed(args)`（loadSessionData + 唯一 `applyTimeWindow` 调用）；5 个带时间窗的调用点（AnalyzeErrors、runAggregate、AnalyzeBugs、GetTechDebt、GetTimeline）改为 `loadWindowed`，两个序列工具改为 `loadSessionData`（不引入时间窗，行为不变）。
+- 单一序言实核：`grep -rn 's.loader.Load(args)' internal/analysis/` → 仅 `timeline.go:67`（loadSessionData 内）；`grep -rn 'applyTimeWindow(' internal/analysis/*.go` → 定义 `timeline.go:100` + 唯一调用 `timeline.go:84`（loadWindowed 内）。
+- 行为实核：warnings 透传与错误包装不变（load 错误统一为 `failed to load session data: %w`；analyzer 错误包装与 label 原样保留）；GetTimeline 仍丢弃 toolCalls；QueryEditSequences 的 "failed to locate project sessions" 空结果短路仍命中（包装文本包含该串）。
+- 测试实核：`go test ./internal/analysis/...` → ok；`go vet ./internal/analysis/` 无输出；`gofmt -l internal/analysis/` 无输出。
+- L_D duplication: load_call_sites_after=1 window_call_sites_after=1 windowed_delegations=5 raw_delegations=2 codeAdded=42 codeDeleted=35 window=develop...HEAD（源码 internal/analysis/{aggregates,bugs,sequences,techdebt,timeline}.go，不含任务记录文件）
 
 ## Touches
 - `internal/analysis/aggregates.go`
 - `internal/analysis/bugs.go`
+- `internal/analysis/sequences.go`
 - `internal/analysis/techdebt.go`
 - `internal/analysis/timeline.go`
 - `tasks/gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted.md`
