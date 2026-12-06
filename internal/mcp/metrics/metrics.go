@@ -228,51 +228,53 @@ func UpdateResourceMetrics() {
 	concurrentRequests.Set(float64(concurrentReqsCounter.Load()))
 }
 
-// GetCPUUtilization returns CPU utilization percentage (0-100%)
-// Returns -1 on error
-func GetCPUUtilization() float64 {
+// withProcess resolves the handle for the current process and invokes fn
+// with it.
+//
+// It owns the shared "look up the process, log and fall back on failure"
+// prologue so individual resource getters do not duplicate it. On either a
+// lookup failure or a metric read failure it logs at debug level and returns
+// fallback (the -1 sentinel the resource getters expose).
+func withProcess[T any](metric string, fallback T, fn func(*process.Process) (T, error)) T {
 	pid := int32(os.Getpid())
 	proc, err := process.NewProcess(pid)
 	if err != nil {
-		slog.Debug("failed to get process for CPU tracking",
+		slog.Debug("failed to get process handle",
+			"metric", metric,
+			"pid", pid,
 			"error", err,
 		)
-		return -1
+		return fallback
 	}
 
-	cpuPercent, err := proc.CPUPercent()
+	value, err := fn(proc)
 	if err != nil {
-		slog.Debug("failed to get CPU percent",
+		slog.Debug("failed to read process metric",
+			"metric", metric,
 			"error", err,
 		)
-		return -1
+		return fallback
 	}
 
-	return cpuPercent
+	return value
+}
+
+// GetCPUUtilization returns CPU utilization percentage (0-100%)
+// Returns -1 on error
+func GetCPUUtilization() float64 {
+	return withProcess("cpu_utilization", -1.0, func(proc *process.Process) (float64, error) {
+		return proc.CPUPercent()
+	})
 }
 
 // GetFileDescriptorCount returns number of open file descriptors
 // Returns -1 on error
 func GetFileDescriptorCount() int {
-	pid := int32(os.Getpid())
-	proc, err := process.NewProcess(pid)
-	if err != nil {
-		slog.Debug("failed to get process for FD tracking",
-			"error", err,
-		)
-		return -1
-	}
-
-	fds, err := proc.NumFDs()
-	if err != nil {
-		// NumFDs is not available on all platforms
-		slog.Debug("file descriptor tracking not available",
-			"error", err,
-		)
-		return -1
-	}
-
-	return int(fds)
+	return withProcess("file_descriptors", -1, func(proc *process.Process) (int, error) {
+		// NumFDs is not available on all platforms.
+		fds, err := proc.NumFDs()
+		return int(fds), err
+	})
 }
 
 // StartResourceMonitoring starts background goroutine to collect resource metrics
