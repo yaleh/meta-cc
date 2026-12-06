@@ -13,11 +13,7 @@ import (
 // per-type count summary (analyzer.AnalyzeErrorsStats) with no examples
 // text, mirroring GetTimeline's own stats_only short-circuit (DIR-042).
 func (s *Service) AnalyzeErrors(args map[string]interface{}) (string, error) {
-	entries, toolCalls, warnings, err := s.loader.Load(args)
-	if err != nil {
-		return "", fmt.Errorf("failed to load session data: %w", err)
-	}
-	entries, toolCalls, err = applyTimeWindow(entries, toolCalls, args)
+	entries, toolCalls, warnings, err := s.loadWindowed(args)
 	if err != nil {
 		return "", err
 	}
@@ -50,11 +46,7 @@ func runAggregate[T any](
 	setWarnings func(T, []string),
 	label string,
 ) (string, error) {
-	entries, toolCalls, warnings, err := s.loader.Load(args)
-	if err != nil {
-		return "", fmt.Errorf("failed to load session data: %w", err)
-	}
-	entries, toolCalls, err = applyTimeWindow(entries, toolCalls, args)
+	entries, toolCalls, warnings, err := s.loadWindowed(args)
 	if err != nil {
 		return "", err
 	}

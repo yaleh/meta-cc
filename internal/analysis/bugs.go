@@ -89,11 +89,7 @@ type bugAnalysisView struct {
 // mirroring GetTimeline's own stats_only short-circuit (DIR-042) -- no example
 // collection runs on that path at all (DIR-096).
 func (s *Service) AnalyzeBugs(args map[string]interface{}) (string, error) {
-	entries, toolCalls, warnings, err := s.loader.Load(args)
-	if err != nil {
-		return "", fmt.Errorf("failed to load session data: %w", err)
-	}
-	entries, toolCalls, err = applyTimeWindow(entries, toolCalls, args)
+	entries, toolCalls, warnings, err := s.loadWindowed(args)
 	if err != nil {
 		return "", err
 	}

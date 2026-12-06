@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -65,7 +64,7 @@ func (s *Service) QueryEditSequences(args map[string]interface{}) (string, error
 	includeContent := params.GetBoolParam(args, "include_content", false)
 	limitPerFile := params.GetIntParam(args, "limit_per_file", 0)
 
-	entries, _, warnings, err := s.loader.Load(args)
+	entries, _, warnings, err := s.loadSessionData(args)
 	if err != nil {
 		// When no session files are found, return an empty result immediately
 		// rather than propagating the error. This prevents hangs in git worktrees,
@@ -74,7 +73,7 @@ func (s *Service) QueryEditSequences(args map[string]interface{}) (string, error
 			result := analyzer.BuildEditSequences(nil, files, includeContent, limitPerFile)
 			return marshalResult(result)
 		}
-		return "", fmt.Errorf("failed to load session data: %w", err)
+		return "", err
 	}
 
 	result := analyzer.BuildEditSequences(entries, files, includeContent, limitPerFile)
@@ -98,9 +97,9 @@ func (s *Service) QueryToolSequences(args map[string]interface{}) (string, error
 		opts.IncludeBuiltin = v
 	}
 
-	entries, _, warnings, err := s.loader.Load(args)
+	entries, _, warnings, err := s.loadSessionData(args)
 	if err != nil {
-		return "", fmt.Errorf("failed to load session data: %w", err)
+		return "", err
 	}
 
 	result, err := analyzer.DetectToolSequencesQuery(entries, opts)

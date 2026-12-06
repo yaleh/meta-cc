@@ -20,21 +20,16 @@ const timelineAutoStatsThreshold = 1000
 // When no since/until is set and entry count exceeds timelineAutoStatsThreshold,
 // defaults to stats summary mode to prevent context overflow.
 func (s *Service) GetTimeline(args map[string]interface{}) (string, error) {
-	entries, _, warnings, err := s.loader.Load(args)
+	// GetTimeline ignored the toolCalls load returned even before DIR-095, so
+	// the re-derived slice loadWindowed hands back is discarded here as it
+	// always was.
+	entries, _, warnings, err := s.loadWindowed(args)
 	if err != nil {
-		return "", fmt.Errorf("failed to load session data: %w", err)
+		return "", err
 	}
 
 	since := params.GetStringParam(args, "since", "")
 	until := params.GetStringParam(args, "until", "")
-
-	// Apply since/until time-clipping if provided. GetTimeline ignored the
-	// toolCalls load returned even before DIR-095, so the re-derived slice
-	// applyTimeWindow hands back is discarded here as it always was.
-	entries, _, err = applyTimeWindow(entries, nil, args)
-	if err != nil {
-		return "", err
-	}
 
 	if params.GetBoolParam(args, "stats_only", false) {
 		stats := analyzer.GetTimelineStats(entries)
@@ -62,6 +57,35 @@ func (s *Service) GetTimeline(args map[string]interface{}) (string, error) {
 	}
 	result.Warnings = warnings
 	return marshalResult(result)
+}
+
+// loadSessionData is the package's one entry into sessionLoader: every tool
+// loads its corpus through it, so the provider/session loading stage and its
+// "failed to load session data" wrapping exist once rather than being re-inlined
+// per tool (gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted).
+func (s *Service) loadSessionData(args map[string]interface{}) ([]types.SessionEntry, []types.ToolCall, []string, error) {
+	entries, toolCalls, warnings, err := s.loader.Load(args)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to load session data: %w", err)
+	}
+	return entries, toolCalls, warnings, nil
+}
+
+// loadWindowed is the shared prologue of every tool that aggregates over a
+// time-clippable corpus: load the session data once, then narrow it to the
+// optional since/until window. It is the only caller of applyTimeWindow, so the
+// load→window order and the load error wrapping are fixed in one place instead
+// of re-inlined at each tool (gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted).
+func (s *Service) loadWindowed(args map[string]interface{}) ([]types.SessionEntry, []types.ToolCall, []string, error) {
+	entries, toolCalls, warnings, err := s.loadSessionData(args)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	entries, toolCalls, err = applyTimeWindow(entries, toolCalls, args)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return entries, toolCalls, warnings, nil
 }
 
 // applyTimeWindow narrows a freshly loaded corpus to the optional RFC3339

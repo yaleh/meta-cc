@@ -17,11 +17,7 @@ import (
 // so stats_only reflects the same combined result the full response would
 // (DIR-042).
 func (s *Service) GetTechDebt(args map[string]interface{}) (string, error) {
-	entries, toolCalls, warnings, err := s.loader.Load(args)
-	if err != nil {
-		return "", fmt.Errorf("failed to load session data: %w", err)
-	}
-	entries, toolCalls, err = applyTimeWindow(entries, toolCalls, args)
+	entries, toolCalls, warnings, err := s.loadWindowed(args)
 	if err != nil {
 		return "", err
 	}
