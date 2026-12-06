@@ -221,7 +221,7 @@ func groupFileEvents(toolCalls []types.ToolCall, fileSet map[string]bool, uuidTo
 		if action == "" {
 			continue
 		}
-		fp, _ := tc.Input["file_path"].(string)
+		fp := tc.FilePath()
 		if fp == "" {
 			continue
 		}
@@ -346,7 +346,7 @@ func buildDocAggregates(toolCalls []types.ToolCall, uuidToSession map[string]str
 		if action == "" {
 			continue
 		}
-		fp, _ := tc.Input["file_path"].(string)
+		fp := tc.FilePath()
 		if fp == "" {
 			continue
 		}

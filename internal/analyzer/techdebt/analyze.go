@@ -29,7 +29,7 @@ func GetTechDebt(entries []types.SessionEntry, toolCalls []types.ToolCall) (*Tec
 		for _, m := range matches {
 			labelCounts[m]++
 		}
-		if fp := getFilePath(tc.Input); fp != "" {
+		if fp := tc.FilePath(); fp != "" {
 			fd := fileDebt[fp]
 			fd.File = fp
 			fd.MarkerCount += len(matches)
@@ -142,16 +142,4 @@ func ScanSourceDir(sourceDir string) (*TechDebtResult, error) {
 	}
 
 	return buildTechDebtResult(labelCounts, fileDebt, 0, provenance.DataSourceMeasured, []string{"markers", "hotspot_files"}), nil
-}
-
-// getFilePath extracts file path from tool input map.
-func getFilePath(input map[string]interface{}) string {
-	for _, key := range []string{"file_path", "path"} {
-		if v, ok := input[key]; ok {
-			if s, ok := v.(string); ok && s != "" {
-				return s
-			}
-		}
-	}
-	return ""
 }
