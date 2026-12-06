@@ -2,7 +2,7 @@
 id: gap-turn-cost-reading
 title: "meta-cc turn-cost reading: per-turn wall time, repeated-command
   fingerprints, and explicit not-measured model time"
-status: ready
+status: done
 labels:
   - gap
 parent: null
