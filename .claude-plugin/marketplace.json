@@ -14,7 +14,7 @@
         "repo": "yaleh/meta-cc",
         "ref": "dist-plugin"
       },
-      "description": "Meta-Cognition tool for Claude Code with 17 MCP tools for session history analysis, error tracking, quality scanning, work patterns, timelines, and bug detection. Focused, fast, and data-driven.",
+      "description": "Meta-Cognition tool for Claude Code with 18 MCP tools for session history analysis, error tracking, quality scanning, work patterns, timelines, and bug detection. Focused, fast, and data-driven.",
       "version": "3.9.0",
       "author": {
         "name": "Yale Huang",

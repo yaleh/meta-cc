@@ -187,7 +187,8 @@ func TestPhase25ToolCount(t *testing.T) {
 	// TASK-7 Added: query_session_content, query_session_signals, query_file_activity
 	// DIR-030 Added: query_sessions (metadata-first session discovery)
 	// Added: query_tool_sequences (single tool-sequence engine)
-	expectedCount := 17
+	// Added: query_turn_cost (per-assistant-turn cost reading)
+	expectedCount := 18
 
 	actualCount := len(tools)
 	require.Equal(t, expectedCount, actualCount,

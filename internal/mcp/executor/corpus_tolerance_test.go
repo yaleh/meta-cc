@@ -192,6 +192,11 @@ var nonCorpusTools = map[string]string{
 	"execute_stage2_query": "takes an explicit `files` array; same as inspect_session_files",
 	"query_edit_sequences": "requires an explicit `files` array (verified: a call without it fails " +
 		"validation), so it never enumerates a corpus",
+	"query_turn_cost": "addresses exactly one session (explicit session_id, or scope=session's newest file) " +
+		"and never enumerates the project corpus, so the gate's sibling-enumeration/exclusion path is not " +
+		"reachable from it: there are no sibling files for it to exclude or name. It does parse the one " +
+		"addressed transcript, so a malformed addressed file surfaces as an error rather than a " +
+		"sibling-tolerant reading",
 }
 
 // TestCorpusTolerance_CorruptSiblingsChangeNothing is the gate itself: every

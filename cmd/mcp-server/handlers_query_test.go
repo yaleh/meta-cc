@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/locator"
 	querypkg "github.com/yaleh/meta-cc/internal/mcp/query"
 )
@@ -815,4 +816,188 @@ func TestExcludeSystemMessages_NoErrorOnArrayType(t *testing.T) {
 	result, err := executor.ToolExecutor.ExecuteToolQuery("query_session_content", "project", args)
 	require.NoError(t, err)
 	assert.Len(t, result.Entries, 2, "array-type content should not be filtered by exclude_system_messages")
+}
+
+// setupTurnCostFixtureProject writes a two-turn Claude transcript into a
+// temp projects root and returns the project path + session id.
+func setupTurnCostFixtureProject(t *testing.T) (projectPath, sessionID string) {
+	t.Helper()
+	projectsRoot := t.TempDir()
+	t.Setenv("META_CC_PROJECTS_ROOT", projectsRoot)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "codex-home"))
+
+	rawProject := t.TempDir()
+	absProject, err := filepath.Abs(rawProject)
+	require.NoError(t, err)
+	resolved, err := filepath.EvalSymlinks(absProject)
+	require.NoError(t, err)
+
+	sessionID = "turncost-session-1"
+	sessionDir := filepath.Join(projectsRoot, locator.PathToHash(resolved))
+	require.NoError(t, os.MkdirAll(sessionDir, 0o755))
+
+	entries := []map[string]interface{}{
+		{
+			"type": "user", "uuid": "u1", "sessionId": sessionID,
+			"timestamp": "2026-01-01T00:00:00Z", "cwd": resolved,
+			"message": map[string]interface{}{"role": "user", "content": "go"},
+		},
+		{
+			"type": "assistant", "uuid": "a1", "parentUuid": "u1", "sessionId": sessionID,
+			"timestamp": "2026-01-01T00:00:10Z", "cwd": resolved,
+			"message": map[string]interface{}{
+				"role": "assistant",
+				"content": []interface{}{
+					map[string]interface{}{"type": "text", "text": "checking"},
+					map[string]interface{}{"type": "tool_use", "id": "t1", "name": "Bash", "input": map[string]interface{}{"command": "git status"}},
+					map[string]interface{}{"type": "tool_use", "id": "t2", "name": "Bash", "input": map[string]interface{}{"command": "git status"}},
+					map[string]interface{}{"type": "tool_use", "id": "t3", "name": "Bash", "input": map[string]interface{}{"command": "git status"}},
+				},
+				"usage": map[string]interface{}{"output_tokens": 12, "cache_read_input_tokens": 34},
+			},
+		},
+		{
+			"type": "user", "uuid": "r1", "parentUuid": "a1", "sessionId": sessionID,
+			"timestamp": "2026-01-01T00:00:15Z", "cwd": resolved,
+			"message": map[string]interface{}{
+				"role": "user",
+				"content": []interface{}{
+					map[string]interface{}{"type": "tool_result", "tool_use_id": "t1", "content": "clean"},
+					map[string]interface{}{"type": "tool_result", "tool_use_id": "t2", "content": "clean"},
+					map[string]interface{}{"type": "tool_result", "tool_use_id": "t3", "content": "clean"},
+				},
+			},
+		},
+		{
+			"type": "user", "uuid": "u2", "sessionId": sessionID,
+			"timestamp": "2026-01-01T00:00:30Z", "cwd": resolved,
+			"message": map[string]interface{}{"role": "user", "content": "again"},
+		},
+		{
+			"type": "assistant", "uuid": "a2", "parentUuid": "u2", "sessionId": sessionID,
+			"timestamp": "2026-01-01T00:00:40Z", "cwd": resolved,
+			"message": map[string]interface{}{
+				"role":    "assistant",
+				"content": []interface{}{map[string]interface{}{"type": "text", "text": "done"}},
+				"usage":   map[string]interface{}{"output_tokens": 2},
+			},
+		},
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	for _, entry := range entries {
+		require.NoError(t, enc.Encode(entry))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(sessionDir, sessionID+".jsonl"), buf.Bytes(), 0o644))
+	return resolved, sessionID
+}
+
+// AC5: the new tool's schema is registered in getToolDefinitions() (tools.go)
+// and the tool is callable through the executor the MCP server dispatches to.
+func TestQueryTurnCostToolRegisteredAndCallable(t *testing.T) {
+	defs := getToolDefinitions()
+	var schema *Tool
+	for i := range defs {
+		if defs[i].Name == "query_turn_cost" {
+			schema = &defs[i]
+			break
+		}
+	}
+	require.NotNil(t, schema, "query_turn_cost must be registered in getToolDefinitions()")
+	for _, param := range []string{"session_id", "scope", "since", "until", "working_dir", "provider"} {
+		_, ok := schema.InputSchema.Properties[param]
+		assert.True(t, ok, "query_turn_cost schema missing parameter %q", param)
+	}
+
+	projectPath, sessionID := setupTurnCostFixtureProject(t)
+	out, err := NewToolExecutor().ExecuteTool(&config.Config{}, "query_turn_cost", map[string]interface{}{
+		"session_id":  sessionID,
+		"working_dir": projectPath,
+	})
+	require.NoError(t, err)
+
+	var result struct {
+		SessionID string `json:"session_id"`
+		ModelMS   string `json:"model_ms"`
+		Turns     []struct {
+			UUID                   string                   `json:"uuid"`
+			UserTS                 interface{}              `json:"user_ts"`
+			FirstToolTS            interface{}              `json:"first_tool_ts"`
+			NextUserTS             interface{}              `json:"next_user_ts"`
+			WallTimeMS             interface{}              `json:"wall_time_ms"`
+			ToolCounts             map[string]int           `json:"tool_counts"`
+			DuplicateCommandGroups []map[string]interface{} `json:"duplicate_command_groups"`
+			OutputTokens           interface{}              `json:"output_tokens"`
+			CacheRead              interface{}              `json:"cache_read"`
+			ModelMS                string                   `json:"model_ms"`
+		} `json:"turns"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &result))
+	assert.Equal(t, sessionID, result.SessionID)
+	assert.Equal(t, "not-measured", result.ModelMS)
+	require.Len(t, result.Turns, 2)
+
+	first := result.Turns[0]
+	assert.Equal(t, "2026-01-01T00:00:00Z", first.UserTS)
+	assert.Equal(t, "2026-01-01T00:00:30Z", first.NextUserTS)
+	assert.Equal(t, float64(30000), first.WallTimeMS)
+	assert.Equal(t, 3, first.ToolCounts["Bash"])
+	require.Len(t, first.DuplicateCommandGroups, 1)
+	assert.Equal(t, float64(3), first.DuplicateCommandGroups[0]["count"])
+	assert.Equal(t, "git status", first.DuplicateCommandGroups[0]["example"])
+	assert.Equal(t, float64(12), first.OutputTokens)
+	assert.Equal(t, float64(34), first.CacheRead)
+	assert.Equal(t, "not-measured", first.ModelMS)
+
+	last := result.Turns[1]
+	assert.Equal(t, "NOT-EVALUATED", last.FirstToolTS)
+	assert.Equal(t, "NOT-EVALUATED", last.CacheRead)
+	assert.Equal(t, "not-measured", last.ModelMS)
+}
+
+// AC4: existing query tool outputs are byte-identical on a fixed fixture, so
+// the new tool cannot have drifted any existing reading. The expected bodies
+// were captured from the unmodified handlers.
+func TestExistingQueryOutputsGolden(t *testing.T) {
+	projectPath, _ := setupTurnCostFixtureProject(t)
+	exec := NewToolExecutor()
+
+	goldens := []struct {
+		name string
+		args map[string]interface{}
+		want string
+	}{
+		{
+			name: "query_session_content",
+			args: map[string]interface{}{
+				"role": "all", "working_dir": projectPath, "output_mode": "inline",
+				"jq_filter": ".[] | {sessionId, uuid, type, timestamp}",
+			},
+			want: `{"data":[{"sessionId":"turncost-session-1","timestamp":"2026-01-01T00:00:00Z","type":"user","uuid":"u1"},{"sessionId":"turncost-session-1","timestamp":"2026-01-01T00:00:10Z","type":"assistant","uuid":"a1"},{"sessionId":"turncost-session-1","timestamp":"2026-01-01T00:00:15Z","type":"user","uuid":"r1"},{"sessionId":"turncost-session-1","timestamp":"2026-01-01T00:00:30Z","type":"user","uuid":"u2"},{"sessionId":"turncost-session-1","timestamp":"2026-01-01T00:00:40Z","type":"assistant","uuid":"a2"}],"mode":"inline","pagination":{"has_more":false,"limit":0,"offset":0,"returned_records":5,"total_records":5},"warnings":[]}`,
+		},
+		{
+			name: "query_session_signals",
+			args: map[string]interface{}{
+				"type": "timestamps", "working_dir": projectPath, "output_mode": "inline",
+				"jq_filter": ".[] | {session_id, timestamp}",
+			},
+			want: `{"data":[{"session_id":null,"timestamp":"2026-01-01T00:00:00Z"},{"session_id":null,"timestamp":"2026-01-01T00:00:10Z"},{"session_id":null,"timestamp":"2026-01-01T00:00:15Z"},{"session_id":null,"timestamp":"2026-01-01T00:00:30Z"},{"session_id":null,"timestamp":"2026-01-01T00:00:40Z"}],"mode":"inline","pagination":{"has_more":false,"limit":0,"offset":0,"returned_records":5,"total_records":5},"warnings":[]}`,
+		},
+		{
+			name: "query_file_activity",
+			args: map[string]interface{}{
+				"type": "snapshots", "working_dir": projectPath, "output_mode": "inline",
+			},
+			want: `{"data":[],"mode":"inline","pagination":{"has_more":false,"limit":0,"offset":0,"returned_records":0,"total_records":0},"warnings":[]}`,
+		},
+	}
+
+	for _, g := range goldens {
+		t.Run(g.name, func(t *testing.T) {
+			got, err := exec.ExecuteTool(&config.Config{}, g.name, g.args)
+			require.NoError(t, err)
+			assert.Equal(t, g.want, got, "%s output drifted from its golden", g.name)
+		})
+	}
 }

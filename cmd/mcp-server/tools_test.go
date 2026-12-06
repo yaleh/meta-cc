@@ -443,7 +443,8 @@ func TestToolCountIncreasedTo14(t *testing.T) {
 	// - 1 doc session signals tool (query_edit_sequences)
 	// - 1 metadata-first session discovery tool (query_sessions, DIR-030)
 	// - 1 tool-sequence analysis tool (query_tool_sequences)
-	expectedCount := 17
+	// - 1 per-turn cost reading tool (query_turn_cost)
+	expectedCount := 18
 	actualCount := len(tools)
 
 	if actualCount != expectedCount {

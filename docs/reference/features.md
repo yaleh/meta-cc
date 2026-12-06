@@ -22,7 +22,7 @@ Explicit values always override.
 
 ## MCP Tools
 
-meta-cc exposes 17 MCP tools. The live registry (`internal/mcp/tools.GetToolDefinitions()`) is the source of truth for this list; `internal/release` regression tests keep the catalog and tool-count claims below in sync with it.
+meta-cc exposes 18 MCP tools. The live registry (`internal/mcp/tools.GetToolDefinitions()`) is the source of truth for this list; `internal/release` regression tests keep the catalog and tool-count claims below in sync with it.
 
 ### Session Discovery
 
@@ -33,8 +33,9 @@ meta-cc exposes 17 MCP tools. The live registry (`internal/mcp/tools.GetToolDefi
 - `query_session_content`: query messages by role (`user`, `assistant`, `tool`, or `all`)
 - `query_session_signals`: query signals (`errors`, `tokens`, `system_errors`, `timestamps`, `tool_stats`)
 - `query_file_activity`: query Claude Code file history snapshots
+- `query_turn_cost`: read-only per-assistant-turn cost reading for one session (Claude only) — user/first-tool/last-tool/next-user timestamps, tool counts, normalized duplicate-command groups, output and cache-read tokens, with unreadable fields reported as `NOT-EVALUATED` and the unmeasured model-time gap as `not-measured`
 
-These 3 tools replace the older set of individually named `query_*` tools. Claude-only record types return empty results for Codex when Codex has no equivalent local record. All `query_session_content` roles (user, assistant, tool, all) and all `query_session_signals` types (errors, tokens, system_errors, timestamps, tool_stats) accept the RFC3339 `since`/`until` time filters (plus `get_timeline` among the analysis tools); `query_sessions` filters by `created_since`/`created_until` instead.
+The first three tools replace the older set of individually named `query_*` tools; `query_turn_cost` is a new per-turn projection rather than a replacement. Claude-only record types return empty results for Codex when Codex has no equivalent local record. All `query_session_content` roles (user, assistant, tool, all) and all `query_session_signals` types (errors, tokens, system_errors, timestamps, tool_stats) accept the RFC3339 `since`/`until` time filters (plus `get_timeline` among the analysis tools); `query_sessions` filters by `created_since`/`created_until` instead.
 
 ### Analysis Tools
 

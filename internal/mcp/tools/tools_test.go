@@ -299,8 +299,8 @@ func TestGetToolDefinitions(t *testing.T) {
 // keeps comments and string literals from inflating the measured span.
 func TestGetToolDefinitionsStaysThin(t *testing.T) {
 	defs := tools.GetToolDefinitions()
-	if len(defs) != 17 {
-		t.Fatalf("expected 17 tool definitions, got %d", len(defs))
+	if len(defs) != 18 {
+		t.Fatalf("expected 18 tool definitions, got %d", len(defs))
 	}
 
 	_, file, _, ok := runtime.Caller(0)

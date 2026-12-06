@@ -161,8 +161,10 @@ func TestHandleToolsList(t *testing.T) {
 	// gap-routine-architecture-analysis-dup-tool-sequence-engine added
 	// query_tool_sequences (the single tool-sequence engine over the MCP
 	// surface): 17 tools.
-	if len(toolsSlice) != 17 {
-		t.Errorf("expected 17 tools after adding query_tool_sequences, got %d", len(toolsSlice))
+	// gap-turn-cost-reading added query_turn_cost (per-assistant-turn cost
+	// reading): 18 tools.
+	if len(toolsSlice) != 18 {
+		t.Errorf("expected 18 tools after adding query_turn_cost, got %d", len(toolsSlice))
 	}
 }
 

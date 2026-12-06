@@ -6,7 +6,7 @@
 [![Go Version](https://img.shields.io/github/go-mod/go-version/yaleh/meta-cc)](go.mod)
 [![Host Support](https://img.shields.io/badge/Hosts-Claude_Code%20%2B%20Codex-blue)](https://github.com/yaleh/meta-cc)
 
-**Meta-cognition tool for Claude Code and Codex** - Analyze session history, detect patterns, optimize workflows. 17 MCP tools.
+**Meta-cognition tool for Claude Code and Codex** - Analyze session history, detect patterns, optimize workflows. 18 MCP tools.
 
 > **Note**: Skills and agents from previous versions have been moved to [yaleh/baime](https://github.com/yaleh/baime). meta-cc 3.0.0 focuses exclusively on session history analysis via MCP tools.
 
@@ -17,7 +17,7 @@
 meta-cc helps you understand and improve your Claude Code and Codex workflows through:
 
 - **Autonomous analysis** - Claude Code or Codex can query session data via MCP tools
-- **17 MCP tools** - Error analysis, quality scanning, work patterns, timelines, bug detection, edit sequence analysis, and more
+- **18 MCP tools** - Error analysis, quality scanning, work patterns, timelines, bug detection, edit sequence analysis, and more
 - **Prompt library** - Save, search, and reuse optimized prompts with Claude Code slash commands or Codex skills
 
 **Native host integrations** - Claude Code marketplace/archive support plus Codex plugin and skills packaging.
@@ -53,7 +53,7 @@ which the launcher prefers, so they never download.
 
 The meta-cc plugin includes:
 - **3 Slash Commands** - `/prompt-find`, `/prompt-list`, `/prompt-show` for prompt library management
-- **17 MCP Tools** - Session data analysis with consolidated query and two-stage architecture
+- **18 MCP Tools** - Session data analysis with consolidated query and two-stage architecture
 
 ### Method 2: Archive Install (Claude Code + Codex)
 
@@ -132,7 +132,7 @@ Ask Claude Code or Codex naturally - MCP tools are invoked automatically:
 "Find bug fix pairs in my session"
 ```
 
-**17 MCP tools: consolidated query tools, two-stage jq, and analysis tools**:
+**18 MCP tools: consolidated query tools, two-stage jq, and analysis tools**:
 
 ```javascript
 // Session discovery - metadata-first: list sessions without loading turn content
@@ -146,6 +146,7 @@ query_session_signals({type: "tokens", stats_first: true}) // token usage stats
 query_session_content({role: "user", pattern: "refactor"}) // user messages
 query_session_content({role: "tool", block_type: "tool_use"}) // tool calls with context
 query_file_activity({type: "snapshots"})                  // file history
+query_turn_cost({scope: "session"})                       // per-turn wall time, repeated commands, unmeasured model time
 
 // Two-stage jq - maximum flexibility for power users
 const dir = get_session_directory({scope: "project"})
@@ -174,7 +175,7 @@ get_session_metadata({})    // JSONL schema, file info, and query templates
 - **Time Filtering**: `since`/`until` (RFC3339) on all `query_session_content` roles, all `query_session_signals` types, and `get_timeline`; `query_sessions` filters with `created_since`/`created_until`
 - **No Limits by Default**: Returns all results, relies on hybrid mode
 - **data_source field**: All six analysis tools label results as `measured` (from session data) or `estimated` so callers know data provenance
-- **17 Tools**: 1 session discovery + 3 consolidated query + 5 two-stage (directory/inspect/stage2/metadata/edit-sequences) + 7 analysis + 1 cleanup
+- **18 Tools**: 1 session discovery + 4 consolidated query + 5 two-stage (directory/inspect/stage2/metadata/edit-sequences) + 7 analysis + 1 cleanup
 
 **Resources**:
 - [MCP Query Tools Reference](docs/guides/mcp-query-tools.md) - Complete tool documentation (authoritative query reference)
@@ -205,7 +206,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 
 ### Integration
 
-- **[MCP Guide](docs/guides/mcp.md)** - Complete MCP tool reference (17 tools)
+- **[MCP Guide](docs/guides/mcp.md)** - Complete MCP tool reference (18 tools)
 - **[Integration Guide](docs/guides/integration.md)** - MCP and Slash Commands
 - **[MCP Query Tools Reference](docs/guides/mcp-query-tools.md)** - Consolidated query tools, two-stage jq, hybrid output
 - **[Two-Stage Query Guide](docs/guides/two-stage-query-guide.md)** - File selection plus custom jq
@@ -237,7 +238,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 
 ## Key Features
 
-- **17 MCP tools** - Autonomous session data analysis: 1 session discovery + 3 consolidated query + 5 two-stage + 7 analysis + 1 cleanup
+- **18 MCP tools** - Autonomous session data analysis: 1 session discovery + 4 consolidated query + 5 two-stage + 7 analysis + 1 cleanup
 - **Claude Code + Codex transcript analysis** - Shared query/analysis surface over both host schemas
 - **3 Prompt Library commands/skills** - Prompt management (`prompt-find`, `prompt-list`, `prompt-show`)
 - **Advanced analytics** - jq-based filtering, aggregation, time series; `since`/`until` time filtering on all query and signal paths + `get_timeline`
