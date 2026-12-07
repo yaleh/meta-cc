@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-query-engine-runquery-timerange
 title: "architecture-analysis: 0.988 normalized-token similarity over 85/87
   tokens and 6 statements each; the bodies differ only in StreamFiles vs
   StreamFilesWithTimeRange while both repea"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
