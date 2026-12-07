@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 
 	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/locator"
@@ -160,10 +159,10 @@ func locateSessionFiles(req loadRequest) ([]string, error) {
 // and meaning as Load's own, so callers surface them identically regardless of
 // which provider answered (DIR-094).
 func loadProviderData(req loadRequest) ([]types.SessionEntry, []types.ToolCall, []string, error) {
-	projectPath, err := filepath.Abs(req.workingDir)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to resolve project path: %w", err)
-	}
+	// req.workingDir was already absolutized by resolveLoadRequest via
+	// locator.ResolveWorkingDir; re-running filepath.Abs here was a second
+	// encoding of that same normalization. Use the resolved value directly.
+	projectPath := req.workingDir
 	filters, err := rawfiles.ParseProviderFilter(req.providerName)
 	if err != nil {
 		return nil, nil, nil, err

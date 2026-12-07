@@ -9,7 +9,6 @@ package querysessions
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/locator"
@@ -87,7 +86,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
-	projectPath = physicalProjectPath(projectPath)
+	projectPath = locator.PhysicalPath(projectPath)
 	// The project/cwd boundary: an explicit "cwd" filter narrows further,
 	// but scope always stays bounded to projectPath — query_sessions never
 	// lists sessions across every project on disk (matching every other
@@ -98,7 +97,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 		// physical-path normalization as projectPath: without it, a symlinked
 		// alias cwd (the explicit-parameter arm of this defect) would match no
 		// session's physical CWD and return a silently empty listing.
-		filter.CWD = physicalProjectPath(filter.CWD)
+		filter.CWD = locator.PhysicalPath(filter.CWD)
 		boundaryCWD = filter.CWD
 	} else {
 		filter.CWD = projectPath
@@ -240,28 +239,11 @@ func sessionCountComposition(sessions []conversation.Session, includeSubagents b
 	}
 }
 
-// physicalProjectPath normalizes a user-supplied project path into the
-// physical form the session corpus is keyed by: filepath.Abs (Clean) followed
-// by filepath.EvalSymlinks. locator.PathToHash — which every
-// corpus-enumerating lookup funnels through — resolves symlinks, so a symlinked
-// alias of a project directory (e.g. /home/yale -> /data/home/yale, this host's
-// own case) enumerates the SAME sessions as the physical path. A comparison
-// input that only Abs'd (Clean, no symlink resolution) therefore matches none
-// of those sessions and returns a silently empty listing — the defect this
-// helper closes.
-//
-// Falls back to the Abs'd (or original) path when resolution fails, matching
-// locator.PathToHash's own fallback: a genuinely nonexistent path must remain
-// the existing loud, named miss, never be masked into a silent empty result.
-func physicalProjectPath(path string) string {
-	if abs, err := filepath.Abs(path); err == nil {
-		path = abs
-	}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return path
-}
+// Path normalization for the comparison inputs above (projectPath and an
+// explicit cwd filter) delegates to locator.PhysicalPath: the session corpus
+// is keyed by locator.PathToHash, which resolves symlinks, so a comparison
+// input that only Abs'd would match none of the physical sessions and return
+// a silently empty listing.
 
 // reduceForScope applies scope=="session" (most recent) via the same
 // providerrecords.FilterSessionsForScope helper the content-query path
