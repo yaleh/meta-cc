@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-path-physicalization-symlink
 title: "architecture-analysis: 0.866 similarity over 46/51 tokens:
   querysessions.physicalProjectPath (Abs+EvalSymlinks+fallback) and
   paths.ResolveProjectPath (ResolveWorkingDir+EvalSymlink"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
