@@ -264,26 +264,25 @@ const transformAllNullWarning = "transform produced all-null fields: check your 
 
 // RunQuery executes a jq query against the given JSONL files.
 func (e *QueryExecutor) RunQuery(ctx context.Context, files []string, filter, transform string, limit int) (QueryResult, error) {
-	expr := e.BuildExpression(filter, transform)
-	code, err := e.CompileExpression(expr)
-	if err != nil {
-		return QueryResult{}, err
-	}
-	result := e.StreamFiles(ctx, files, code, limit)
-	if transform != "" && querycommon.AllNullOrEmpty(result.Entries) {
-		result.Warnings = append(result.Warnings, transformAllNullWarning)
-	}
-	return result, nil
+	return e.runQueryCore(ctx, files, filter, transform, limit, nil)
 }
 
 // RunQueryWithTimeRange is like RunQuery but applies time range filtering before jq execution.
 func (e *QueryExecutor) RunQueryWithTimeRange(ctx context.Context, files []string, filter, transform string, limit int, tr ParsedTimeRange) (QueryResult, error) {
+	return e.runQueryCore(ctx, files, filter, transform, limit, &tr)
+}
+
+// runQueryCore is the shared implementation behind RunQuery and
+// RunQueryWithTimeRange: build+compile the jq expression, stream the files,
+// and append the all-null transform warning. A nil tr disables timestamp
+// filtering.
+func (e *QueryExecutor) runQueryCore(ctx context.Context, files []string, filter, transform string, limit int, tr *ParsedTimeRange) (QueryResult, error) {
 	expr := e.BuildExpression(filter, transform)
 	code, err := e.CompileExpression(expr)
 	if err != nil {
 		return QueryResult{}, err
 	}
-	result := e.StreamFilesWithTimeRange(ctx, files, code, limit, tr)
+	result := e.streamFiles(ctx, files, code, limit, tr)
 	if transform != "" && querycommon.AllNullOrEmpty(result.Entries) {
 		result.Warnings = append(result.Warnings, transformAllNullWarning)
 	}
