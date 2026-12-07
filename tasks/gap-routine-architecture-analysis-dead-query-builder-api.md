@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dead-query-builder-api
 title: "architecture-analysis: RunUserMessagesQuery (192 non-test LOC) and
   RunToolsQuery (plus 7 helpers) have no non-test caller outside
   internal/query's facade, and the facade wrappers a"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
