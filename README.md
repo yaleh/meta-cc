@@ -4,9 +4,9 @@
 [![License](https://img.shields.io/github/license/yaleh/meta-cc)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/yaleh/meta-cc)](https://github.com/yaleh/meta-cc/releases)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/yaleh/meta-cc)](go.mod)
-[![Host Support](https://img.shields.io/badge/Hosts-Claude_Code%20%2B%20Codex-blue)](https://github.com/yaleh/meta-cc)
+[![Host Support](https://img.shields.io/badge/Hosts-Claude_Code%20%2B%20Codex%20%2B%20agy-blue)](https://github.com/yaleh/meta-cc)
 
-**Meta-cognition tool for Claude Code and Codex** - Analyze session history, detect patterns, optimize workflows. 18 MCP tools.
+**Meta-cognition tool for Claude Code, Codex, and Google Antigravity (agy)** - Analyze session history, detect patterns, optimize workflows. 18 MCP tools.
 
 > **Note**: Skills and agents from previous versions have been moved to [yaleh/baime](https://github.com/yaleh/baime). meta-cc 3.0.0 focuses exclusively on session history analysis via MCP tools.
 
@@ -14,13 +14,17 @@
 
 ## What is meta-cc?
 
-meta-cc helps you understand and improve your Claude Code and Codex workflows through:
+meta-cc helps you understand and improve your Claude Code, Codex, and Google
+Antigravity (`agy`) workflows through:
 
-- **Autonomous analysis** - Claude Code or Codex can query session data via MCP tools
+- **Autonomous analysis** - Claude Code, Codex, or agy can query session data via MCP tools
 - **18 MCP tools** - Error analysis, quality scanning, work patterns, timelines, bug detection, edit sequence analysis, and more
-- **Prompt library** - Save, search, and reuse optimized prompts with Claude Code slash commands or Codex skills
+- **Prompt library** - Save, search, and reuse optimized prompts with Claude Code slash commands or Codex/agy skills
 
-**Native host integrations** - Claude Code marketplace/archive support plus Codex plugin and skills packaging.
+**Native host integrations** - Claude Code marketplace/archive support, Codex
+plugin and skills packaging, and agy MCP configuration plus a native agy plugin
+(MCP server and the three prompt-library skills; agy plugins have no slash
+commands).
 
 ---
 
@@ -103,9 +107,30 @@ INSTALL_DIR=~/.local/bin bash scripts/install/install-mcp.sh meta-cc-mcp-linux-a
 
 **Other platforms**: See [Installation Guide](docs/tutorials/installation.md) for macOS (Apple Silicon), Windows, and manual installation.
 
+### Method 4: Google Antigravity (agy)
+
+Use agy's documented MCP configuration with `META_CC_HOST=agy` pinned on the
+server process:
+
+```bash
+# user scope: $HOME/.gemini/config/mcp_config.json (every agy session)
+./scripts/install/install-agy-mcp.sh
+
+# verify without writing anything
+./scripts/install/test-agy-mcp.sh
+```
+
+`--scope workspace` writes `<workspace>/.agents/mcp_config.json` instead, and
+`--scope plugin` installs a native agy plugin (MCP server + the three
+prompt-library skills — agy plugins have no slash commands). The installer
+merges atomically and preserves unrelated servers and unknown keys; uninstall
+removes only the managed entry. Full options, the session-support boundary, and
+the end-to-end acceptance command are in
+[Installing meta-cc for Google Antigravity (agy)](docs/guides/installation.md).
+
 ### Verify Installation
 
-In Claude Code or Codex, ask naturally:
+In Claude Code, Codex, or agy, ask naturally:
 
 ```
 "Show me all Bash errors in this project"
@@ -168,8 +193,8 @@ get_session_metadata({})    // JSONL schema, file info, and query templates
 ```
 
 **Key Features**:
-- **Claude Code + Codex support**: Reads Claude transcripts from `~/.claude/projects/` and Codex conversations from the highest-compatible `state_N.sqlite` under the canonical Codex root (`META_CC_CODEX_ROOT` → `CODEX_HOME` → `~/.codex`) plus rollout JSONL files, with a rollout-only fallback when no compatible database exists
-- **Provider-aware normalization**: Use `provider: "claude" | "codex" | "all"` on query and analysis tools; omitted `provider` resolves to the host that launched the MCP server (`claude` for standalone installs). Codex `response_item`, `event_msg`, function/custom tool calls, tool outputs, and token counts are normalized through the same MCP surface
+- **Claude Code + Codex + agy support**: Reads Claude transcripts from `~/.claude/projects/`, Codex conversations from the highest-compatible `state_N.sqlite` under the canonical Codex root (`META_CC_CODEX_ROOT` → `CODEX_HOME` → `~/.codex`) plus rollout JSONL files, and agy transcripts/summaries from `~/.gemini/antigravity-cli/` (`META_CC_AGY_ROOT` overrides the root)
+- **Provider-aware normalization**: Use `provider: "claude" | "codex" | "agy" | "all"` on query and analysis tools; omitted `provider` resolves to the host that launched the MCP server (`claude` for standalone installs, `agy` when the packaged agy manifest injects `META_CC_HOST=agy`). Codex `response_item`, `event_msg`, function/custom tool calls, tool outputs, and token counts are normalized through the same MCP surface; agy `USER_INPUT` / `PLANNER_RESPONSE` / `GENERIC` / `ERROR_MESSAGE` transcript steps are normalized into the same messages, tool calls, and tool results
 - **Hybrid Output Mode**: Auto-switches between inline (<8KB) and file_ref (≥8KB); can override with `output_mode` parameter
 - **jq Integration**: Native jq filtering for complex queries; warns when a transform produces all-null results
 - **Time Filtering**: `since`/`until` (RFC3339) on all `query_session_content` roles, all `query_session_signals` types, and `get_timeline`; `query_sessions` filters with `created_since`/`created_until`
@@ -182,6 +207,7 @@ get_session_metadata({})    // JSONL schema, file info, and query templates
 - [Two-Stage Query Guide](docs/guides/two-stage-query-guide.md) - Custom jq workflows over selected session files
 - [Codex History Model](docs/reference/codex-history-model.md) - Codex provider reference (lineage, archiving, pagination)
 - [Codex App-Server Backend](docs/reference/codex-app-server.md) - Codex history backend modes (`auto`/`app_server`/`files`)
+- [agy History Model](docs/reference/agy-history-model.md) - agy provider reference (store layout, version gates, privacy)
 - [Local FTS Index](docs/reference/fts-index.md) - Internal index that accelerates project content queries (no standalone tool)
 
 ### Prompt Library (Slash Commands / Codex Skills)
@@ -201,6 +227,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 ### Getting Started
 
 - **[Installation Guide](docs/tutorials/installation.md)** - Detailed setup for all platforms
+- **[Installing for Google Antigravity (agy)](docs/guides/installation.md)** - agy MCP scopes, verification, upgrades, uninstall
 - **[Quick Start Tutorial](docs/tutorials/examples.md)** - Step-by-step examples
 - **[Troubleshooting](docs/guides/troubleshooting.md)** - Common issues and solutions
 
@@ -217,6 +244,8 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 - **[Feature Overview](docs/reference/features.md)** - Advanced features and capabilities
 - **[Codex History Model](docs/reference/codex-history-model.md)** - Codex lineage, archives, pagination
 - **[Codex App-Server Backend](docs/reference/codex-app-server.md)** - Codex backend modes and fallback
+- **[agy History Model](docs/reference/agy-history-model.md)** - agy store layout, provider boundary, version gates, privacy
+- **[agy Integration Contract](docs/guides/integration.md#google-antigravity-agy-integration-contract)** - Measured agy MCP/session behaviour and unknowns
 - **[Local FTS Index](docs/reference/fts-index.md)** - Internal query-acceleration index (DIR-031)
 
 ### Development
@@ -231,6 +260,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 - **[Design Principles](docs/core/principles.md)** - Core constraints and architecture
 - **[Implementation Plan](docs/core/plan.md)** - Development roadmap
 - Codex integration uses `plugin-src/.codex-plugin/plugin.json`, `plugin-src/.codex-mcp.json`, and `plugin-src/skills/*/SKILL.md`
+- agy integration uses `plugin-src/.antigravity-plugin/plugin.json`, `plugin-src/mcp_config.json`, and `plugin-src/scripts/launch-mcp.js`; agy plugins ship skills only (no slash commands)
 
 **Complete documentation map**: [DOCUMENTATION_MAP.md](docs/DOCUMENTATION_MAP.md)
 
@@ -239,7 +269,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 ## Key Features
 
 - **18 MCP tools** - Autonomous session data analysis: 1 session discovery + 4 consolidated query + 5 two-stage + 7 analysis + 1 cleanup
-- **Claude Code + Codex transcript analysis** - Shared query/analysis surface over both host schemas
+- **Claude Code + Codex + agy transcript analysis** - Shared query/analysis surface over all three host schemas
 - **3 Prompt Library commands/skills** - Prompt management (`prompt-find`, `prompt-list`, `prompt-show`)
 - **Advanced analytics** - jq-based filtering, aggregation, time series; `since`/`until` time filtering on all query and signal paths + `get_timeline`
 - **Error analysis** - Aggregate tool errors by name and type, with `data_source` provenance field
@@ -291,6 +321,7 @@ make push          # Full check before push (all checks + lint, <120s)
 make test           # Unit tests (fast)
 make test-e2e-codex # Codex install/session E2E
 make test-all       # Including MCP and Codex E2E tests (~30s)
+bash tests/integration/agy-e2e.sh --cwd /path/to/project  # agy install/session/tool-call E2E (live agy required)
 make test-coverage  # With coverage report
 ```
 
@@ -303,6 +334,10 @@ make test-coverage  # With coverage report
 - Linux (amd64, arm64)
 - macOS (Intel, Apple Silicon)
 - Windows (amd64)
+
+The agy integration was measured end-to-end on Linux with **agy 1.5.28**. The
+installer and the agy provider fail closed rather than guessing if a future agy
+release changes its MCP configuration or session-store version.
 
 ---
 

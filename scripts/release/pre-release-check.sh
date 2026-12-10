@@ -331,6 +331,67 @@ fi
 echo ""
 
 # ==================================================================
+# CHECK 8: Google Antigravity (agy) Integration Consistency
+# ==================================================================
+
+echo "Check 8: agy Integration Consistency"
+echo "------------------------------------"
+
+# Check 8.1: shipped agy plugin manifest is valid JSON and matches the target.
+AGY_PLUGIN="plugin-src/.antigravity-plugin/plugin.json"
+if [ -f "$AGY_PLUGIN" ] && jq . "$AGY_PLUGIN" >/dev/null 2>&1; then
+    AGY_PLUGIN_VERSION=$(jq -r '.version' "$AGY_PLUGIN" 2>/dev/null || echo "UNKNOWN")
+    if [ "$AGY_PLUGIN_VERSION" = "$VERSION_NUM" ]; then
+        check_result "agy plugin manifest matches ($VERSION_NUM)" "pass"
+    else
+        check_result "agy plugin manifest matches" "fail" "$AGY_PLUGIN has '$AGY_PLUGIN_VERSION' but target is '$VERSION_NUM'. Run: ./scripts/release/bump-plugin-version.sh --version $VERSION_NUM"
+    fi
+else
+    check_result "agy plugin manifest is valid JSON" "fail" "Missing or invalid: $AGY_PLUGIN"
+fi
+
+# Check 8.2: plugin MCP config pins the agy host and a real launcher.
+if [ -f "plugin-src/mcp_config.json" ] && jq . plugin-src/mcp_config.json >/dev/null 2>&1; then
+    AGY_HOST_ENV=$(jq -r '.mcpServers["meta-cc"].env.META_CC_HOST' plugin-src/mcp_config.json 2>/dev/null || echo "")
+    AGY_LAUNCHER=$(jq -r '.mcpServers["meta-cc"].args[0]' plugin-src/mcp_config.json 2>/dev/null || echo "")
+    if [ "$AGY_HOST_ENV" = "agy" ] && [ "$AGY_LAUNCHER" = "./scripts/launch-mcp.js" ] && [ -f "plugin-src/scripts/launch-mcp.js" ]; then
+        check_result "agy plugin MCP config pins META_CC_HOST=agy + launcher" "pass"
+    else
+        check_result "agy plugin MCP config pins META_CC_HOST=agy + launcher" "fail" "plugin-src/mcp_config.json does not register meta-cc with env.META_CC_HOST=agy and ./scripts/launch-mcp.js"
+    fi
+else
+    check_result "agy plugin MCP config is valid JSON" "fail" "Missing or invalid: plugin-src/mcp_config.json"
+fi
+
+# Check 8.3: current-facing docs advertise agy support without the stale claim.
+if grep -q 'not yet a session provider' docs/guides/integration.md 2>/dev/null; then
+    check_result "agy docs match the implemented provider" "fail" "docs/guides/integration.md still says agy is 'not yet a session provider'"
+else
+    check_result "agy docs match the implemented provider" "pass"
+fi
+if grep -qi 'antigravity' README.md 2>/dev/null && grep -q 'META_CC_HOST=agy' docs/guides/installation.md 2>/dev/null && [ -f docs/reference/agy-history-model.md ]; then
+    check_result "agy README/installation/history docs are present" "pass"
+else
+    check_result "agy README/installation/history docs are present" "fail" "README.md, docs/guides/installation.md, and docs/reference/agy-history-model.md must all describe agy support"
+fi
+
+# Check 8.4: agy release/doc consistency tests (offline).
+if go test ./internal/release/ -run 'Agy' -count=1 >/dev/null 2>&1; then
+    check_result "agy release consistency tests (go test ./internal/release/ -run Agy)" "pass"
+else
+    check_result "agy release consistency tests" "fail" "Run: go test ./internal/release/ -run Agy -v for details"
+fi
+
+# Check 8.5: installer/verifier tests (offline arm; live is opt-in).
+if bash tests/scripts/install-agy-mcp.test.sh >/dev/null 2>&1; then
+    check_result "agy installer/verifier tests (offline)" "pass"
+else
+    check_result "agy installer/verifier tests (offline)" "fail" "Run: bash tests/scripts/install-agy-mcp.test.sh for details"
+fi
+
+echo ""
+
+# ==================================================================
 # RESULTS SUMMARY
 # ==================================================================
 

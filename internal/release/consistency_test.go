@@ -1,7 +1,10 @@
 // Package release contains offline consistency checks that treat
 // internal/version/release.json as the single source of truth for the
-// current meta-cc release version, and internal/mcp/tools.GetToolDefinitions()
-// as the single source of truth for the current MCP tool count.
+// current meta-cc release version, internal/mcp/tools.GetToolDefinitions()
+// as the single source of truth for the current MCP tool count, and the
+// provider selection/host registries as the source of truth for which hosts
+// (Claude Code, Codex, agy) are actually supported. The agy checks also bind
+// its shipped plugin manifests and current-facing docs to that registry.
 //
 // These tests fail (with an actionable message) whenever a shipped manifest,
 // server banner, or current-facing doc drifts from either source. They run
@@ -17,9 +20,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/mcp/tools"
+	"github.com/yaleh/meta-cc/internal/provider/selection"
 	"github.com/yaleh/meta-cc/internal/testutil"
 	"github.com/yaleh/meta-cc/internal/version"
 )
@@ -67,6 +73,9 @@ func TestPluginManifestVersionsMatchReleaseVersion(t *testing.T) {
 	var codexPlugin pluginFile
 	readJSON(t, filepath.Join(root, "plugin-src/.codex-plugin/plugin.json"), &codexPlugin)
 
+	var agyPlugin pluginFile
+	readJSON(t, filepath.Join(root, "plugin-src/.antigravity-plugin/plugin.json"), &agyPlugin)
+
 	cases := []struct {
 		surface string
 		got     string
@@ -75,6 +84,7 @@ func TestPluginManifestVersionsMatchReleaseVersion(t *testing.T) {
 		{"plugin-src/.claude-plugin/marketplace.json (plugins[0].version)", srcMarketplace.Plugins[0].Version},
 		{"plugin-src/.claude-plugin/plugin.json (version)", claudePlugin.Version},
 		{"plugin-src/.codex-plugin/plugin.json (version)", codexPlugin.Version},
+		{"plugin-src/.antigravity-plugin/plugin.json (version)", agyPlugin.Version},
 	}
 
 	for _, c := range cases {
@@ -345,4 +355,145 @@ func TestReadmeGoRequirementMatchesGoMod(t *testing.T) {
 				"requires Go %s. Update README.md prerequisites to match go.mod.", m[1], want)
 		}
 	}
+}
+
+// agyPluginManifest is the subset of plugin-src/.antigravity-plugin/plugin.json
+// that the release checks bind to the canonical version and provider set.
+type agyPluginManifest struct {
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+}
+
+// agyMCPRow is one entry of plugin-src/mcp_config.json, the file agy loads when
+// the plugin scope is installed.
+type agyMCPRow struct {
+	Command string            `json:"command"`
+	Args    []string          `json:"args"`
+	Env     map[string]string `json:"env"`
+}
+
+type agyMCPConfig struct {
+	MCPServers map[string]agyMCPRow `json:"mcpServers"`
+}
+
+// TestAgyPluginConfigRegistersManagedHost asserts that the shipped agy plugin
+// manifest and its MCP config agree with what the installer and the docs claim:
+// the plugin is named meta-cc, it registers exactly one MCP server named
+// meta-cc, that row runs `node` with a launcher path that resolves inside the
+// plugin tree, and it pins META_CC_HOST=agy (the host-default source of truth).
+func TestAgyPluginConfigRegistersManagedHost(t *testing.T) {
+	root := testutil.RepoRoot(t)
+
+	var manifest agyPluginManifest
+	readJSON(t, filepath.Join(root, "plugin-src/.antigravity-plugin/plugin.json"), &manifest)
+	if manifest.Name != "meta-cc" {
+		t.Errorf("agy plugin manifest name = %q, want %q", manifest.Name, "meta-cc")
+	}
+	if strings.TrimSpace(manifest.Description) == "" {
+		t.Error("agy plugin manifest has an empty description; agy uses it in `agy plugin list`")
+	}
+
+	var cfg agyMCPConfig
+	readJSON(t, filepath.Join(root, "plugin-src/mcp_config.json"), &cfg)
+	row, ok := cfg.MCPServers["meta-cc"]
+	if !ok {
+		t.Fatalf("plugin-src/mcp_config.json has no %q MCP row (rows: %v)", "meta-cc", mapKeys(cfg.MCPServers))
+	}
+	if row.Command != "node" {
+		t.Errorf("agy MCP row command = %q, want %q", row.Command, "node")
+	}
+	if got := row.Env["META_CC_HOST"]; got != "agy" {
+		t.Errorf("agy MCP row env META_CC_HOST = %q, want %q (the host default depends on it)", got, "agy")
+	}
+	if len(row.Args) == 0 {
+		t.Fatal("agy MCP row has no args; expected the plugin-relative launcher path")
+	}
+	if row.Args[0] != "./scripts/launch-mcp.js" {
+		t.Errorf("agy MCP row launcher = %q, want the plugin-relative %q", row.Args[0], "./scripts/launch-mcp.js")
+	}
+	launcher := filepath.Join(root, "plugin-src", filepath.FromSlash(strings.TrimPrefix(row.Args[0], "./")))
+	if _, err := os.Stat(launcher); err != nil {
+		t.Errorf("agy MCP row points at a missing launcher %s: %v", launcher, err)
+	}
+}
+
+// TestAgySupportClaimsMatchProviderRegistry binds the current-facing agy docs
+// to the code: agy must be a registered provider and a valid META_CC_HOST, and
+// the docs must advertise that support without re-introducing the stale
+// "not a session provider" claim. It also requires the data-privacy statement
+// that the end-to-end support acceptance calls for.
+func TestAgySupportClaimsMatchProviderRegistry(t *testing.T) {
+	root := testutil.RepoRoot(t)
+
+	if !containsString(selection.Names(), string(config.HostAgy)) {
+		t.Fatalf("provider selection names = %v, want them to include agy", selection.Names())
+	}
+	if !config.IsValidHost(string(config.HostAgy)) {
+		t.Fatalf("config.IsValidHost(%q) = false; META_CC_HOST=agy must be accepted", config.HostAgy)
+	}
+
+	readDoc := func(rel string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatalf("reading %s: %v", rel, err)
+		}
+		return string(data)
+	}
+
+	readme := readDoc("README.md")
+	if !strings.Contains(strings.ToLower(readme), "antigravity") {
+		t.Error("README.md no longer mentions Google Antigravity (agy); the host-support badge/list drifted from the provider registry")
+	}
+
+	integration := readDoc("docs/guides/integration.md")
+	if strings.Contains(integration, "not yet a session provider") {
+		t.Error("docs/guides/integration.md still says agy is \"not yet a session provider\"; update the claim to match the registered agy provider")
+	}
+	for _, want := range []string{`provider: "agy"`, "is a session provider"} {
+		if !strings.Contains(integration, want) {
+			t.Errorf("docs/guides/integration.md does not contain %q; the agy support claim drifted from the code", want)
+		}
+	}
+	for _, want := range []string{"Data privacy requirements", "META_CC_AGY_ROOT"} {
+		if !strings.Contains(integration, want) {
+			t.Errorf("docs/guides/integration.md does not document %q", want)
+		}
+	}
+
+	installation := readDoc("docs/guides/installation.md")
+	for _, want := range []string{"META_CC_HOST=agy", "tests/integration/agy-e2e.sh", "## Data privacy"} {
+		if !strings.Contains(installation, want) {
+			t.Errorf("docs/guides/installation.md does not document %q", want)
+		}
+	}
+
+	history := readDoc("docs/reference/agy-history-model.md")
+	for _, want := range []string{"META_CC_AGY_ROOT", "search_schema_version", "PRAGMA user_version"} {
+		if !strings.Contains(history, want) {
+			t.Errorf("docs/reference/agy-history-model.md does not document %q", want)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(root, "tests/integration/agy-e2e.sh")); err != nil {
+		t.Errorf("the acceptance script referenced by the docs is missing: tests/integration/agy-e2e.sh: %v", err)
+	}
+}
+
+func containsString(haystack []string, needle string) bool {
+	for _, s := range haystack {
+		if s == needle {
+			return true
+		}
+	}
+	return false
+}
+
+func mapKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
 }

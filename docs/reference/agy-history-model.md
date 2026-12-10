@@ -1,0 +1,128 @@
+# agy History Model (Google Antigravity CLI)
+
+This reference describes how meta-cc reads Google Antigravity (`agy`) session
+history through the canonical `Session` → `Turn` → `Item` model (see
+`docs/reference/jsonl-schema.md`). It is the provider-level companion to the
+measured MCP/session contract in
+[Google Antigravity (agy) Integration Contract](../guides/integration.md#google-antigravity-agy-integration-contract)
+and to the installation guide
+[Installing meta-cc for Google Antigravity (agy)](../guides/installation.md).
+
+Every path and schema below was verified on **agy 1.5.28** on 2026-12-10. The
+provider is evidence-bound: it consumes only contract-confirmed fields and
+fails closed on anything else.
+
+## Discovery root
+
+| Priority | Source | Notes |
+|---|---|---|
+| 1 | `META_CC_AGY_ROOT` | meta-cc-specific override; wins when set |
+| 2 | `$HOME/.gemini/antigravity-cli` | agy CLI app-data root |
+
+`GEMINI_HOME` / `XDG_CONFIG_HOME` do **not** redirect this root; they only
+affect parts of agy's own configuration. Use `META_CC_AGY_ROOT` when the store
+lives elsewhere.
+
+## Store layout
+
+| Surface | Path (relative to the root) | Role |
+|---|---|---|
+| Session index | `conversation_summaries.db` (SQLite, `search_schema_version = 3`) | Listing metadata: id, title, timestamps, `workspace_uris`, step count |
+| Per-conversation store | `conversations/<conversation_id>.db` (SQLite, `PRAGMA user_version = 1`, WAL) | Version identity for the conversation |
+| Transcript | `brain/<conversation_id>/.system_generated/logs/transcript.jsonl` | Normalized message/tool steps |
+| Full transcript | `brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl` | Untruncated lines for steps with `truncated_fields` |
+| MCP tool schemas | `mcp/<serverName>/<toolName>.json` | agy's tool-schema cache (not history) |
+| Prompt history | `history.jsonl` | Present, intentionally not used (same policy as Codex) |
+
+Session IDs are accepted only as `[A-Za-z0-9][A-Za-z0-9_-]{0,127}`; path
+escapes (`../`, absolute paths) are rejected lexically before any file access.
+
+## Version gates
+
+Two version identities are checked before parsing:
+
+- `conversation_summaries.db` must report `search_schema_version = 3`.
+- `conversations/<id>.db` must report `PRAGMA user_version = 1` when present.
+
+A different version returns `ErrUnsupportedVersion` with an actionable message
+instead of being parsed on a guess. A transcript-only conversation (no
+per-conversation DB) is parsed as-is, which is how fixture-backed sessions work.
+
+## Listing and the project boundary
+
+`ListSessions` merges two sources:
+
+1. Rows in `conversation_summaries.db` (metadata first — no transcript is read).
+2. Conversations found on disk under `brain/` and `conversations/` that have no
+   summaries row.
+
+A session's project boundary comes from the first `file://` URI in
+`workspace_uris`. Listing is project-scoped by exact physical-path comparison
+with the provider's working directory (the MCP server's cwd, or an explicit
+`working_dir`/`cwd`). A session with **unknown** workspace is kept rather than
+guessed at; a session recorded for a different project is excluded.
+
+## Transcript mapping
+
+Each JSONL line becomes a normalized `Item`:
+
+| agy `type` | Normalized |
+|---|---|
+| `USER_INPUT` | user message |
+| `PLANNER_RESPONSE` | assistant message; `thinking` → thinking content; `tool_calls` → tool-call items (`{name, args}`) |
+| `GENERIC` | tool result when it answers a `PLANNER_RESPONSE` tool call (linked by tool-call id); otherwise passenger/generic content |
+| `SYSTEM_MESSAGE` | system message |
+| `ERROR_MESSAGE` | error item |
+| anything else | preserved as `ItemKindUnknown` (no guessed semantics) |
+
+Tool arguments that are JSON strings stay quoted (`"\"pwd\""`) in the raw
+transcript; the parser decodes the JSON value when it is a quoted string.
+`truncated_fields` means "read the same `step_index` from
+`transcript_full.jsonl`"; a missing full line is a diagnostic, not silently
+empty content. Malformed JSON fails closed with a line-numbered error.
+
+Observed line shapes (synthetic, authorized sample):
+
+```json
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"…","content":"<USER_REQUEST>\n…\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"…","model":"…","input_tokens":0,"cache_read_tokens":0,"output_tokens":0,"tool_calls":[{"name":"call_mcp_tool","args":{"Arguments":"{\"limit\":2}","ServerName":"\"quay\"","ToolName":"\"task_list\""}}]}
+{"step_index":2,"source":"MODEL","type":"GENERIC","status":"CANCELED","created_at":"…","content":"…"}
+```
+
+## Privacy
+
+The provider is a local read-only reader. It does not upload anything; results
+go only to the MCP client that called it. Queries are project-scoped by
+default. Session content can include prompts, command output, and file
+excerpts, so treat results with the same sensitivity as the transcripts and do
+not commit them or paste them into third-party services. The acceptance probe
+prints structural facts (session id, tool name, status) only.
+
+## Known limitations
+
+- SQLite `steps`/metadata BLOBs are protobuf; field names are undocumented, so
+  meta-cc reads the transcript JSONL instead of decoding them.
+- Model-driven turns can be blocked by quota (`RESOURCE_EXHAUSTED`). Transport
+  discovery and probe-side read-only calls still work; the provider read path
+  does not depend on a model turn.
+- Plugin-scoped MCP activation, `enabledTools`/`disabledTools` effects, and
+  `--add-dir`/`--project` semantics are documented by agy but not all measured
+  behaviourally; see the integration contract's unknowns list.
+- IDE app data (`~/.gemini/antigravity/…`) is a different root from the CLI
+  store described here; only the CLI root is supported.
+
+## Verification
+
+```bash
+# offline provider/locator/MCP tests
+go test ./internal/provider/agy/... ./internal/locator/... ./cmd/mcp-server/...
+
+# live end-to-end acceptance (real agy + real store)
+bash tests/integration/agy-e2e.sh --cwd /path/to/project
+
+# installer/verifier tests
+bash tests/scripts/install-agy-mcp.test.sh
+
+# release consistency (manifests, docs claims, plugin config)
+go test ./internal/release/...
+```

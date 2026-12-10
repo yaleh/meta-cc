@@ -102,6 +102,20 @@ probe server through the same installer, runs one agy turn, asserts the spawn
 environment and handshake, makes a read-only call, then removes the probe and
 restores the config byte-for-byte. It requires a logged-in `agy`.
 
+For the full acceptance run — isolated install, real agy spawn, host-default /
+explicit-`agy` / `all` queries, and an end-to-end read of a real agy conversation
+with tool calls — use:
+
+```bash
+bash tests/integration/agy-e2e.sh --cwd /path/to/project
+```
+
+The script builds the MCP server from this checkout, uses an isolated `$HOME`
+(so your real agy configuration is never written), and uninstalls at the end.
+A quota-limited model turn is not a failure: agy still spawns the configured
+servers and completes discovery, and the read-only queries run over the same
+registered row.
+
 ### Repeat installs and upgrades
 
 Re-running the installer is a no-op when nothing changed (the file is left
@@ -172,6 +186,20 @@ with `env.META_CC_HOST: "agy"`) is treated as foreign and is never replaced or
 removed unless `--force` is given; a forced replacement writes a timestamped
 `mcp_config.json.meta-cc-backup-<epoch>` beside it. Malformed JSON is refused,
 never overwritten.
+
+## Data privacy
+
+meta-cc runs locally. The MCP server reads the agy store
+(`~/.gemini/antigravity-cli/`, or `META_CC_AGY_ROOT`) and returns query results
+only to the MCP client that called it; it does not upload session data or
+contact a meta-cc service. Session content can contain prompts, command output,
+and file excerpts, so treat MCP results with the same sensitivity as the
+transcripts themselves: do not paste them into third-party services or commit
+them to a repository. Queries are project-scoped by default (the server's
+working directory or an explicit `working_dir`/`cwd`), so other projects'
+sessions are not returned unless you ask for them. See
+[agy History Model](../reference/agy-history-model.md) for the exact store
+layout and boundary rules.
 
 ## Automated tests
 

@@ -18,19 +18,23 @@ The MCP server is the primary integration. It exposes 18 tools for querying and 
 |----------|--------|-------|
 | `claude` | `~/.claude/projects/<project-hash>/*.jsonl` | Host default under Claude Code and for standalone installs. |
 | `codex` | Highest-compatible `state_N.sqlite` under the canonical Codex root (`META_CC_CODEX_ROOT` → `CODEX_HOME` → `~/.codex`) plus rollout JSONL files referenced by `threads.rollout_path`; rollout-only fallback when no compatible database exists | Host default under Codex. `~/.codex/history.jsonl` is intentionally not used. See [Discovery roots](../reference/codex-history-model.md#discovery-roots-and-database-compatibility-dir-069). |
-| `all` | Both providers | Results include a provider tag where applicable. |
+| `agy` | `~/.gemini/antigravity-cli/` (`META_CC_AGY_ROOT` overrides the root): `conversation_summaries.db`, `conversations/<id>.db`, and `brain/<id>/.system_generated/logs/transcript*.jsonl` | Host default under agy when `META_CC_HOST=agy` is injected. See [agy History Model](../reference/agy-history-model.md). |
+| `all` | All three providers | Results include a provider tag where applicable. |
 
 An omitted `provider` argument resolves to the host that launched the MCP
-server (the packaged manifests inject `META_CC_HOST=claude`/`codex`;
+server (the packaged manifests inject `META_CC_HOST=claude`/`codex`/`agy`;
 standalone defaults to `claude` — see the
 [MCP guide](mcp.md#default-provider-for-manualstandalone-installs-meta_cc_host)).
 Explicit `provider` values always override this default.
 
-Google Antigravity (`agy`) is **not yet a session provider**: `provider: "agy"`
-is not accepted and `provider: "all"` does not include it. Its MCP and session
-data contract is verified in
-[Google Antigravity (agy) Integration Contract](#google-antigravity-agy-integration-contract);
-provider support is tracked by GOAL-001.
+Google Antigravity (`agy`) **is a session provider** as well as an MCP client:
+`provider: "agy"` is accepted, an omitted provider resolves to `agy` when the
+server runs with `META_CC_HOST=agy`, and `provider: "all"` includes agy
+alongside Claude and Codex. The provider, locator, and parser are documented in
+[agy History Model](../reference/agy-history-model.md); the measured MCP and
+session-data contract is in
+[Google Antigravity (agy) Integration Contract](#google-antigravity-agy-integration-contract).
+Installation is covered by [Installing meta-cc for Google Antigravity (agy)](installation.md).
 
 Use `working_dir` to query a project path different from the current process working directory.
 
@@ -307,11 +311,14 @@ The `cwd` in the `threads` table (or in rollout `session_meta`) must match the p
 
 ## Google Antigravity (agy) Integration Contract
 
-> **Status: MCP contract verified — session provider not implemented.** An MCP
-> client that can connect to meta-cc is *not* the same thing as meta-cc
-> supporting agy session history. The `agy` provider, locator, and parser are
-> tracked separately (GOAL-001) and must be built on the contract below, not on
-> guessed paths or schemas.
+> **Status: MCP contract verified and the session provider is implemented.**
+> An MCP client that can connect to meta-cc is *still* not the same thing as
+> meta-cc supporting agy session history — both are required, and both are now
+> delivered: the provider/locator/parser read the store described below, and
+> the installer registers the server through agy's official MCP configuration.
+> The end-to-end acceptance command is
+> `bash tests/integration/agy-e2e.sh --cwd <project>` (see
+> [Verification](#verification-end-to-end)).
 
 Every reading in this section was made on **agy 1.5.28** (`agy --version`) on
 2026-12-10 and is reproducible with the probes in
@@ -498,10 +505,19 @@ Documented fields (bundled `run-workflow` skill and the bundled swarm consumer
   `transcript_full.jsonl`.
 - `source` — observed `USER_EXPLICIT` for the user turn.
 
-**Unknown:** the literal line shape of a `PLANNER_RESPONSE` / `GENERIC` step was
-not captured (model turns were blocked by quota; see below). The semantics above
-are from official bundled documentation and code, not from an observed sample.
-Do not fabricate these lines in fixtures.
+**Observed line shapes (2026-12-10, existing authorized synthetic probe
+conversation, model `gpt-6.1-sol`):**
+
+```json
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"…","model":"gpt-6.1-sol","input_tokens":15200,"cache_read_tokens":0,"output_tokens":34,"tool_calls":[{"name":"call_mcp_tool","args":{"Arguments":"{\"limit\":2}","ServerName":"\"quay\"","ToolName":"\"task_list\""}}]}
+{"step_index":2,"source":"MODEL","type":"GENERIC","status":"CANCELED","created_at":"…","content":"Created At: …\nCompleted At: …\nStep was canceled"}
+```
+
+This confirms the documented `tool_calls` shape (string arguments stay
+JSON-quoted) and the built-in `call_mcp_tool` model-driven MCP path. It does not
+make every field mandatory: a `GENERIC` step still has only
+`content/created_at/source/status/step_index/type`. Fixtures must stay synthetic
+and must not copy message bodies from a user conversation.
 
 `stream-json` print-mode events (verified):
 
@@ -524,14 +540,17 @@ per-conversation `PRAGMA user_version`; the `app_data_dir` column; and
 
 ### Unknowns and blocked checks
 
-- **Model-driven tool invocation through agy is not verified.** Every model turn
-  returned `RESOURCE_EXHAUSTED (429): Individual quota reached`, with a reported
-  reset at **2026-12-13T23:25:37Z**. Discovery (`initialize`, `tools/list`,
-  schema files) is verified. A *probe-side* read-only `tools/call` over the same
-  registered server row, launched from the measured spawn cwd, was executed and
-  returned `probe:contract-ok`; the live probe does this on every run. The
-  model-driven `call_mcp_tool` path remains documented-only.
-- `PLANNER_RESPONSE` / `GENERIC` transcript lines: no authorized sample yet.
+- **New model-driven turns are quota-blocked (not a format unknown).** Every
+  fresh model turn currently returns `RESOURCE_EXHAUSTED (429): Individual quota
+  reached`, with a reported reset at **2026-12-13T23:25:37Z**. Discovery
+  (`initialize`, `tools/list`, schema files) still runs, and a *probe-side*
+  read-only `tools/call` over the same registered server row returns data. The
+  model-driven `call_mcp_tool` path itself is verified from an existing
+  authorized synthetic conversation (see the observed line shapes above), so the
+  remaining limitation is quota/availability, not an unverified protocol path.
+- `PLANNER_RESPONSE` / `GENERIC` transcript lines: now sampled from an existing
+  authorized synthetic conversation (above); message bodies from user
+  conversations are still never copied into fixtures.
 - SQLite protobuf field names: unknown/undocumented.
 - Plugin-scoped MCP activation: not measured (needs a probe plugin install).
 - `enabledTools` / `disabledTools` / eager injection: effects not observable
@@ -544,17 +563,72 @@ per-conversation `PRAGMA user_version`; the `app_data_dir` column; and
 
 ### Data sources, authorization, and redaction
 
-- The only real session samples used are **synthetic sessions created by this
-  task** (`agy -p "Reply with: ok"`, content authored here). No pre-existing
-  user conversation was read or copied.
+- The real session samples used by the agy work are **synthetic conversations
+  created by this project's own probes** (`agy -p "Reply with: ok"` and small
+  tool-call prompts, content authored here). End-to-end acceptance reads one of
+  those synthetic conversations in place; it prints structural facts (session
+  id, tool name, status) only, never message bodies. No personal user
+  conversation was copied or committed.
 - Configuration and storage were inspected structurally: paths, table/column
-  names, JSON keys, row indexes, and enum values. Message bodies of pre-existing
-  user conversations were not read.
+  names, JSON keys, row indexes, and enum values.
 - Committed fixtures redact host-specific absolute paths and keep only
   format-bearing fields; see `tests/fixtures/agy/README.md`.
-- Every probe that registers an MCP server snapshots
-  `~/.gemini/config/mcp_config.json` and restores it byte-for-byte; the
-  `sha256` before and after was verified equal.
+- Every probe that registers an MCP server in the **real** user configuration
+  snapshots `~/.gemini/config/mcp_config.json` and restores it byte-for-byte;
+  the `sha256` before and after was verified equal. The end-to-end script uses
+  an isolated `$HOME` instead, so the real MCP configuration is never written.
+
+### Data privacy requirements
+
+meta-cc is a local-only reader. It does not upload session data anywhere; the
+MCP server reads the agy store on the same machine and returns results only to
+the MCP client that called it. Operationally:
+
+- The agy provider is project-scoped: `query_*` and analysis tools default to
+  the project boundary (the server's working directory, or an explicit
+  `working_dir`/`cwd`), so sessions from other projects are not returned.
+- `META_CC_AGY_ROOT` is an explicit override for the store root; point it only
+  at a directory you are authorized to read.
+- Provider selection is explicit when needed: pass `provider: "agy"` rather
+  than relying on a default when the host may be ambiguous.
+- Session content can include prompts, command output, and file excerpts. Treat
+  query results with the same sensitivity as the underlying transcripts, and
+  do not paste them into third-party services or commit them to a repository.
+
+### Verification (end-to-end)
+
+`tests/integration/agy-e2e.sh` is the live acceptance script. It builds the MCP
+server, installs the managed row into an **isolated `$HOME`** (preserving an
+unrelated server and an unknown top-level key), starts a real agy session so agy
+itself spawns the row with `META_CC_HOST=agy`, asserts the MCP handshake and a
+clean JSON-RPC stdout, then drives the same configured row for read-only
+queries:
+
+- omitted provider → `agy`
+- explicit `provider: "agy"` → agy records
+- `provider: "all"` → the union includes agy (plus Claude/Codex when present)
+- one real agy conversation with a tool call and its result is read through
+  `query_session_content` (tool name/status printed; contents are not)
+
+Finally it uninstalls and verifies only the managed row was removed.
+
+```bash
+bash tests/integration/agy-e2e.sh --cwd /path/to/project
+# pin a specific authorized conversation for the tool-call read:
+bash tests/integration/agy-e2e.sh --cwd /path/to/project --session <conversation-id>
+```
+
+A quota-limited model turn is tolerated: agy 1.5.28 still creates the
+conversation, spawns the configured MCP servers, and runs `tools/list`, which is
+what the transport arm asserts. The read-only queries run over the same
+configured row and therefore do not depend on a billable model turn.
+
+Keep it paired with the offline checks:
+
+```bash
+bash tests/scripts/install-agy-mcp.test.sh
+go test ./internal/provider/agy/... ./internal/locator/... ./cmd/mcp-server/... ./internal/release/...
+```
 
 ### Reproducing the agy probes
 
