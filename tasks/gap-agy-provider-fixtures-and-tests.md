@@ -1,7 +1,7 @@
 ---
 id: gap-agy-provider-fixtures-and-tests
 title: 增加 agy fixture 和集成测试
-status: ready
+status: done
 labels: []
 parent: null
 children: []
