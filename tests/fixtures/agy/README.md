@@ -11,6 +11,8 @@ the contract section in [`docs/guides/integration.md`](../../../docs/guides/inte
 |------|---------|
 | `conversation-schema.json` | Verified storage schema and version identifiers: summaries DB, per-conversation SQLite DB, transcript JSONL, `stream-json` events, and the explicit unknown list. |
 | `transcript-user-input-sample.jsonl` | One authorized, redacted real transcript line (`USER_INPUT`) as emitted by agy 1.5.28. |
+| `session-basic.jsonl` | Synthetic multi-turn transcript fixture: two `USER_INPUT` turns with `PLANNER_RESPONSE` and `SYSTEM_MESSAGE` steps and no optional tool fields. |
+| `session-tools.jsonl` | Synthetic transcript fixture: a successful tool call/result, a JSON-quoted-argument tool call that fails, and the `GENERIC`/`ERROR_MESSAGE` diagnostic pair. |
 
 ## Provenance and authorization
 
@@ -29,6 +31,49 @@ the contract section in [`docs/guides/integration.md`](../../../docs/guides/inte
   absolute paths with `$HOME` / `<workspace>` placeholders; kept only
   format-bearing keys and values.
 - **Version:** `agy --version` = `1.5.28`; measured 2026-12-10.
+
+## Fixture set: `session-basic.jsonl` and `session-tools.jsonl`
+
+These two files extend the directory from a format contract into a small,
+traceable test corpus. Each record on disk is consumed by the real provider
+(`internal/provider/agy`), the locator, and the MCP query path (normalized
+records), never only by a fixture-only reader.
+
+- **Source category:** synthetic transcript records authored in this task from
+  the `official-bundled-doc` field and type vocabulary pinned in
+  `conversation-schema.json` (`transcript.documentedFields`,
+  `transcript.documentedTypes`, `transcript.documentedToolCallShape`). They are
+  **not** captured wire samples: no live `PLANNER_RESPONSE`/`GENERIC` line was
+  observed (the account quota returned `RESOURCE_EXHAUSTED (429)`), so these
+  files exercise the documented semantics only and must not be cited as a
+  measurement of the literal line shape. The one captured real line remains
+  `transcript-user-input-sample.jsonl`.
+- **Authorization status:** the user authorized full Google Antigravity (`agy`)
+  support (GOAL-001). The prompt text, tool names, paths, and timestamps in
+  these files were authored here. No pre-existing user conversation was read or
+  copied, and no consent-bearing corpus is included.
+- **Redaction steps:** no real bytes were copied, so nothing needed masking;
+  the files still follow the same hygiene as the captured sample: only
+  format-bearing keys and fictional values, workspace-relative placeholder
+  paths (`notes.txt`, `.`), no host paths, no credentials, no email addresses,
+  no session identifiers belonging to a real user. `fixture_test.go` scans both
+  files for host-path and secret markers.
+- **Format version:** transcript records for `agy` 1.5.28 / contract
+  `formatVersion` 2026-12-10, matching `conversation-schema.json`. The live
+  contract gate is `summaries.searchSchemaVersion = 3` and
+  `conversation.userVersion = 1`.
+- **Field retention rationale:** each retained field is one the parser
+  consumes. `step_index` groups records into turns and ids tool calls;
+  `type` selects the canonical turn/item projection; `status` drives
+  completed/failed/in-progress state and tool-result error flags; `created_at`
+  becomes the turn/item timestamp; `content` carries user/assistant/system
+  text and `GENERIC` tool output; `thinking` becomes a reasoning item;
+  `tool_calls[].name`/`tool_calls[].args` become the canonical tool call
+  (args may be JSON-quoted, as exercised in `session-tools.jsonl`); `error`
+  carries the failed-step diagnostic. Fields the contract does not document
+  are omitted rather than invented; both files deliberately omit optional
+  fields (`tool_calls`, `error`, `truncated_fields`) where the record type does
+  not need them.
 
 ## Field evidence
 
