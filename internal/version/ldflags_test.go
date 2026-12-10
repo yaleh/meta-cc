@@ -112,7 +112,9 @@ func TestLDFLAGSCommitAndBuildTimeAreWired(t *testing.T) {
 	// Run the built binary with immediate EOF on stdin: cmd/mcp-server's
 	// main loop reads JSON-RPC requests line-by-line from stdin via a
 	// bufio.Scanner and exits cleanly once it observes EOF, after logging
-	// its "MCP server starting" entry (JSON, to stdout) at startup.
+	// its "MCP server starting" entry (JSON, to stderr) at startup. Diagnostics
+	// live on stderr so a strict stdio MCP client (e.g. Google Antigravity)
+	// only ever sees JSON-RPC on stdout.
 	runCmd := exec.Command(binPath)
 	runCmd.Stdin = strings.NewReader("")
 	var stdout bytes.Buffer
@@ -123,9 +125,9 @@ func TestLDFLAGSCommitAndBuildTimeAreWired(t *testing.T) {
 		t.Fatalf("running built binary failed: %v\nstdout:\n%s\nstderr:\n%s", err, stdout.String(), stderr.String())
 	}
 
-	gotCommit, gotBuildTime, found := parseStartupLog(stdout.String())
+	gotCommit, gotBuildTime, found := parseStartupLog(stderr.String())
 	if !found {
-		t.Fatalf("did not find \"MCP server starting\" log line in binary stdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
+		t.Fatalf("did not find \"MCP server starting\" log line in binary stderr:\n%s\nstdout:\n%s", stderr.String(), stdout.String())
 	}
 
 	if gotCommit == "" || gotCommit == "unknown" {
