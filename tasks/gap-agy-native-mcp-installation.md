@@ -1,7 +1,7 @@
 ---
 id: gap-agy-native-mcp-installation
 title: 交付 agy 原生 MCP 安装配置
-status: todo
+status: ready
 labels: []
 parent: null
 children: []
