@@ -35,8 +35,8 @@ goal_ac: AC-001
 
 - tasks/gap-agy-provider-fixtures-and-tests.md
 - tests/fixtures/agy/README.md
-- tests/fixtures/agy/session-basic.jsonl
-- tests/fixtures/agy/session-tools.jsonl
-- internal/provider/agy/fixture_test.go
-- internal/provider/agy/provider_integration_test.go
-- cmd/mcp-server/agy_integration_test.go
+- tests/fixtures/agy/session-basic.jsonl (new)
+- tests/fixtures/agy/session-tools.jsonl (new)
+- internal/provider/agy/fixture_test.go (new)
+- internal/provider/agy/provider_integration_test.go (new)
+- cmd/mcp-server/agy_integration_test.go (new)
