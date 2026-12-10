@@ -28,8 +28,11 @@ func InitLogger(cfg *config.Config) {
 	// Config handles LOG_LEVEL fallback for backward compatibility
 	logLevel := cfg.Log.Level
 
-	// Create JSON handler for structured logging
-	handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	// Create JSON handler for structured logging. Diagnostics go to stderr:
+	// stdout is the JSON-RPC channel for a stdio MCP server, and a strict
+	// client (notably Google Antigravity) drops the server on the first
+	// non-JSON stdout line.
+	handler := slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
 		Level:     logLevel,
 		AddSource: true, // Include file:line for debugging
 	})

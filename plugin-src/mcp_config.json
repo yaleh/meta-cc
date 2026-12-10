@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "meta-cc": {
+      "command": "node",
+      "args": ["./scripts/launch-mcp.js"],
+      "env": {
+        "META_CC_HOST": "agy"
+      }
+    }
+  }
+}

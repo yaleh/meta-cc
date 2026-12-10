@@ -30,6 +30,7 @@ const {
   assetName,
   tagFor,
   parseChecksums,
+  readPluginVersion,
 } = require(LAUNCHER);
 
 const VERSION = '3.9.0';
@@ -197,6 +198,28 @@ test('checksums.txt parsing accepts sha256sum and binary-mode lines', () => {
   assert.equal(map.size, 2);
   assert.equal(map.get('meta-cc-mcp-v3.9.0-linux-amd64'), 'bc9d1cedd82cacbca98f49545bca7349704b060e62e7a288e64e31c006db5c9b');
   assert.equal(map.get('meta-cc-mcp-v3.9.0-windows-amd64.exe'), 'df3ef5f213a9bafcc38b7cad0ef9685bcd4f8f41e4c6a450feb862eda3871917');
+});
+
+test('plugin version is read from the agy manifest when Claude files are absent', () => {
+  // An agy plugin install carries .antigravity-plugin/plugin.json; a staged
+  // plugin may omit the Claude manifest entirely.
+  const root = makeTmp('agy-plugin-root');
+  fs.mkdirSync(path.join(root, '.antigravity-plugin'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, '.antigravity-plugin', 'plugin.json'),
+    JSON.stringify({ name: 'meta-cc', version: '4.2.1' }),
+  );
+  assert.equal(readPluginVersion(root), '4.2.1');
+});
+
+test('plugin version falls back through the documented manifest layouts', () => {
+  // Claude stays first; a bare root plugin.json is the last resort.
+  const root = makeTmp('version-fallback-root');
+  fs.writeFileSync(path.join(root, 'plugin.json'), JSON.stringify({ version: '1.2.3' }));
+  assert.equal(readPluginVersion(root), '1.2.3');
+
+  const empty = makeTmp('version-missing-root');
+  assert.throws(() => readPluginVersion(empty), /no manifest carries a non-empty "version"/);
 });
 
 test('dry run resolves platform and cache path without any network call', async () => {
