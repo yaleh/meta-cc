@@ -188,7 +188,7 @@ test; it writes and restores the current user's agy MCP config.
 
 ## Platforms
 
-Verified on Linux x86-64 with agy 1.5.28. The installers are POSIX bash and the
+Verified on Linux x86-64 with agy 1.5.28. The installers are bash scripts and the
 launcher supports `linux/{x64,arm64}`, `darwin/{x64,arm64}`, and `win32/x64`
 Node runtimes, but only the Linux path was exercised by this task. Check
 `agy --version` and the platform table in
