@@ -1,7 +1,7 @@
 ---
 id: gap-agy-mcp-and-session-contract
 title: 确认 agy MCP 与会话数据契约
-status: todo
+status: ready
 labels: []
 parent: null
 children: []
