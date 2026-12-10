@@ -25,7 +25,7 @@ goal_ac: AC-001
 - 官方文档 `~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/{mcp_servers,plugins,skills,json_configs}.md`：user 级 MCP 为 `$HOME/.gemini/config/mcp_config.json`，workspace 级为 `<workspace>/.agents/mcp_config.json`；原生插件接受根 `plugin.json`、`.antigravity-plugin/plugin.json` 或 `.gemini-plugin/plugin.json`，MCP 从插件根 `mcp_config.json` 加载，插件可带 `skills/`，但**没有 commands**。
 - `agy plugin validate <dir> --json` 实测：`.agy-plugin/plugin.json` 报错 “no plugin.json found at the plugin root or in .antigravity-plugin or .gemini-plugin”；因此交付改用官方 `.antigravity-plugin/plugin.json` + `mcp_config.json`，没有伪造 `.agy-plugin` 或 `.agy-mcp.json`。
 - `agy mcp add` 实测：保留无关 server 与未知顶层键，重复 add 字节一致；`agy mcp remove` 只删目标项。
-- 插件相对参数实测：插件 `mcp_config.json` 的 `args:["./scripts/launch-mcp.js"]` 被解析为 `<plugin-dir>/scripts/launch-mcp.js`，且子进程 cwd = 插件目录；`META_CC_HOST=agy` 在该子进程中可读。`agy plugin install` 会复制整个插件目录（含 `scripts/`、`skills/`、`bin/`）。
+- 插件相对参数实测：插件 `mcp_config.json` 的 `args:[\"./scripts/launch-mcp.js\"]` 被解析为 `<plugin-dir>/scripts/launch-mcp.js`，且子进程 cwd = 插件目录；`META_CC_HOST=agy` 在该子进程中可读。`agy plugin install` 会复制整个插件目录（含 `scripts/`、`skills/`、`bin/`）。
 
 ### 实现
 
@@ -47,6 +47,7 @@ goal_ac: AC-001
 - `agy plugin validate <staged plugin> --strict --json` → exit 0，`mcpServers=1`、`skills=3`、仅 logo note。
 - `go test ./internal/mcp/observability/... ./internal/config/...` → ok；`go build ./...` → ok。
 - 修复了一项阻断 AC3 的路径问题：MCP server 原先用 `slog.NewJSONHandler(os.Stdout)` 写诊断日志，agy 的严格 stdio 客户端会因此在首个非 JSON 行丢弃 server。改为 `os.Stderr` 并新增回归测试 `TestInitLoggerWritesToStderr`；修复后真实 meta-cc server 在 agy 下完成 initialize + tools/list，stdout 无非 JSON 行。
+- 日志改到 stderr 后，`internal/version` 的 `TestLDFLAGSCommitAndBuildTimeAreWired` 仍从 stdout 解析启动日志而变红（fan-in suite 唯一失败项）；同步把该回归测试改为从 stderr 解析，`go test ./internal/version/ -run 'TestLDFLAGSCommitAndBuildTimeAreWired|TestNoHandDuplicatedDeadPathLDFLAGS' -count=1` → PASS。
 
 该轴仍暗,理由:本任务新增安装脚本、官方插件清单、测试与文档，唯一生产代码改动是日志输出目的地（stdout→stderr），未新增生产模块依赖边，L_D/L_G 没有本任务可测的新读数。
 
@@ -78,3 +79,12 @@ goal_ac: AC-001
 - tests/scripts/launch-mcp.test.js
 - internal/mcp/observability/observability.go
 - internal/mcp/observability/observability_test.go
+- internal/version/ldflags_test.go
+
+## Blocker
+
+**2026-12-10T14:33:09.534Z — worker 未落地（exited-not-landed）**
+
+- 未落地原因：step=suite: 2026/12/10 22:33:01 ERROR tool execution failed tool_name=query_session_signals error="failed to get query files: failed to locate current session: no sessions found for project \"/data/home/yale/work/meta-cc-worktrees/gap-agy-native-mcp-installation/cmd/mcp-server\" (hash: -data-home-yale-work-meta-cc-worktrees-gap-agy-native-mcp-installation-cmd-mcp-server): checked transcript roots: claude=/tmp/TestQueryToolsDoNotUseCLI2286355960/001/.claude/projects (project-hash), codex=/tmp/TestQueryToolsDoNotUseCLI2286355960/002/codex-home/sessions" error_type=general_error
+- run_id：wk-prod-anchor
+- session_id：aecae8f7-5695-4573-beb9-df8d73d81019
