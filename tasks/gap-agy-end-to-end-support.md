@@ -1,7 +1,7 @@
 ---
 id: gap-agy-end-to-end-support
 title: 端到端验收并发布 agy 支持
-status: ready
+status: done
 labels: []
 parent: null
 children: []
