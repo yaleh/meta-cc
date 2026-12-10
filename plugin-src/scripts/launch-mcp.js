@@ -93,18 +93,37 @@ function parseChecksums(text) {
   return map;
 }
 
+// Version manifests in resolution order. A Claude Code marketplace install
+// carries `.claude-plugin/plugin.json`; a Google Antigravity (agy) plugin
+// install carries `.antigravity-plugin/plugin.json` (and may be staged without
+// the Claude files); release archives may carry a bare `plugin.json`. All of
+// them name the same release, so any one is authoritative.
+const VERSION_MANIFESTS = [
+  ['.claude-plugin', 'plugin.json'],
+  ['.antigravity-plugin', 'plugin.json'],
+  ['.codex-plugin', 'plugin.json'],
+  ['.', 'plugin.json'],
+];
+
 function readPluginVersion(pluginRoot) {
-  const manifestPath = path.join(pluginRoot, '.claude-plugin', 'plugin.json');
-  let parsed;
-  try {
-    parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch (err) {
-    throw new Error(`cannot read ${manifestPath}: ${err.message}`);
+  const tried = [];
+  for (const [dir, file] of VERSION_MANIFESTS) {
+    const manifestPath = path.join(pluginRoot, dir, file);
+    tried.push(manifestPath);
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    } catch {
+      continue; // missing/unreadable/invalid manifest: try the next layout
+    }
+    if (parsed && typeof parsed.version === 'string' && parsed.version.trim()) {
+      return parsed.version.trim();
+    }
   }
-  if (!parsed || typeof parsed.version !== 'string' || !parsed.version.trim()) {
-    throw new Error(`${manifestPath} has no "version" field`);
-  }
-  return parsed.version.trim();
+  throw new Error(
+    `cannot read a plugin version from ${tried.join(' or ')}: ` +
+      'no manifest carries a non-empty "version" field',
+  );
 }
 
 function pluginDataRoot() {
@@ -423,6 +442,7 @@ module.exports = {
   DEFAULT_RELEASE_BASE,
   NODE_FLOOR,
   PLATFORM_MAP,
+  VERSION_MANIFESTS,
   resolvePlatform,
   tagFor,
   assetName,
