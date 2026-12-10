@@ -34,11 +34,11 @@ goal_ac: AC-001
 ## Touches
 
 - tasks/gap-agy-native-mcp-installation.md
-- scripts/install/install-agy-mcp.sh
-- scripts/install/uninstall-agy-mcp.sh
-- scripts/install/test-agy-mcp.sh
-- plugin-src/.agy-plugin/plugin.json
-- plugin-src/.agy-mcp.json
+- scripts/install/install-agy-mcp.sh (new)
+- scripts/install/uninstall-agy-mcp.sh (new)
+- scripts/install/test-agy-mcp.sh (new)
+- plugin-src/.agy-plugin/plugin.json (new)
+- plugin-src/.agy-mcp.json (new)
 - plugin-src/scripts/launch-mcp.js
-- docs/guides/installation.md
-- tests/scripts/install-agy-mcp.test.sh
+- docs/guides/installation.md (new)
+- tests/scripts/install-agy-mcp.test.sh (new)
