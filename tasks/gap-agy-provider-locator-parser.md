@@ -1,7 +1,7 @@
 ---
 id: gap-agy-provider-locator-parser
 title: 实现 agy provider locator parser
-status: todo
+status: ready
 labels: []
 parent: null
 children: []
