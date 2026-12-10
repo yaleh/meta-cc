@@ -26,6 +26,12 @@ standalone defaults to `claude` — see the
 [MCP guide](mcp.md#default-provider-for-manualstandalone-installs-meta_cc_host)).
 Explicit `provider` values always override this default.
 
+Google Antigravity (`agy`) is **not yet a session provider**: `provider: "agy"`
+is not accepted and `provider: "all"` does not include it. Its MCP and session
+data contract is verified in
+[Google Antigravity (agy) Integration Contract](#google-antigravity-agy-integration-contract);
+provider support is tracked by GOAL-001.
+
 Use `working_dir` to query a project path different from the current process working directory.
 
 ## Installation Paths
@@ -298,6 +304,277 @@ export CODEX_HOME=/path/to/codex-home           # Codex CLI's own override
 ```
 
 The `cwd` in the `threads` table (or in rollout `session_meta`) must match the project path you query with `working_dir`.
+
+## Google Antigravity (agy) Integration Contract
+
+> **Status: MCP contract verified — session provider not implemented.** An MCP
+> client that can connect to meta-cc is *not* the same thing as meta-cc
+> supporting agy session history. The `agy` provider, locator, and parser are
+> tracked separately (GOAL-001) and must be built on the contract below, not on
+> guessed paths or schemas.
+
+Every reading in this section was made on **agy 1.5.28** (`agy --version`) on
+2026-12-10 and is reproducible with the probes in
+`internal/provider/agy/fixture_contract_test.go` (the live probe is opt-in) and
+the commands under [Reproducing the agy probes](#reproducing-the-agy-probes).
+Anything not measured is listed as an **unknown**, never inferred.
+
+### MCP registration and configuration
+
+Official references: <https://antigravity.google/docs/mcp>, the bundled skill
+docs under `~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/`
+(`mcp_servers.md`, `plugins.md`), and `agy mcp --help`.
+
+CLI surface (verified against `agy mcp <sub> --help`):
+
+```bash
+agy mcp add [--type stdio|http] [--env KEY=value ...] [--header 'K: V' ...] <name> <command|url> [args...]
+agy mcp remove <name>
+agy mcp list
+agy mcp enable|disable <name>
+```
+
+Flags must come **before** `<name>`. `--env` is repeatable. On 1.5.28
+`agy mcp add --env META_CC_HOST=agy probe node /path/probe.mjs` writes:
+
+```json
+{
+  "mcpServers": {
+    "probe": {
+      "command": "node",
+      "args": ["/path/probe.mjs"],
+      "env": { "META_CC_HOST": "agy" },
+      "disabled": false
+    }
+  }
+}
+```
+
+Documented optional per-server keys (official docs; not all measured):
+`cwd`, `timeoutSeconds`, `enabledTools`, `disabledTools`,
+`tools.<toolName>.eager`, `tools.<toolName>.background`, and for Streamable
+HTTP `serverUrl`/`url`, `headers`, `oauth`, `authProviderType`.
+
+Configuration scopes:
+
+| Scope | Location | Session behaviour | Reading |
+|-------|----------|-------------------|---------|
+| Global / user | `~/.gemini/config/mcp_config.json` | Active for all sessions | Verified: `agy mcp add` writes here from an isolated `HOME`; sessions spawn the row. |
+| Workspace | `<workspace>/.agents/mcp_config.json` | Active for sessions started in that workspace | Verified: a server declared only here spawned with its `env`, at the workspace `cwd`. `agy mcp list` does **not** show it. |
+| Plugin | `<plugin-root>/mcp_config.json` when the plugin is enabled | Active only with that plugin | Official docs; not measured in this task. Observed plugin root: `~/.gemini/config/plugins/<name>/`. |
+
+The global file is resolved relative to **`$HOME`**
+(`$HOME/.gemini/config/mcp_config.json`): overriding `GEMINI_HOME` or
+`XDG_CONFIG_HOME` alone did not redirect it; overriding `HOME` did. Use a
+throwaway `HOME` for isolated MCP-config probes.
+
+### Startup environment, cwd, and workspace discovery
+
+Measured with a stdio probe server that records `process.cwd()`,
+`process.argv`, and a filtered `process.env` at spawn:
+
+- The session working directory is the directory `agy` is launched from;
+  `stream-json` event `init.init.cwd` matched the server's `process.cwd()`
+  exactly (tested from a nested directory).
+- A user-level server with no `cwd` inherits the session working directory.
+- An explicit `cwd` in the server entry changes the child's `process.cwd()`
+  (verified with `/tmp`). The `PWD` environment variable still carries the
+  session directory — do **not** treat `PWD` as the spawned cwd.
+- The `env` map is injected into the server process; the parent environment is
+  still inherited (`HOME`, `PATH`, …). `META_CC_HOST=agy` was readable from the
+  server, which is how the packaged meta-cc host can learn it is running under
+  agy once an agy manifest exists.
+- Workspace discovery walks up from the launch directory: rules (`AGENTS.md` /
+  `GEMINI.md`) are loaded from the cwd up to the repository root (bundled
+  `rules.md`), and the conversation metadata recorded the enclosing git root
+  and branch for a nested launch directory.
+- `--add-dir <dir>` (repeatable) adds directories to the workspace;
+  `--project` / `--new-project` select a project; `allowNonWorkspaceAccess`
+  controls reads/edits outside workspace folders (official docs; not
+  behaviourally measured here).
+- Agent-run shell commands additionally receive `ANTIGRAVITY_LS_ADDRESS`,
+  `ANTIGRAVITY_CSRF_TOKEN`, `ANTIGRAVITY_CONVERSATION_ID`, and
+  `ANTIGRAVITY_PROJECT_ID` (bundled `conversations` skill). These are for
+  commands the agent runs, not for MCP server processes; not verified from
+  outside a session.
+
+### Protocol handshake and tool discovery
+
+Observed stdio sequence (stdout must carry JSON-RPC only — a strict client drops
+the server on the first non-JSON line):
+
+1. `server/discover` with `_meta` client info
+   `name: "antigravity-client"`, `version: "v1.0.0"` and client capabilities
+   (`elicitation`, `roots.listChanged`).
+2. On `-32601 Method not found`, fall back to `initialize` with
+   `protocolVersion: "2025-11-25"` and the same client info/capabilities.
+3. `notifications/initialized`.
+4. `tools/list`.
+5. `notifications/roots/list_changed` (observed twice in both runs).
+
+Tool loading is lazy by default (official docs + measured): agy writes each
+discovered tool schema to `<app-data-dir>/mcp/<serverName>/<toolName>.json`
+(CLI root: `~/.gemini/antigravity-cli/mcp/…`). If the schema cannot be written,
+agy falls back to eagerly declaring all enabled tools. `tools.<tool>.eager`
+pre-registers one tool; `enabledTools` / `disabledTools` filter before
+injection; `timeoutSeconds` defaults to 300 s for connect/list and 180 s per
+call. The model calls a lazy tool through the built-in `call_mcp_tool`
+(`ServerName`, `ToolName`, `Arguments`) after reading the schema file.
+
+### Verified discrepancies (documentation is not enough)
+
+| Documented claim | Measured on 1.5.28 | Use instead |
+|------------------|--------------------|-------------|
+| `disabled` “suspends a server without deleting its configuration” | `agy mcp disable` still spawned the server at session start and wrote its tool schema | Never rely on `disabled` to guarantee a server is not running; remove the row or isolate the config. |
+| `agy mcp list` lists the configured servers | It lists **user-level** registrations only; workspace-`.agents` servers are omitted even though the session spawns them | Treat `agy mcp list` as the user-level registry view, not as complete discovery. |
+
+### Session data contract
+
+CLI app data root: `~/.gemini/antigravity-cli/`.
+
+| Surface | Path | Status |
+|---------|------|--------|
+| Session index | `conversation_summaries.db` (SQLite, `search_schema_version = 3`) | Verified schema |
+| Per-conversation store | `conversations/<conversation_id>.db` (SQLite, `PRAGMA user_version = 1`, WAL) | Verified schema |
+| Transcript | `brain/<conversation_id>/.system_generated/logs/transcript.jsonl` and `transcript_full.jsonl` (+ `chunks/transcript*/`) | Verified path and message-step shape; tool-step shape unknown |
+| MCP tool schemas | `mcp/<serverName>/<toolName>.json` | Verified |
+| Prompt history | `history.jsonl` | Present; intentionally **not** used (same policy as Codex history) |
+
+`conversation_summaries.db`, table `conversation_summaries` (verified columns):
+`conversation_id`, `title`, `preview`, `step_count`, `last_modified_time`,
+`workspace_uris`, `status`, `source`, `project_id`, `agent_name`,
+`parent_conversation_id`, `nesting_depth`, `battle_id`,
+`winning_conversation_id`, `not_fully_idle`, `killed`, `last_user_input_time`,
+`last_user_input_step_index`, `app_data_dir`, `raw_summary`, `group_id`.
+Observed values: `workspace_uris` is a JSON array of `file://` URIs (the launch
+directory was the first entry), `project_id = "default-cli-project"`,
+`app_data_dir = "antigravity-cli"`, `status = "CASCADE_RUN_STATUS_IDLE"`.
+Companion tables: `conversation_parents`, `conversations_fts*`,
+`search_schema_version`.
+
+Per-conversation database (verified tables and columns):
+
+```text
+trajectory_meta(trajectory_id TEXT, cascade_id TEXT, trajectory_type INTEGER, source INTEGER)
+steps(idx INTEGER, step_type INTEGER, status INTEGER, has_subtrajectory NUMERIC,
+      metadata BLOB, error_details BLOB, permissions BLOB, task_details BLOB,
+      render_info BLOB, step_payload BLOB, step_format INTEGER)
+gen_metadata(idx, data BLOB, size INTEGER)
+executor_metadata(idx, data BLOB)
+parent_references(idx, data BLOB)
+trajectory_metadata_blob(id TEXT, data BLOB)
+battle_mode_infos(idx, data BLOB)
+```
+
+Observed for one synthetic conversation: `trajectory_meta = (trajectory_id,
+cascade_id = conversation_id, trajectory_type = 4, source = 17)`; `steps`
+contained `(idx 0, step_type 14, status 3, step_format 0)` and
+`(idx 1, step_type 17, status 3, step_format 0)`. Cross-checking the
+`stream-json` `step_update` names in the same run maps **14 → `user_input`** and
+**17 → `error_message`**. All BLOB payloads are protobuf; their *field names
+and encoding are not documented* (only wire shape was observed). Do not decode
+them by guessed field numbers — read the transcript JSONL instead.
+
+Transcript JSONL (verified message-step line from an authorized synthetic
+session; see `tests/fixtures/agy/transcript-user-input-sample.jsonl`):
+
+```json
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T14:04:59Z","content":"<USER_REQUEST>\nReply with: ok\n</USER_REQUEST>"}
+```
+
+Documented fields (bundled `run-workflow` skill and the bundled swarm consumer
+`builtin/plugins/swarm/sidecars/swarm_board/main.mjs`):
+
+- `step_index` — 0-based step index.
+- `type` — `USER_INPUT`, `PLANNER_RESPONSE`, `SYSTEM_MESSAGE`, `GENERIC` (tool
+  results), `ERROR_MESSAGE` (model errors).
+- `status` — e.g. `DONE`, `ERROR`, `RUNNING`, `CLEARED`.
+- `content` — message text, or tool output on `GENERIC`.
+- `thinking` — planner thinking text.
+- `tool_calls` — on `PLANNER_RESPONSE`: `[{name, args}]`; string arguments may
+  be JSON-quoted.
+- `error` — error text on failed steps.
+- `truncated_fields` — when present, read the same line from
+  `transcript_full.jsonl`.
+- `source` — observed `USER_EXPLICIT` for the user turn.
+
+**Unknown:** the literal line shape of a `PLANNER_RESPONSE` / `GENERIC` step was
+not captured (model turns were blocked by quota; see below). The semantics above
+are from official bundled documentation and code, not from an observed sample.
+Do not fabricate these lines in fixtures.
+
+`stream-json` print-mode events (verified):
+
+- `init`: `{event, conversation_id, init: {cwd, tools[], permission_mode}}` —
+  `tools` listed 60 built-in names; MCP tool names did not appear there in our
+  runs (injection happens outside this array; exact mechanism unknown).
+- `step_update`: `{conversation_id, step_index, state, step_type}` with string
+  types (`user_input`, `error_message`).
+- `result`: `{conversation_id, status, response, error, duration_seconds,
+  num_turns, usage {input_tokens, output_tokens, thinking_tokens,
+  cache_read_tokens, total_tokens}, finished_reason}`.
+- A quota failure (`status: "ERROR"`, `RESOURCE_EXHAUSTED (429)`) still creates
+  a conversation, writes its transcript, spawns MCP servers, and runs
+  `tools/list`. This is what makes MCP transport probing possible without a
+  model turn.
+
+Version identifiers: `agy --version`; summaries DB `search_schema_version`;
+per-conversation `PRAGMA user_version`; the `app_data_dir` column; and
+`installation_id` under the app data root.
+
+### Unknowns and blocked checks
+
+- **Model-driven tool invocation through agy is not verified.** Every model turn
+  returned `RESOURCE_EXHAUSTED (429): Individual quota reached`, with a reported
+  reset at **2026-12-13T23:25:37Z**. Discovery (`initialize`, `tools/list`,
+  schema files) is verified. A *probe-side* read-only `tools/call` over the same
+  registered server row, launched from the measured spawn cwd, was executed and
+  returned `probe:contract-ok`; the live probe does this on every run. The
+  model-driven `call_mcp_tool` path remains documented-only.
+- `PLANNER_RESPONSE` / `GENERIC` transcript lines: no authorized sample yet.
+- SQLite protobuf field names: unknown/undocumented.
+- Plugin-scoped MCP activation: not measured (needs a probe plugin install).
+- `enabledTools` / `disabledTools` / eager injection: effects not observable
+  without a model turn; schema files are written regardless.
+- `--add-dir` / `--project` semantics: official docs only.
+- `product.v1.ConversationService/*` HTTP API: documented for agent-run shells
+  in the bundled `conversations` skill; not exercised from outside a session.
+- IDE app data root (`~/.gemini/antigravity/…`) versus CLI
+  (`~/.gemini/antigravity-cli/…`): only the CLI was measured.
+
+### Data sources, authorization, and redaction
+
+- The only real session samples used are **synthetic sessions created by this
+  task** (`agy -p "Reply with: ok"`, content authored here). No pre-existing
+  user conversation was read or copied.
+- Configuration and storage were inspected structurally: paths, table/column
+  names, JSON keys, row indexes, and enum values. Message bodies of pre-existing
+  user conversations were not read.
+- Committed fixtures redact host-specific absolute paths and keep only
+  format-bearing fields; see `tests/fixtures/agy/README.md`.
+- Every probe that registers an MCP server snapshots
+  `~/.gemini/config/mcp_config.json` and restores it byte-for-byte; the
+  `sha256` before and after was verified equal.
+
+### Reproducing the agy probes
+
+The live probe is opt-in because it writes (then restores) the user-level MCP
+configuration:
+
+```bash
+META_CC_AGY_LIVE_PROBE=1 go test ./internal/provider/agy -run TestLiveAgyContract -v
+go test ./internal/provider/agy -run 'TestTranscriptSample|TestConversationSchema|TestFixtureProvenance' -v
+```
+
+Manual readings:
+
+```bash
+agy --version
+agy mcp add --env META_CC_HOST=agy probe node /path/to/probe.mjs
+agy mcp list
+agy --output-format stream-json -p="Reply with: ok"   # init/step_update/result + server spawn
+agy mcp remove probe
+```
 
 ## Related Documentation
 

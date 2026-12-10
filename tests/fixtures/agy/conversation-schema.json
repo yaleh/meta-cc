@@ -1,0 +1,203 @@
+{
+  "fixture": "agy-session-store-contract",
+  "formatVersion": "2026-12-10",
+  "measuredWith": {
+    "binary": "agy",
+    "version": "1.5.28",
+    "date": "2026-12-10"
+  },
+  "appDataDir": "antigravity-cli",
+  "summaries": {
+    "path": "$HOME/.gemini/antigravity-cli/conversation_summaries.db",
+    "engine": "sqlite",
+    "searchSchemaVersion": 3,
+    "table": "conversation_summaries",
+    "columns": [
+      "conversation_id",
+      "title",
+      "preview",
+      "step_count",
+      "last_modified_time",
+      "workspace_uris",
+      "status",
+      "source",
+      "project_id",
+      "agent_name",
+      "parent_conversation_id",
+      "nesting_depth",
+      "battle_id",
+      "winning_conversation_id",
+      "not_fully_idle",
+      "killed",
+      "last_user_input_time",
+      "last_user_input_step_index",
+      "app_data_dir",
+      "raw_summary",
+      "group_id"
+    ],
+    "companionTables": [
+      "conversation_parents",
+      "conversations_fts",
+      "conversations_fts_config",
+      "conversations_fts_content",
+      "conversations_fts_data",
+      "conversations_fts_docsize",
+      "conversations_fts_idx",
+      "search_schema_version"
+    ],
+    "observedValues": {
+      "workspace_uris": "JSON array of file:// URIs; the launch directory was first",
+      "project_id": "default-cli-project",
+      "app_data_dir": "antigravity-cli",
+      "status": "CASCADE_RUN_STATUS_IDLE",
+      "last_user_input_step_index": -1
+    }
+  },
+  "conversation": {
+    "pathPattern": "$HOME/.gemini/antigravity-cli/conversations/<conversation_id>.db",
+    "engine": "sqlite",
+    "userVersion": 1,
+    "journalMode": "wal",
+    "tableNames": [
+      "battle_mode_infos",
+      "executor_metadata",
+      "gen_metadata",
+      "parent_references",
+      "steps",
+      "trajectory_meta",
+      "trajectory_metadata_blob"
+    ],
+    "tables": {
+      "trajectory_meta": ["trajectory_id", "cascade_id", "trajectory_type", "source"],
+      "steps": [
+        "idx",
+        "step_type",
+        "status",
+        "has_subtrajectory",
+        "metadata",
+        "error_details",
+        "permissions",
+        "task_details",
+        "render_info",
+        "step_payload",
+        "step_format"
+      ],
+      "gen_metadata": ["idx", "data", "size"],
+      "executor_metadata": ["idx", "data"],
+      "parent_references": ["idx", "data"],
+      "trajectory_metadata_blob": ["id", "data"],
+      "battle_mode_infos": ["idx", "data"]
+    },
+    "observedTrajectoryMeta": {
+      "trajectoryType": 4,
+      "source": 17,
+      "cascadeIdMatchesConversationId": true
+    },
+    "observedSteps": [
+      { "idx": 0, "stepType": 14, "status": 3, "stepFormat": 0 },
+      { "idx": 1, "stepType": 17, "status": 3, "stepFormat": 0 }
+    ],
+    "stepTypeNames": {
+      "14": "USER_INPUT",
+      "17": "ERROR_MESSAGE"
+    },
+    "stepTypeNameEvidence": "stream-json step_update.step_type strings emitted in the same run",
+    "blobEncoding": "protobuf; field names and encoding are undocumented (wire shape observed only)"
+  },
+  "transcript": {
+    "pathPattern": "$HOME/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/logs/transcript.jsonl",
+    "fullPathPattern": "$HOME/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl",
+    "chunkPattern": "$HOME/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/logs/chunks/transcript*/00000000.jsonl",
+    "observedFields": ["step_index", "source", "type", "status", "created_at", "content"],
+    "observedTypes": ["USER_INPUT"],
+    "documentedTypes": [
+      "USER_INPUT",
+      "PLANNER_RESPONSE",
+      "SYSTEM_MESSAGE",
+      "GENERIC",
+      "ERROR_MESSAGE"
+    ],
+    "documentedFields": [
+      "step_index",
+      "source",
+      "type",
+      "status",
+      "created_at",
+      "content",
+      "thinking",
+      "tool_calls",
+      "error",
+      "truncated_fields"
+    ],
+    "documentedToolCallShape": {
+      "container": "tool_calls",
+      "itemFields": ["name", "args"],
+      "note": "string argument values may be JSON-quoted"
+    }
+  },
+  "streamJsonEvents": {
+    "init": {
+      "fields": ["event", "conversation_id", "init.cwd", "init.tools", "init.permission_mode"],
+      "observedToolsCount": 60,
+      "note": "init.tools listed built-in tool names; MCP tool names did not appear there"
+    },
+    "step_update": {
+      "fields": ["conversation_id", "step_index", "state", "step_type"],
+      "observedStepTypes": ["user_input", "error_message"]
+    },
+    "result": {
+      "fields": [
+        "conversation_id",
+        "status",
+        "response",
+        "error",
+        "duration_seconds",
+        "num_turns",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "usage.thinking_tokens",
+        "usage.cache_read_tokens",
+        "usage.total_tokens",
+        "finished_reason"
+      ]
+    },
+    "quotaFailure": {
+      "observedStatus": "ERROR",
+      "observedError": "RESOURCE_EXHAUSTED (429): Individual quota reached.",
+      "reportedReset": "2026-12-13T23:25:37Z",
+      "sideEffects": "conversation, transcript, MCP server spawn and tools/list still happen"
+    }
+  },
+  "unknowns": [
+    {
+      "item": "PLANNER_RESPONSE and GENERIC transcript line shape",
+      "reason": "no model turn was possible; the account quota returned 429",
+      "handling": "documented semantics only; no fixture was fabricated"
+    },
+    {
+      "item": "SQLite protobuf field names",
+      "reason": "payload encoding is undocumented; only wire shape was observed",
+      "handling": "read the transcript JSONL instead of decoding guessed protobuf fields"
+    },
+    {
+      "item": "model-driven tools/call invocation through agy",
+      "reason": "model quota RESOURCE_EXHAUSTED until the reported reset",
+      "handling": "discovery verified; a probe-side read-only tools/call over the same row succeeded; agy's call_mcp_tool path is documented-only"
+    },
+    {
+      "item": "plugin-scoped MCP activation",
+      "reason": "requires installing a probe plugin; not measured in this task",
+      "handling": "official docs only"
+    },
+    {
+      "item": "enabledTools / disabledTools / eager tool injection effects",
+      "reason": "not observable without a model turn",
+      "handling": "schema files are written regardless; treat injection as documented-only"
+    },
+    {
+      "item": "IDE app data root",
+      "reason": "only the CLI root was measured",
+      "handling": "do not assume ~/.gemini/antigravity/ mirrors the CLI layout"
+    }
+  ]
+}
