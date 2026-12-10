@@ -53,6 +53,9 @@ func BuildDirectoryResult(ctx context.Context, providerName, scope, workingDir s
 		{Name: "codex", Build: func(ctx context.Context) (map[string]interface{}, error) {
 			return buildCodexDirectoryResult(ctx, scope, workingDir)
 		}},
+		{Name: "agy", Build: func(ctx context.Context) (map[string]interface{}, error) {
+			return buildAgyDirectoryResult(ctx, scope, workingDir)
+		}},
 	}, nil)
 }
 
@@ -149,6 +152,64 @@ func buildCodexDirectoryResult(ctx context.Context, scope, workingDir string) (m
 		"total_size_bytes": totalSize,
 		"directory":        paths.CommonDirectory(filePaths),
 		"malformed_files":  providerpkg.MalformedFiles(allPaths, providerpkg.KindRaw),
+	}
+	if !oldest.IsZero() {
+		result["oldest_file"] = oldest.Format(time.RFC3339)
+	}
+	if !newest.IsZero() {
+		result["newest_file"] = newest.Format(time.RFC3339)
+	}
+	return result, nil
+}
+
+// buildAgyDirectoryResult resolves raw agy transcript files for the given
+// scope/project and summarizes them. agy transcripts live under
+// brain/<conversation_id>/.system_generated/logs/, not in a flat project
+// directory, so — like Codex — the response exposes an explicit "files" list
+// and leaves "directory" populated only when every file shares one parent.
+func buildAgyDirectoryResult(ctx context.Context, scope, workingDir string) (map[string]interface{}, error) {
+	projectPath, err := paths.ResolveProjectPath(workingDir)
+	if err != nil {
+		return nil, err
+	}
+
+	registry := rawfiles.NewRegistry(projectPath)
+	files, err := rawfiles.SelectAgyFiles(ctx, registry, scope, projectPath)
+	if err != nil {
+		return nil, err
+	}
+
+	filePaths := make([]string, 0, len(files))
+	allPaths := make([]string, 0, len(files))
+	var totalSize int64
+	var oldest, newest time.Time
+	for _, f := range files {
+		allPaths = append(allPaths, f.Path)
+		info, statErr := os.Stat(f.Path)
+		if statErr != nil {
+			continue
+		}
+		filePaths = append(filePaths, f.Path)
+		totalSize += info.Size()
+		modTime := info.ModTime()
+		if oldest.IsZero() || modTime.Before(oldest) {
+			oldest = modTime
+		}
+		if newest.IsZero() || modTime.After(newest) {
+			newest = modTime
+		}
+	}
+
+	result := map[string]interface{}{
+		"provider":         string(conversation.ProviderAgy),
+		"scope":            scope,
+		"files":            filePaths,
+		"file_count":       len(filePaths),
+		"total_size_bytes": totalSize,
+		"directory":        paths.CommonDirectory(filePaths),
+		// agy transcripts are not Claude-shaped, so only readability is
+		// judged (mirrors the Codex raw-file treatment).
+		"malformed_files": providerpkg.MalformedFiles(allPaths, providerpkg.KindRaw),
 	}
 	if !oldest.IsZero() {
 		result["oldest_file"] = oldest.Format(time.RFC3339)

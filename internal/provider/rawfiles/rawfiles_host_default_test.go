@@ -18,6 +18,7 @@ func TestParseProviderFilter_OmittedFollowsHostDefault(t *testing.T) {
 	}{
 		{"codex", []conversation.ProviderID{conversation.ProviderCodex}},
 		{"claude", []conversation.ProviderID{conversation.ProviderClaude}},
+		{"agy", []conversation.ProviderID{conversation.ProviderAgy}},
 	}
 	for _, tt := range tests {
 		restore := config.SwapProcessDefault(tt.host)
@@ -40,7 +41,7 @@ func TestParseProviderFilter_ExplicitUnchanged(t *testing.T) {
 
 	got, err = ParseProviderFilter("all")
 	require.NoError(t, err)
-	require.Equal(t, []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex}, got)
+	require.Equal(t, []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy}, got)
 
 	_, err = ParseProviderFilter("openai")
 	require.Error(t, err)

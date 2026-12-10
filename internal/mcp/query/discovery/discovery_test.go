@@ -13,7 +13,7 @@ func TestBuildDirectoryResultRejectsInvalidProvider(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for invalid provider")
 	}
-	want := `invalid provider "bogus": must be "claude", "codex", or "all"`
+	want := `invalid provider "bogus": must be "claude", "codex", "agy", or "all"`
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err.Error(), want)
 	}

@@ -154,7 +154,8 @@ func TestParseProviderFilter(t *testing.T) {
 		{name: "", want: []conversation.ProviderID{conversation.ProviderClaude}},
 		{name: "claude", want: []conversation.ProviderID{conversation.ProviderClaude}},
 		{name: "codex", want: []conversation.ProviderID{conversation.ProviderCodex}},
-		{name: "all", want: []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex}},
+		{name: "agy", want: []conversation.ProviderID{conversation.ProviderAgy}},
+		{name: "all", want: []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy}},
 		{name: "bogus", wantErr: true},
 	}
 	for _, tc := range cases {

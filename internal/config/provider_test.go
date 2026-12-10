@@ -22,6 +22,8 @@ func TestLoadProviderConfig(t *testing.T) {
 		{name: "unset falls back to claude", setEnv: false, wantHost: "", wantDefault: "claude"},
 		{name: "claude host", hostEnv: "claude", setEnv: true, wantHost: "claude", wantDefault: "claude"},
 		{name: "codex host", hostEnv: "codex", setEnv: true, wantHost: "codex", wantDefault: "codex"},
+		{name: "agy host", hostEnv: "agy", setEnv: true, wantHost: "agy", wantDefault: "agy"},
+		{name: "upper case agy host", hostEnv: "AGY", setEnv: true, wantHost: "agy", wantDefault: "agy"},
 		{name: "host value is normalized", hostEnv: "  Codex ", setEnv: true, wantHost: "codex", wantDefault: "codex"},
 		{name: "upper case host", hostEnv: "CLAUDE", setEnv: true, wantHost: "claude", wantDefault: "claude"},
 		{name: "invalid host fails visibly", hostEnv: "openai", setEnv: true, wantErr: "META_CC_HOST"},
@@ -88,6 +90,30 @@ func TestSwapProcessDefault(t *testing.T) {
 	}
 }
 
+// TestValidHosts pins the accepted META_CC_HOST set, which Config.Validate
+// and the invalid-host diagnostic both derive from. "all" is a provider
+// pseudo-name, never a host.
+func TestValidHosts(t *testing.T) {
+	want := []string{HostClaude, HostCodex, HostAgy}
+	got := ValidHosts()
+	if len(got) != len(want) {
+		t.Fatalf("ValidHosts() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("ValidHosts()[%d] = %q, want %q", i, got[i], want[i])
+		}
+		if !IsValidHost(want[i]) {
+			t.Errorf("IsValidHost(%q) = false, want true", want[i])
+		}
+	}
+	for _, invalid := range []string{"", "all", "openai"} {
+		if IsValidHost(invalid) {
+			t.Errorf("IsValidHost(%q) = true, want false", invalid)
+		}
+	}
+}
+
 // TestResolveProvider is the DIR-073 contract for the single shared resolver:
 // an explicit provider always wins; an omitted/empty/non-string value falls
 // back to the process default. The test swaps the default away from the
@@ -103,6 +129,7 @@ func TestResolveProvider(t *testing.T) {
 		want  string
 	}{
 		{name: "explicit provider passes through", value: "claude", want: "claude"},
+		{name: "explicit agy passes through", value: "agy", want: "agy"},
 		{name: "explicit all passes through", value: "all", want: "all"},
 		{name: "empty provider falls back to default", value: "", want: "codex"},
 		{name: "nil provider falls back to default", value: nil, want: "codex"},

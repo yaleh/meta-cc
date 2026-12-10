@@ -127,11 +127,17 @@ func (c *Config) Validate() error {
 	}
 
 	// DIR-073: an invalid host must fail visibly at startup rather than
-	// silently searching the wrong corpus.
-	if c.Provider.Default != HostClaude && c.Provider.Default != HostCodex {
-		return fmt.Errorf("invalid %s=%q: must be %q (Claude Code) or %q (Codex CLI); "+
+	// silently searching the wrong corpus. The accepted set (and its
+	// diagnostic) is owned by provider.go's ValidHosts so a new host lands
+	// once.
+	if !IsValidHost(c.Provider.Default) {
+		quoted := make([]string, len(validHosts))
+		for i, host := range validHosts {
+			quoted[i] = fmt.Sprintf("%q", host)
+		}
+		return fmt.Errorf("invalid %s=%q: must be %s; "+
 			"leave it unset to default to %q for standalone installations",
-			HostEnv, c.Provider.Host, HostClaude, HostCodex, StandaloneHostFallback)
+			HostEnv, c.Provider.Host, strings.Join(quoted, ", "), StandaloneHostFallback)
 	}
 
 	return nil

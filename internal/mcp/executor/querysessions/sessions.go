@@ -14,6 +14,7 @@ import (
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/mcp/executor/dispatch"
 	mcquery "github.com/yaleh/meta-cc/internal/mcp/query"
+	agyprovider "github.com/yaleh/meta-cc/internal/provider/agy"
 	claudeprovider "github.com/yaleh/meta-cc/internal/provider/claude"
 	codexprovider "github.com/yaleh/meta-cc/internal/provider/codex"
 	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
@@ -67,7 +68,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 		return mcquery.QueryResult{}, err
 	}
 
-	if providerName == "claude" {
+	if providerName == "claude" || providerName == "agy" {
 		for _, argName := range codexOnlyFilterArgs {
 			if _, set := args[argName]; set {
 				return mcquery.QueryResult{}, fmt.Errorf(
@@ -150,6 +151,38 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 			}
 			warnings = append(warnings, p.Warnings()...)
 			sessions = reduceForScope(sessions, scope, boundaryCWD, conversation.ProviderCodex)
+			merged = append(merged, sessions...)
+
+		case conversation.ProviderAgy:
+			// The provider is scoped to the same boundary as the Claude
+			// provider, so a provider="all" listing over one project never
+			// picks up agy sessions recorded for a different workspace.
+			p := agyprovider.NewProvider(locator.NewAgyLocator(), boundaryCWD)
+			if !p.IsAvailable(ctx) {
+				warnings = append(warnings, "provider agy unavailable")
+				continue
+			}
+			var sessions []conversation.Session
+			if filter.SessionID != "" {
+				session, err := p.GetSession(ctx, filter.SessionID)
+				if err != nil {
+					warnings = append(warnings, fmt.Sprintf("provider agy: session %s not found: %v", filter.SessionID, err))
+					continue
+				}
+				sessions = []conversation.Session{session}
+			} else {
+				listed, listWarnings, err := p.ListSessionsFiltered(ctx, filter)
+				warnings = append(warnings, listWarnings...)
+				if err != nil {
+					warnings = append(warnings, fmt.Sprintf("provider agy: %v", err))
+					continue
+				}
+				sessions = listed
+			}
+			agyFilter := filter
+			agyFilter.SessionID = "" // already resolved via GetSession above
+			sessions = conversation.ApplyFilter(sessions, agyFilter)
+			sessions = reduceForScope(sessions, scope, boundaryCWD, conversation.ProviderAgy)
 			merged = append(merged, sessions...)
 
 		case conversation.ProviderClaude:

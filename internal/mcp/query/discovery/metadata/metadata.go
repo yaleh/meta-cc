@@ -38,6 +38,9 @@ func BuildMetadataResult(ctx context.Context, providerName, scope, workingDir st
 		{Name: "codex", Build: func(ctx context.Context) (map[string]interface{}, error) {
 			return buildCodexMetadataResult(ctx, scope, workingDir)
 		}},
+		{Name: "agy", Build: func(ctx context.Context) (map[string]interface{}, error) {
+			return buildAgyMetadataResult(ctx, scope, workingDir)
+		}},
 	}, map[string]interface{}{
 		"timestamp": time.Now().Format(time.RFC3339),
 	})
@@ -167,6 +170,80 @@ func buildCodexMetadataResult(ctx context.Context, scope, workingDir string) (ma
 		"query_templates": templates.CodexQueryTemplates(),
 		"timestamp":       time.Now().Format(time.RFC3339),
 	}, nil
+}
+
+// buildAgyMetadataResult resolves raw agy transcript files for the given
+// scope/project and describes them using agy's own transcript schema. The
+// schema hints are derived only from the fields the verified contract
+// documents (tests/fixtures/agy/README.md); agy transcripts are not a lossy
+// projection of Claude's or Codex's record shape.
+func buildAgyMetadataResult(ctx context.Context, scope, workingDir string) (map[string]interface{}, error) {
+	projectPath, err := paths.ResolveProjectPath(workingDir)
+	if err != nil {
+		return nil, err
+	}
+
+	registry := rawfiles.NewRegistry(projectPath)
+	files, err := rawfiles.SelectAgyFiles(ctx, registry, scope, projectPath)
+	if err != nil {
+		return nil, err
+	}
+
+	fileMetadata := make([]map[string]interface{}, 0, len(files))
+	for _, f := range files {
+		info, statErr := os.Stat(f.Path)
+		if statErr != nil {
+			continue
+		}
+
+		recordCount, countErr := CountLines(f.Path)
+		if countErr != nil {
+			recordCount = 0
+		}
+
+		fileMetadata = append(fileMetadata, map[string]interface{}{
+			"path":        f.Path,
+			"session_id":  f.SessionID,
+			"size_bytes":  info.Size(),
+			"modified_at": info.ModTime().Format(time.RFC3339),
+			"records":     recordCount,
+		})
+	}
+
+	return map[string]interface{}{
+		"provider":        string(conversation.ProviderAgy),
+		"scope":           scope,
+		"file_count":      len(fileMetadata),
+		"files":           fileMetadata,
+		"jsonl_schema":    agyJSONLSchema(),
+		"query_templates": map[string]interface{}{},
+		"timestamp":       time.Now().Format(time.RFC3339),
+	}, nil
+}
+
+// agyJSONLSchema documents the contract-verified agy transcript fields so a
+// caller can write a stage-2 jq query without assuming a Claude/Codex shape.
+func agyJSONLSchema() map[string]interface{} {
+	return map[string]interface{}{
+		"format": "agy-transcript-jsonl",
+		"fields": map[string]interface{}{
+			"step_index": map[string]interface{}{"type": "number", "note": "0-based step position"},
+			"source":     map[string]interface{}{"type": "string", "note": "USER_EXPLICIT / USER_IMPLICIT"},
+			"type": map[string]interface{}{
+				"type": "string",
+				"note": "USER_INPUT / PLANNER_RESPONSE / SYSTEM_MESSAGE / GENERIC / ERROR_MESSAGE",
+			},
+			"status":     map[string]interface{}{"type": "string", "note": "DONE / RUNNING / ERROR / CLEARED"},
+			"created_at": map[string]interface{}{"type": "string", "note": "RFC3339 UTC"},
+			"content":    map[string]interface{}{"type": "string", "note": "message text; tool output on GENERIC steps"},
+			"thinking":   map[string]interface{}{"type": "string", "note": "planner thinking text"},
+			"tool_calls": map[string]interface{}{"type": "array", "note": "PLANNER_RESPONSE: [{name, args}]"},
+			"error":      map[string]interface{}{"type": "string", "note": "error text of a failed step"},
+			"truncated_fields": map[string]interface{}{
+				"type": "array", "note": "when present, read the same step from transcript_full.jsonl",
+			},
+		},
+	}
 }
 
 // CountLines counts the number of lines in a file (approximate record count).

@@ -28,9 +28,10 @@ const AllName = "all"
 var providers = []conversation.ProviderID{
 	conversation.ProviderClaude,
 	conversation.ProviderCodex,
+	conversation.ProviderAgy,
 }
 
-// Names returns the canonical provider names ("claude", "codex") in
+// Names returns the canonical provider names ("claude", "codex", "agy") in
 // declaration order.
 func Names() []string {
 	names := make([]string, len(providers))
