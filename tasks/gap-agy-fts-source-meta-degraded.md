@@ -26,14 +26,14 @@ goal_ac: AC-001
 4. 更新 `docs/reference/agy-history-model.md` 的 Extensions 说明。
 
 ## Acceptance Criteria
-- [ ] agy 会话的 FTS SourceMeta 含真实 path/size/mtime。
-- [ ] 修改 transcript 后索引能按文件指纹失效；缺失路径时回退 UpdatedAt。
-- [ ] 测试覆盖两种分支。
-- [ ] 文档与实现一致。
+- [x] agy 会话的 FTS SourceMeta 含真实 path/size/mtime。
+- [x] 修改 transcript 后索引能按文件指纹失效；缺失路径时回退 UpdatedAt。
+- [x] 测试覆盖两种分支。
+- [x] 文档与实现一致。
 
 ## Definition of Done
-- [ ] agy 的索引失效语义与 Claude/Codex 对齐。
-- [ ] 测试在干净 checkout 可重复。
+- [x] agy 的索引失效语义与 Claude/Codex 对齐。
+- [x] 测试在干净 checkout 可重复。
 
 ## Touches
 - tasks/gap-agy-fts-source-meta-degraded.md
@@ -42,3 +42,6 @@ goal_ac: AC-001
 - internal/ftsindex/source_meta.go
 - internal/ftsindex/source_meta_test.go
 - docs/reference/agy-history-model.md
+
+## ADR-007 Dark Axis
+该轴仍暗,理由:本任务仅补齐 agy FTS 失效指纹的文件路径，未改动分层依赖，无可测 L_D/L_G 读数。
