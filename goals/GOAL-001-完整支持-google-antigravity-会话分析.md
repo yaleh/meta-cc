@@ -1,10 +1,20 @@
 ---
 id: GOAL-001
 title: 完整支持 Google Antigravity 会话分析
-status: active
+status: achieved
 kind: goal
 origin: 用户明确授权创建并激活“完整 agy 支持”目标；范围和 provider 行为决策由用户确认。
 activatedAt: 2026-12-10T13:55:35.136Z
+statusLog:
+  - at: 2026-12-11T15:12:17.148Z
+    from: active
+    to: achieved
+    actor: worker:gap-agy-support-acceptance-script
+    reason: "独立裁决: AC-001 achieved (goal gate pass, 2026-12-11) and the live arm
+      verified the Provider contract (META_CC_HOST=agy, omitted→agy,
+      provider=agy, all includes agy, linked tool_use/tool_result read) on agy
+      1.5.29; official MCP install/uninstall and fixture/release consistency
+      tests pass"
 ---
 ## Outcome
 
