@@ -1,7 +1,7 @@
 ---
 id: AC-001
 title: 完整 agy 支持可实测验收
-status: active
+status: achieved
 kind: criterion
 goal: GOAL-001
 criterion: bash scripts/agy-support-acceptance.sh
@@ -16,6 +16,11 @@ statusLog:
     to: active
     actor: worker:gap-agy-support-acceptance-script
     reason: acceptance entry point committed; activation runs the offline arm
+  - at: 2026-12-11T15:12:09.699Z
+    from: active
+    to: achieved
+    actor: worker:gap-agy-support-acceptance-script
+    reason: offline arm exit 0 + live arm exit 0 (14 assertions); goal gate pass
 fidelity:
   verdict: not-evaluated
   reason: no judge configured
