@@ -9,10 +9,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	_ "modernc.org/sqlite"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
 	"github.com/yaleh/meta-cc/internal/provider/codex/files"
 	"github.com/yaleh/meta-cc/internal/provider/codex/store"
@@ -50,7 +51,7 @@ const (
 // threads table recording the same paths.
 type contractFixture struct {
 	root  string
-	loc   *locator.CodexLocator
+	loc   *codex.CodexLocator
 	paths map[string]string // session id -> on-disk rollout file
 }
 
@@ -77,7 +78,7 @@ func newContractFixture(t *testing.T) contractFixture {
 		}
 		f.paths[id] = path
 	}
-	f.loc = locator.NewCodexLocator()
+	f.loc = codex.NewCodexLocator()
 	return f
 }
 

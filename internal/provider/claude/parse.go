@@ -7,14 +7,15 @@ import (
 	"os"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/transcript"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
 // sessionFromEntries projects parsed message entries into a Session. It
 // requires a non-empty slice (its callers have already ruled out the
-// zero-entry case via locator.ExclusionFor).
+// zero-entry case via sessionfile.ExclusionFor).
 //
 // Subagent attribution is derived from the transcript's PATH, not from its
 // entries (see subagentPathInfo). IsSubagent is therefore definite for every
@@ -73,7 +74,7 @@ func sessionFromEntries(file string, entries []types.SessionEntry) conversation.
 // session_id-taking tool, which is the second half of
 // gap-claude-listsessions-misses-subagents.
 func sessionIDFor(file string, first types.SessionEntry) string {
-	if agentID := locator.SubagentIDFromPath(file); agentID != "" {
+	if agentID := transcript.SubagentIDFromPath(file); agentID != "" {
 		return agentID
 	}
 	return first.SessionID

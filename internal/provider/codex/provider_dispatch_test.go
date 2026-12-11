@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	_ "modernc.org/sqlite"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
 )
 
@@ -24,7 +25,7 @@ func filesFixtureProvider(t *testing.T, mode Mode, appServer *appserver.Backend)
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("META_CC_CODEX_ROOT", root)
-	loc := locator.NewCodexLocator()
+	loc := codex.NewCodexLocator()
 
 	db, err := sql.Open("sqlite", loc.SQLiteDB())
 	if err != nil {
@@ -139,7 +140,7 @@ func TestProviderAutoModePrefersAppServerWhenHealthy(t *testing.T) {
 }
 
 func TestProviderDetectAppServerReportsAbsentBinary(t *testing.T) {
-	p := filesFixtureProvider(t, ModeFiles, appserver.NewBackend(locator.NewCodexLocator()))
+	p := filesFixtureProvider(t, ModeFiles, appserver.NewBackend(codex.NewCodexLocator()))
 	t.Setenv("META_CC_CODEX_APP_SERVER_BIN", "meta-cc-definitely-not-a-real-binary")
 	result := p.DetectAppServer(context.Background())
 	if result.Found {

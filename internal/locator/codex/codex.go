@@ -1,4 +1,4 @@
-package locator
+package codex
 
 import (
 	"os"
@@ -9,6 +9,19 @@ import (
 )
 
 const codexRootEnv = "META_CC_CODEX_ROOT"
+
+// codexHomeEnv is the upstream Codex CLI's own root override. It is read here
+// (not by the session package) because this package owns the codex-root
+// precedence; the session locator reaches it through ResolveRoot.
+const codexHomeEnv = "CODEX_HOME"
+
+// ResolveRoot returns the resolved Codex home root using the same precedence
+// NewCodexLocator uses (META_CC_CODEX_ROOT, then CODEX_HOME, then ~/.codex).
+// The session package needs the root to build its default Codex transcript
+// root without re-spelling this environment precedence.
+func ResolveRoot() string {
+	return resolveCodexRoot()
+}
 
 type CodexLocator struct {
 	codexRoot string

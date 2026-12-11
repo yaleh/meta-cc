@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 // seedProjectDir creates the project-hash transcript directory that mirrors
@@ -56,7 +57,7 @@ func sessionJSONL(sessionID, cwd string) []byte {
 }
 
 func TestProviderID(t *testing.T) {
-	p := NewProvider(locator.NewSessionLocator(), ".")
+	p := NewProvider(session.NewSessionLocator(), ".")
 	if got := p.ID(); got != conversation.ProviderClaude {
 		t.Fatalf("ID() = %s", got)
 	}
@@ -65,12 +66,12 @@ func TestProviderID(t *testing.T) {
 func TestIsAvailable(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("META_CC_PROJECTS_ROOT", root)
-	if !NewProvider(locator.NewSessionLocator(), ".").IsAvailable(context.Background()) {
+	if !NewProvider(session.NewSessionLocator(), ".").IsAvailable(context.Background()) {
 		t.Fatalf("expected available")
 	}
 
 	t.Setenv("META_CC_PROJECTS_ROOT", filepath.Join(root, "missing"))
-	if NewProvider(locator.NewSessionLocator(), ".").IsAvailable(context.Background()) {
+	if NewProvider(session.NewSessionLocator(), ".").IsAvailable(context.Background()) {
 		t.Fatalf("expected unavailable")
 	}
 }
@@ -96,7 +97,7 @@ func TestListSessionsAndLoadTurns(t *testing.T) {
 	}
 
 	t.Setenv("META_CC_PROJECTS_ROOT", root)
-	p := NewProvider(locator.NewSessionLocator(), project)
+	p := NewProvider(session.NewSessionLocator(), project)
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)

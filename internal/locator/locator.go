@@ -2,6 +2,8 @@ package locator
 
 import (
 	"fmt"
+
+	"github.com/yaleh/meta-cc/internal/locator/session"
 )
 
 // LocateOptions 定位选项
@@ -18,7 +20,13 @@ type LocateOptions struct {
 //  1. 命令行参数 --session
 //  2. 命令行参数 --project
 //  3. 默认：当前工作目录（Phase 13: 项目级默认）
-func (l *SessionLocator) Locate(opts LocateOptions) (string, error) {
+//
+// It is a free function rather than a SessionLocator method because the
+// SessionLocator type lives in the session subpackage, which cannot import
+// this package (this package imports it). It has no production callers; keeping
+// it here preserves the dead API without pulling the shared working-directory
+// primitive into the session package.
+func Locate(l *session.SessionLocator, opts LocateOptions) (string, error) {
 	// 策略1: --session 参数
 	if opts.SessionID != "" {
 		// DIR-033: route through FromSessionIDScoped rather than calling the

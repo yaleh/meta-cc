@@ -10,6 +10,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/yaleh/meta-cc/internal/locator/agy"
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+	"github.com/yaleh/meta-cc/internal/locator/path"
+	"github.com/yaleh/meta-cc/internal/locator/session"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/mcp/executor/dispatch"
@@ -42,7 +47,7 @@ const MaxLineageDepth = 32
 // exercising the real FetchSessionsBounded partial-result-plus-warning wiring
 // without spawning a subprocess.
 func defaultCodexProvider() *codexprovider.Provider {
-	return codexprovider.NewProvider(locator.NewCodexLocator())
+	return codexprovider.NewProvider(codex.NewCodexLocator())
 }
 
 // codexProviderFactory resolves the per-call Codex provider factory: an
@@ -87,7 +92,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
-	projectPath = locator.PhysicalPath(projectPath)
+	projectPath = path.PhysicalPath(projectPath)
 	// The project/cwd boundary: an explicit "cwd" filter narrows further,
 	// but scope always stays bounded to projectPath — query_sessions never
 	// lists sessions across every project on disk (matching every other
@@ -98,7 +103,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 		// physical-path normalization as projectPath: without it, a symlinked
 		// alias cwd (the explicit-parameter arm of this defect) would match no
 		// session's physical CWD and return a silently empty listing.
-		filter.CWD = locator.PhysicalPath(filter.CWD)
+		filter.CWD = path.PhysicalPath(filter.CWD)
 		boundaryCWD = filter.CWD
 	} else {
 		filter.CWD = projectPath
@@ -157,7 +162,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 			// The provider is scoped to the same boundary as the Claude
 			// provider, so a provider="all" listing over one project never
 			// picks up agy sessions recorded for a different workspace.
-			p := agyprovider.NewProvider(locator.NewAgyLocator(), boundaryCWD)
+			p := agyprovider.NewProvider(agy.NewAgyLocator(), boundaryCWD)
 			if !p.IsAvailable(ctx) {
 				warnings = append(warnings, "provider agy unavailable")
 				continue
@@ -186,7 +191,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 			merged = append(merged, sessions...)
 
 		case conversation.ProviderClaude:
-			p := claudeprovider.NewProvider(locator.NewSessionLocator(), boundaryCWD)
+			p := claudeprovider.NewProvider(session.NewSessionLocator(), boundaryCWD)
 			if !p.IsAvailable(ctx) {
 				warnings = append(warnings, "provider claude unavailable")
 				continue
@@ -273,8 +278,8 @@ func sessionCountComposition(sessions []conversation.Session, includeSubagents b
 }
 
 // Path normalization for the comparison inputs above (projectPath and an
-// explicit cwd filter) delegates to locator.PhysicalPath: the session corpus
-// is keyed by locator.PathToHash, which resolves symlinks, so a comparison
+// explicit cwd filter) delegates to path.PhysicalPath: the session corpus
+// is keyed by path.PathToHash, which resolves symlinks, so a comparison
 // input that only Abs'd would match none of the physical sessions and return
 // a silently empty listing.
 

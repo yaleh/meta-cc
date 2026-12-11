@@ -1,4 +1,4 @@
-package locator
+package session
 
 import (
 	"fmt"
@@ -7,12 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/internal/locatortest"
+	"github.com/yaleh/meta-cc/internal/locator/path"
+
 	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
 func TestFromProjectPath_Success(t *testing.T) {
 	// 准备测试环境
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 	// Use temp dir for cross-platform compatibility
 	tempDir, err := os.MkdirTemp("", "testproject")
 	if err != nil {
@@ -21,7 +24,7 @@ func TestFromProjectPath_Success(t *testing.T) {
 	defer os.RemoveAll(tempDir)
 
 	projectPath := tempDir
-	projectHash := PathToHash(projectPath)
+	projectHash := path.PathToHash(projectPath)
 
 	sessionDir := filepath.Join(projectsRoot, projectHash)
 	if err := os.MkdirAll(sessionDir, 0755); err != nil {
@@ -57,7 +60,7 @@ func TestFromProjectPath_Success(t *testing.T) {
 }
 
 func TestFromProjectPath_NoSessions(t *testing.T) {
-	setupProjectsRoot(t)
+	locatortest.SetupProjectsRoot(t)
 	locator := NewSessionLocator()
 	_, err := locator.FromProjectPath("/nonexistent/project")
 
@@ -74,7 +77,7 @@ func TestFromProjectPath_CodexSessionsFallback(t *testing.T) {
 	home := t.TempDir()
 	codexHome := filepath.Join(t.TempDir(), "codex-home")
 	t.Setenv("HOME", home)
-	t.Setenv(codexHomeEnv, codexHome)
+	t.Setenv("CODEX_HOME", codexHome)
 	projectPath := t.TempDir()
 
 	sessionDir := filepath.Join(codexHome, "sessions", "nested")
@@ -114,7 +117,7 @@ func TestFromProjectPath_CodexSessionsFallbackIgnoresMessageMentions(t *testing.
 	home := t.TempDir()
 	codexHome := filepath.Join(t.TempDir(), "codex-home")
 	t.Setenv("HOME", home)
-	t.Setenv(codexHomeEnv, codexHome)
+	t.Setenv("CODEX_HOME", codexHome)
 	projectPath := t.TempDir()
 	otherProject := t.TempDir()
 
@@ -148,7 +151,7 @@ func TestFromProjectPath_CodexSessionsFallbackIgnoresMessageMentions(t *testing.
 
 func TestFromProjectPath_RelativePath(t *testing.T) {
 	// Test that relative paths like "." are resolved to absolute paths
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 
 	// Get current working directory
 	cwd, err := os.Getwd()
@@ -157,7 +160,7 @@ func TestFromProjectPath_RelativePath(t *testing.T) {
 	}
 
 	// Create session directory for current working directory
-	projectHash := PathToHash(cwd)
+	projectHash := path.PathToHash(cwd)
 	sessionDir := filepath.Join(projectsRoot, projectHash)
 	if err := os.MkdirAll(sessionDir, 0755); err != nil {
 		t.Fatalf("failed to create session dir: %v", err)
@@ -196,7 +199,7 @@ func TestFromProjectPath_RelativePath(t *testing.T) {
 
 func TestAllSessionsFromProject_Success(t *testing.T) {
 	// Test that AllSessionsFromProject returns all session files for a project
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 	// Use temp dir for cross-platform compatibility
 	tempDir, err := os.MkdirTemp("", "testproject")
 	if err != nil {
@@ -205,7 +208,7 @@ func TestAllSessionsFromProject_Success(t *testing.T) {
 	defer os.RemoveAll(tempDir)
 
 	projectPath := tempDir
-	projectHash := PathToHash(projectPath)
+	projectHash := path.PathToHash(projectPath)
 
 	sessionDir := filepath.Join(projectsRoot, projectHash)
 	if err := os.MkdirAll(sessionDir, 0755); err != nil {
@@ -255,7 +258,7 @@ func TestAllSessionsFromProject_Success(t *testing.T) {
 }
 
 func TestAllSessionsFromProject_NoSessions(t *testing.T) {
-	setupProjectsRoot(t)
+	locatortest.SetupProjectsRoot(t)
 	locator := NewSessionLocator()
 	sessions, err := locator.AllSessionsFromProject("/nonexistent/project")
 
@@ -277,7 +280,7 @@ func TestSessionsFromProject_NoHashedSessions_ReturnsImmediately(t *testing.T) {
 	// Set Codex root to a temp dir with 50 synthetic .jsonl files x 10 lines each
 	// so findProjectJSONLFilesRecursive would take noticeable time if called
 	codexHome := t.TempDir()
-	t.Setenv(codexHomeEnv, codexHome)
+	t.Setenv("CODEX_HOME", codexHome)
 	codexSessionsDir := filepath.Join(codexHome, "sessions")
 	if err := os.MkdirAll(codexSessionsDir, 0755); err != nil {
 		t.Fatalf("failed to create codex sessions dir: %v", err)
@@ -321,10 +324,10 @@ func TestSessionsFromProject_NoHashedSessions_ReturnsImmediately(t *testing.T) {
 
 func TestAllSessionsFromProject_RelativePath(t *testing.T) {
 	// Test that relative paths are resolved to absolute paths
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 	cwd, _ := os.Getwd()
 
-	projectHash := PathToHash(cwd)
+	projectHash := path.PathToHash(cwd)
 	sessionDir := filepath.Join(projectsRoot, projectHash)
 	if err := os.MkdirAll(sessionDir, 0755); err != nil {
 		t.Fatalf("failed to create session dir: %v", err)
@@ -362,37 +365,5 @@ func TestAllSessionsFromProject_RelativePath(t *testing.T) {
 
 	if len(sessionsFromRelative) != 2 {
 		t.Errorf("Expected 2 sessions, got %d", len(sessionsFromRelative))
-	}
-}
-
-// TestSessionDirectoryForScope locks the single scope→session-directory
-// derivation that discovery's GetDirectoryForScope and engine's
-// GetQueryBaseDir now both delegate to. They were identical copies that had
-// already drifted in their empty-corpus error text
-// (gap-routine-architecture-analysis-dup-directory-scope-resolver); this test
-// covers the moved body: both scopes resolve to the directory holding the
-// project's session file.
-func TestSessionDirectoryForScope(t *testing.T) {
-	projectsRoot := setupProjectsRoot(t)
-	projectPath := t.TempDir()
-	projectHash := PathToHash(projectPath)
-
-	sessionDir := filepath.Join(projectsRoot, projectHash)
-	if err := os.MkdirAll(sessionDir, 0755); err != nil {
-		t.Fatalf("failed to create session dir: %v", err)
-	}
-	sessionFile := filepath.Join(sessionDir, "session.jsonl")
-	if err := os.WriteFile(sessionFile, []byte("{}"), 0644); err != nil {
-		t.Fatalf("failed to write session: %v", err)
-	}
-
-	for _, scope := range []string{"project", "session"} {
-		got, err := SessionDirectoryForScope(scope, projectPath)
-		if err != nil {
-			t.Fatalf("scope %q: unexpected error: %v", scope, err)
-		}
-		if got != sessionDir {
-			t.Errorf("scope %q = %q, want %q", scope, got, sessionDir)
-		}
 	}
 }

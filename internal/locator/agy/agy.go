@@ -1,4 +1,4 @@
-package locator
+package agy
 
 import (
 	"encoding/json"

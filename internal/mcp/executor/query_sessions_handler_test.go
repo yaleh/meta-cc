@@ -11,12 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	_ "modernc.org/sqlite"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/config"
-	"github.com/yaleh/meta-cc/internal/locator"
 	claudeprovider "github.com/yaleh/meta-cc/internal/provider/claude"
 	codexprovider "github.com/yaleh/meta-cc/internal/provider/codex"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
@@ -367,7 +368,7 @@ func TestQuerySessions_Codex_LimitToleratesMidPaginationFailure(t *testing.T) {
 	original := newCodexProvider
 	defer func() { newCodexProvider = original }()
 	newCodexProvider = func() *codexprovider.Provider {
-		return codexprovider.NewProviderForAppServerTest(locator.NewCodexLocator(), codexprovider.ModeAppServer, fixture)
+		return codexprovider.NewProviderForAppServerTest(codex.NewCodexLocator(), codexprovider.ModeAppServer, fixture)
 	}
 
 	result, err := handleQuerySessions(NewToolExecutor(), "project", map[string]interface{}{

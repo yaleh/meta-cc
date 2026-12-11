@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+
 	"github.com/yaleh/meta-cc/internal/config"
 	mcerrors "github.com/yaleh/meta-cc/internal/errors"
 	"github.com/yaleh/meta-cc/internal/locator"
@@ -73,7 +75,7 @@ func ExecuteWithTimeRangeForProvider(providerName, scope, jqFilter string, limit
 // DispatchProviderQuery): unlike ExecuteForProvider/
 // ExecuteWithTimeRangeForProvider (which list every session in scope
 // and filter afterward), this reads only the one requested session —
-// locator.FromSessionID for the claude-resolved path (a direct file lookup,
+// session.FromSessionID for the claude-resolved path (a direct file lookup,
 // no directory scan), or providerrecords.BuildForSession for codex/all
 // (GetSession + LoadTurns for that one ID, never ListSessions).
 //
@@ -91,7 +93,7 @@ func ExecuteForSession(providerName, sessionID, jqFilter string, limit int, work
 
 	providerName = resolveProviderDefault(providerName)
 	if providerName == "claude" {
-		// DIR-033: locator.FromSessionID (the raw, unscoped primitive) searches
+		// DIR-033: session.FromSessionID (the raw, unscoped primitive) searches
 		// every project-hash directory on disk for a matching
 		// {session_id}.jsonl and returns whatever it finds, with no comparison
 		// against the caller's working_dir — a cross-project leak (an
@@ -107,7 +109,7 @@ func ExecuteForSession(providerName, sessionID, jqFilter string, limit int, work
 		if err != nil {
 			return mcquery.QueryResult{}, err
 		}
-		file, err := locator.NewSessionLocator().FromSessionIDScoped(sessionID, projectPath)
+		file, err := session.NewSessionLocator().FromSessionIDScoped(sessionID, projectPath)
 		if err != nil {
 			return mcquery.QueryResult{}, fmt.Errorf("session %q not found for the requested provider(s) within project %q: %w", sessionID, projectPath, err)
 		}

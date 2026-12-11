@@ -8,7 +8,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/locator/sessionfile"
+
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -58,7 +59,7 @@ type FileHealth struct {
 	// wants the explanation reads MalformedFile.Reason.
 	nonBlank int
 	// ioErr is "this file could not be read", which is the cause the DIR-094
-	// shared rule (locator.ExclusionFor) decides on.
+	// shared rule (sessionfile.ExclusionFor) decides on.
 	ioErr error
 	// defect is "this file was read, but some of its lines are not JSON".
 	// It is deliberately NOT an ioErr: the Claude listing parser tolerates
@@ -181,7 +182,7 @@ func isJSONObject(line []byte) bool {
 }
 
 // MalformedFiles probes every path and returns the unhealthy subset, in input
-// order. The verdict comes from locator.ExclusionFor — the DIR-094 rule that
+// order. The verdict comes from sessionfile.ExclusionFor — the DIR-094 rule that
 // already decides this for query_sessions and the analysis loaders — so every
 // corpus-enumerating tool keeps reaching the same conclusion about the same
 // file instead of each inventing its own.
@@ -199,7 +200,7 @@ func MalformedFiles(files []string, kind FileKind) []MalformedFile {
 func MalformedFilesFromHealth(health []FileHealth) []MalformedFile {
 	out := make([]MalformedFile, 0)
 	for _, h := range health {
-		exclusion := locator.ExclusionFor(h.File, h.Entries, h.ioErr)
+		exclusion := sessionfile.ExclusionFor(h.File, h.Entries, h.ioErr)
 		if exclusion == nil {
 			continue
 		}
@@ -208,12 +209,12 @@ func MalformedFilesFromHealth(health []FileHealth) []MalformedFile {
 	return out
 }
 
-// reasonFor prefers the specific over the generic. locator.ExclusionFor can
+// reasonFor prefers the specific over the generic. sessionfile.ExclusionFor can
 // only distinguish "unreadable" from "contributed nothing", so a truncated
 // file would otherwise be explained with the empty/metadata-only-stub clause —
 // true but not what is wrong with it. When the probe saw the actual defect, it
 // names it.
-func reasonFor(h FileHealth, exclusion *locator.SessionFileExclusion) string {
+func reasonFor(h FileHealth, exclusion *sessionfile.SessionFileExclusion) string {
 	if h.ioErr == nil && h.defect != nil {
 		return h.defect.Error()
 	}

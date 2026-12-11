@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// pathToHashQ mirrors locator.PathToHash for use in query package tests.
+// pathToHashQ mirrors path.PathToHash for use in query package tests.
 func pathToHashQ(path string) string {
 	h := strings.ReplaceAll(path, "\\", "-")
 	h = strings.ReplaceAll(h, "/", "-")

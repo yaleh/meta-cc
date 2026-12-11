@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/path"
+	"github.com/yaleh/meta-cc/internal/locator/transcript"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/config"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 // gap-include-subagents-dropped-on-session-id-path:
@@ -66,7 +68,7 @@ func setupIncludeSubagentsFixtureProject(t *testing.T) (projectPath, sessionID, 
 	resolvedProject, err := filepath.EvalSymlinks(absProject)
 	require.NoError(t, err)
 
-	hash := locator.PathToHash(resolvedProject)
+	hash := path.PathToHash(resolvedProject)
 	sessionDir := filepath.Join(projectsRoot, hash)
 	require.NoError(t, os.MkdirAll(sessionDir, 0o755))
 
@@ -86,7 +88,7 @@ func setupIncludeSubagentsFixtureProject(t *testing.T) (projectPath, sessionID, 
 	// Subagent transcript: the SUB needle exists ONLY here. Its sessionId field
 	// carries the PARENT uuid (matching real transcripts) and isSidechain marks
 	// it as a sidechain.
-	subDir := filepath.Join(sessionDir, sessionID, locator.SubagentDirName)
+	subDir := filepath.Join(sessionDir, sessionID, transcript.SubagentDirName)
 	require.NoError(t, os.MkdirAll(subDir, 0o755))
 	subLine := fmt.Sprintf(
 		`{"type":"assistant","timestamp":"2026-01-01T00:00:01Z","sessionId":%q,"isSidechain":true,"cwd":%q,"message":{"role":"assistant","content":%q}}`,
@@ -216,7 +218,7 @@ func setupWorkflowSubagentFixtureProject(t *testing.T) workflowSubagentFixture {
 	resolvedProject, err := filepath.EvalSymlinks(absProject)
 	require.NoError(t, err)
 
-	hash := locator.PathToHash(resolvedProject)
+	hash := path.PathToHash(resolvedProject)
 	sessionDir := filepath.Join(projectsRoot, hash)
 	require.NoError(t, os.MkdirAll(sessionDir, 0o755))
 
@@ -243,7 +245,7 @@ func setupWorkflowSubagentFixtureProject(t *testing.T) workflowSubagentFixture {
 
 	write(filepath.Join(sessionDir, f.sessionID+".jsonl"), f.mainNeedle)
 
-	subagentsDir := filepath.Join(sessionDir, f.sessionID, locator.SubagentDirName)
+	subagentsDir := filepath.Join(sessionDir, f.sessionID, transcript.SubagentDirName)
 	write(filepath.Join(subagentsDir, "agent-"+f.directID+".jsonl"), f.directNeedle)
 	write(filepath.Join(subagentsDir, "agent-"+f.directID+".meta.json"), f.metaNeedle)
 

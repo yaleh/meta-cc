@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 // TestLoadTurnsCorrelatesToolResultFromFollowingUserEntry is a DIR-046
@@ -54,7 +55,7 @@ func TestLoadTurnsCorrelatesToolResultFromFollowingUserEntry(t *testing.T) {
 	}
 
 	t.Setenv("META_CC_PROJECTS_ROOT", root)
-	p := NewProvider(locator.NewSessionLocator(), resolvedProject)
+	p := NewProvider(session.NewSessionLocator(), resolvedProject)
 	turns, err := p.LoadTurns(context.Background(), sessionID)
 	if err != nil {
 		t.Fatalf("LoadTurns: %v", err)

@@ -1,4 +1,4 @@
-package locator
+package path
 
 import (
 	"go/ast"
@@ -65,14 +65,15 @@ func findEvalSymlinksOffenders(internalRoot string) ([]string, error) {
 }
 
 // repoInternalRoot resolves the repository's internal/ directory from this
-// test file's own source location, so the guard works in any worktree.
+// test file's own source location (internal/locator/path), so the guard works
+// in any worktree.
 func repoInternalRoot(t *testing.T) string {
 	t.Helper()
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("runtime.Caller failed to locate the test source file")
 	}
-	internalRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "internal")
+	internalRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "internal")
 	if fi, err := os.Stat(internalRoot); err != nil || !fi.IsDir() {
 		t.Fatalf("cannot locate the repository internal root at %s: %v", internalRoot, err)
 	}
@@ -90,7 +91,7 @@ func TestEvalSymlinksOnlyInLocator(t *testing.T) {
 		t.Fatalf("scan internal product code: %v", err)
 	}
 	if len(offenders) > 0 {
-		t.Errorf("filepath.EvalSymlinks must live only in internal/locator (use locator.PhysicalPath); found in non-test product code: %v", offenders)
+		t.Errorf("filepath.EvalSymlinks must live only in internal/locator (use locator/path.PhysicalPath); found in non-test product code: %v", offenders)
 	}
 }
 

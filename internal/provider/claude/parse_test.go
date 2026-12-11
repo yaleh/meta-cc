@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+	"github.com/yaleh/meta-cc/internal/locator/transcript"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 // TestSessionFromFileDistinguishesEmptyFromError guards the sentinel contract
@@ -32,7 +34,7 @@ func TestSessionFromFileDistinguishesEmptyFromError(t *testing.T) {
 	}
 
 	t.Setenv("META_CC_PROJECTS_ROOT", root)
-	p := NewProvider(locator.NewSessionLocator(), resolvedProject)
+	p := NewProvider(session.NewSessionLocator(), resolvedProject)
 
 	// Benign case: readable file, zero message entries → sentinel.
 	if _, err := p.sessionFromFile(stubPath); !errors.Is(err, errNoMessageEntries) {
@@ -76,7 +78,7 @@ func TestSessionFromEntriesSetsIsSubagent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	subagentDir := filepath.Join(projectDir, parentSessionID, locator.SubagentDirName)
+	subagentDir := filepath.Join(projectDir, parentSessionID, transcript.SubagentDirName)
 	if err := os.MkdirAll(subagentDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +124,7 @@ func TestSessionFromEntriesSetsIsSubagent(t *testing.T) {
 	t.Run("a subagents dir with a non-uuid parent segment names no parent", func(t *testing.T) {
 		// IsSubagent deliberately follows the SAME rule the rest of the
 		// codebase uses to recognise a subagent transcript
-		// (locator.IsSubagentTranscript: filed directly inside a subagents/
+		// (transcript.IsSubagentTranscript: filed directly inside a subagents/
 		// directory), so a record can never disagree with the id sessionIDFor
 		// gives it. ParentThreadID is the stricter half: it is claimed only
 		// when the path actually names a session uuid, so a path that

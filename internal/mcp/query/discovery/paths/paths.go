@@ -7,6 +7,8 @@ package paths
 import (
 	"path/filepath"
 
+	"github.com/yaleh/meta-cc/internal/locator/path"
+
 	"github.com/yaleh/meta-cc/internal/locator"
 )
 
@@ -14,9 +16,9 @@ import (
 // discovery: an explicit working_dir argument, absolutized, or the server's
 // current working directory when none was supplied.
 //
-// It also normalizes to the physical form via locator.PhysicalPath, because
+// It also normalizes to the physical form via path.PhysicalPath, because
 // the Codex discovery path does NOT funnel this value through
-// locator.PathToHash: rawfiles.SelectCodexFiles matches sessions with a RAW cwd
+// path.PathToHash: rawfiles.SelectCodexFiles matches sessions with a RAW cwd
 // comparison (providerrecords.FilterSessionsForScope). A symlinked alias
 // working_dir would therefore filter every Codex session out and surface "no
 // codex sessions found for project <alias>" while the physical path returns
@@ -28,7 +30,7 @@ func ResolveProjectPath(workingDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return locator.PhysicalPath(projectPath), nil
+	return path.PhysicalPath(projectPath), nil
 }
 
 // GetDirectoryForScope returns the Claude session directory path for the

@@ -13,7 +13,7 @@ import (
 // This file is the regression suite for the path-normalization defect that
 // opened task gap-path-normalization-bypassed-in-query-sessions-filter. Two
 // path-normalization disciplines coexist in this codebase: the session corpus
-// is KEYED by locator.PathToHash, which resolves symlinks, while some
+// is KEYED by path.PathToHash, which resolves symlinks, while some
 // comparison inputs were only Cleaned by filepath.Abs. query_sessions wrote
 // that Abs result straight into filter.CWD and compared it — never passing
 // through PathToHash — so a symlinked ALIAS of a project path returned a
@@ -102,7 +102,7 @@ func TestQuerySessions_SymlinkedAliasMatchesPhysical(t *testing.T) {
 // physical forms of the same project must return the same result. The two
 // query_sessions arms are rows 1-2. query_session_content, analyze_errors and
 // get_session_directory were alias-safe at filing time because they funnel the
-// path through locator.PathToHash; this table pins that so a future entry point
+// path through path.PathToHash; this table pins that so a future entry point
 // that compares raw paths is caught here rather than as a silent empty result.
 func TestPathTakingEntryPoints_AliasEqualsPhysical(t *testing.T) {
 	projectPath, _ := setupClaudeSessionFixtureProject(t, "alias property")
@@ -160,7 +160,7 @@ func TestPathTakingEntryPoints_AliasEqualsPhysical(t *testing.T) {
 // The open item asked whether the Codex-only discovery path — which reaches
 // rawfiles.NewRegistry via internal/mcp/query/stage.go's resolveProjectPath —
 // is alias-safe, since Codex rollouts are not stored under the Claude <hash>
-// layout and so may not pass through locator.PathToHash.
+// layout and so may not pass through path.PathToHash.
 //
 // VERDICT: it is the SAME defect. resolveProjectPath only Abs'd (Cleaned) its
 // input, and rawfiles.SelectCodexFiles matches sessions with a RAW cwd

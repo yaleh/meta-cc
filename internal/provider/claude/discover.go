@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/yaleh/meta-cc/internal/locator/transcript"
+
 	"github.com/yaleh/meta-cc/internal/locator"
 )
 
@@ -59,7 +61,7 @@ func (p *Provider) findSessionFile(sessionID string) (string, error) {
 // the top-level session it belongs to. Only the directory it sits in does.
 //
 // The two answers are derived by two rules, and the asymmetry is the point.
-// "Is this a subagent transcript?" is locator.IsSubagentTranscript — the same
+// "Is this a subagent transcript?" is transcript.IsSubagentTranscript — the same
 // predicate sessionIDFor addresses the record by (through SubagentIDFromPath),
 // so the id a record is listed under and the flag it carries can never
 // disagree about whether it is one. "Which session spawned it?" additionally
@@ -68,7 +70,7 @@ func (p *Provider) findSessionFile(sessionID string) (string, error) {
 // merely happens to be named subagents witnesses no parent, so the link is
 // left empty rather than fabricated.
 //
-// The parent directory comes from locator.SubagentParentSessionDir rather than
+// The parent directory comes from transcript.SubagentParentSessionDir rather than
 // from counting path segments here, because a subagent transcript has two
 // recognised layouts (directly inside subagents/, and one level deeper under
 // subagents/workflows/<run>/) and a second copy of that knowledge would drift
@@ -76,10 +78,10 @@ func (p *Provider) findSessionFile(sessionID string) (string, error) {
 // and gap-workflow-subagent-transcripts-unenumerated-and-unrecognized both
 // belong to.
 func subagentPathInfo(file string) (isSubagent bool, parentSessionID string) {
-	if !locator.IsSubagentTranscript(file) {
+	if !transcript.IsSubagentTranscript(file) {
 		return false, ""
 	}
-	parent := filepath.Base(locator.SubagentParentSessionDir(file))
+	parent := filepath.Base(transcript.SubagentParentSessionDir(file))
 	if !looksLikeSessionUUID(parent) {
 		return true, ""
 	}

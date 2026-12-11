@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/path"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/config"
-	"github.com/yaleh/meta-cc/internal/locator"
 	querypkg "github.com/yaleh/meta-cc/internal/mcp/query"
 )
 
@@ -441,7 +442,7 @@ func setupTimeFilterFixture(t *testing.T) (string, *ToolExecutor, func()) {
 
 	// Use a stable project path (a temp dir that will be the "project root")
 	projectDir := t.TempDir()
-	hash := locator.PathToHash(projectDir)
+	hash := path.PathToHash(projectDir)
 
 	// Create META_CC_PROJECTS_ROOT structure
 	projectsRoot := t.TempDir()
@@ -628,7 +629,7 @@ func setupExcludeSystemFixture(t *testing.T) (string, *ToolExecutor, func()) {
 	t.Helper()
 
 	projectDir := t.TempDir()
-	hash := locator.PathToHash(projectDir)
+	hash := path.PathToHash(projectDir)
 
 	projectsRoot := t.TempDir()
 	sessionDir := filepath.Join(projectsRoot, hash)
@@ -782,7 +783,7 @@ func TestLoadTurnsForSession_MultipleFiles(t *testing.T) {
 // is silently ignored when content_type is "array".
 func TestExcludeSystemMessages_NoErrorOnArrayType(t *testing.T) {
 	projectDir := t.TempDir()
-	hash := locator.PathToHash(projectDir)
+	hash := path.PathToHash(projectDir)
 
 	projectsRoot := t.TempDir()
 	sessionDir := filepath.Join(projectsRoot, hash)
@@ -834,7 +835,7 @@ func setupTurnCostFixtureProject(t *testing.T) (projectPath, sessionID string) {
 	require.NoError(t, err)
 
 	sessionID = "turncost-session-1"
-	sessionDir := filepath.Join(projectsRoot, locator.PathToHash(resolved))
+	sessionDir := filepath.Join(projectsRoot, path.PathToHash(resolved))
 	require.NoError(t, os.MkdirAll(sessionDir, 0o755))
 
 	entries := []map[string]interface{}{

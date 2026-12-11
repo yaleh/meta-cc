@@ -1,42 +1,13 @@
-package locator
+// Package path holds the shared path primitives of the locator tree: the
+// physical-path policy (PhysicalPath) and the Claude project-hash spelling
+// (PathToHash). They live in a leaf package so the provider/session locators can
+// depend on them without importing the locator root, whose fan-in is bounded.
+package path
 
 import (
-	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 )
-
-func findSessionFilesRecursive(rootPath, filename string) ([]string, error) {
-	var matches []string
-	err := filepath.WalkDir(rootPath, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if d.Name() == filename {
-			matches = append(matches, path)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if len(matches) == 0 {
-		return nil, errors.New("no matching session files")
-	}
-	return matches, nil
-}
-
-func formatRoot(root SessionRoot) string {
-	if root.ProjectHashed {
-		return fmt.Sprintf("%s=%s (project-hash)", root.Host, root.Path)
-	}
-	return fmt.Sprintf("%s=%s", root.Host, root.Path)
-}
 
 // PathToHash converts a project path to the hashed directory name used by Claude Code.
 // Example: /home/yale/work/myproject → -home-yale-work-myproject

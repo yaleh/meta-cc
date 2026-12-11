@@ -6,8 +6,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
 	"github.com/yaleh/meta-cc/internal/provider/codex/files"
@@ -42,7 +43,7 @@ const (
 // warning accumulation; the two backends themselves live in appserver and
 // files (with SQLite access in files/store), so this package stays a facade.
 type Provider struct {
-	locator *locator.CodexLocator
+	locator *codex.CodexLocator
 	mode    Mode
 
 	appServer *appserver.Backend
@@ -67,7 +68,7 @@ type Provider struct {
 // internal/provider/rawfiles), so an invalid env value falls back to
 // ModeAuto with a warning recorded (visible via Warnings()) rather than
 // failing construction.
-func NewProvider(loc *locator.CodexLocator) *Provider {
+func NewProvider(loc *codex.CodexLocator) *Provider {
 	mode, err := ResolveMode()
 	p := newProvider(loc, mode, appserver.NewBackend(loc))
 	if err != nil {
@@ -80,11 +81,11 @@ func NewProvider(loc *locator.CodexLocator) *Provider {
 // NewProviderWithMode builds a Codex provider with an explicit mode,
 // bypassing META_CC_CODEX_BACKEND. Exposed for callers that need
 // programmatic control over backend selection.
-func NewProviderWithMode(loc *locator.CodexLocator, mode Mode) *Provider {
+func NewProviderWithMode(loc *codex.CodexLocator, mode Mode) *Provider {
 	return newProvider(loc, mode, appserver.NewBackend(loc))
 }
 
-func newProvider(loc *locator.CodexLocator, mode Mode, appServer *appserver.Backend) *Provider {
+func newProvider(loc *codex.CodexLocator, mode Mode, appServer *appserver.Backend) *Provider {
 	return &Provider{
 		locator:   loc,
 		mode:      mode,

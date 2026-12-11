@@ -11,8 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/agy"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
 )
 
@@ -51,7 +52,7 @@ func TestProviderIntegrationConsumesFixturesEndToEnd(t *testing.T) {
 	project := t.TempDir()
 	materializeFixtureStore(t, root, project)
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), project)
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
 	ctx := context.Background()
 	if !p.IsAvailable(ctx) {
 		t.Fatal("provider reported the fixture-backed store unavailable")
@@ -178,7 +179,7 @@ func TestProviderIntegrationProjectBoundaryExcludesOtherWorkspace(t *testing.T) 
 		{"id": "agy-fixture-tools", "title": "Other project", "workspaces": `["file://` + other + `"]`, "modified": "2026-12-10 09:11:03+00:00"},
 	})
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), project)
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {
 		t.Fatalf("ListSessions(): %v", err)

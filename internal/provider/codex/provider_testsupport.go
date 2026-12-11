@@ -1,7 +1,7 @@
 package codex
 
 import (
-	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/locator/codex"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
 )
 
@@ -19,6 +19,6 @@ type ThreadSource = appserver.ThreadSource
 // NewProviderForAppServerTest builds a Provider in the given mode whose
 // app-server backend is wired directly to src instead of spawning a
 // subprocess. Exported test seam — not for production use. See ThreadSource.
-func NewProviderForAppServerTest(loc *locator.CodexLocator, mode Mode, src ThreadSource) *Provider {
+func NewProviderForAppServerTest(loc *codex.CodexLocator, mode Mode, src ThreadSource) *Provider {
 	return newProvider(loc, mode, appserver.NewBackendWithSource(src))
 }

@@ -1,4 +1,4 @@
-package locator
+package session
 
 import (
 	"path/filepath"
@@ -7,7 +7,7 @@ import (
 
 func TestDefaultSessionRoots(t *testing.T) {
 	t.Setenv(projectsRootEnv, "")
-	t.Setenv(codexHomeEnv, "")
+	t.Setenv("CODEX_HOME", "")
 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -44,7 +44,7 @@ func TestDefaultSessionRootsWithCodexHome(t *testing.T) {
 	home := t.TempDir()
 	codexHome := filepath.Join(t.TempDir(), "codex-home")
 	t.Setenv("HOME", home)
-	t.Setenv(codexHomeEnv, codexHome)
+	t.Setenv("CODEX_HOME", codexHome)
 
 	roots := DefaultSessionRoots()
 	if len(roots) != 2 {
@@ -61,8 +61,8 @@ func TestDefaultSessionRootsWithMetaCCCodexRootPrecedence(t *testing.T) {
 	codexHome := filepath.Join(t.TempDir(), "codex-home")
 	override := filepath.Join(t.TempDir(), "override")
 	t.Setenv("HOME", home)
-	t.Setenv(codexHomeEnv, codexHome)
-	t.Setenv(codexRootEnv, override)
+	t.Setenv("CODEX_HOME", codexHome)
+	t.Setenv("META_CC_CODEX_ROOT", override)
 
 	roots := DefaultSessionRoots()
 	if got, want := roots[1].Path, filepath.Join(override, "sessions"); got != want {
@@ -74,7 +74,7 @@ func TestNewSessionLocatorUsesOverrideFirst(t *testing.T) {
 	home := t.TempDir()
 	override := filepath.Join(t.TempDir(), "custom-projects")
 	t.Setenv("HOME", home)
-	t.Setenv(codexHomeEnv, "")
+	t.Setenv("CODEX_HOME", "")
 	t.Setenv(projectsRootEnv, override)
 
 	locator := NewSessionLocator()

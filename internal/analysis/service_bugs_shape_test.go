@@ -29,12 +29,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/analysis"
 	"github.com/yaleh/meta-cc/internal/analyzer"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -260,7 +261,7 @@ func TestService_AnalyzeBugs_RealProjectCorpusFitsInlineThreshold(t *testing.T) 
 	mainRoot := mainCheckoutRoot(t)
 	svc := analysis.New()
 
-	loc := locator.NewSessionLocator()
+	loc := session.NewSessionLocator()
 	files, err := loc.AllSessionsFromProject(mainRoot)
 	if err != nil || len(files) == 0 {
 		t.Skipf("no session corpus for %s (err=%v, files=%d)", mainRoot, err, len(files))

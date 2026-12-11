@@ -71,7 +71,7 @@ func TestQuerySessionSignals_Codex_SessionIDFastPath(t *testing.T) {
 // because the ID happened to match somewhere on disk. This mirrors
 // TestBuildForSession_CWDBoundaryExcludesCrossProjectSession's guarantee
 // for the codex/all path — before the fix, the default/claude path used
-// locator.FromSessionID directly with zero comparison against working_dir,
+// session.FromSessionID directly with zero comparison against working_dir,
 // so this test failed (returned the cross-project content) prior to the
 // fix in ExecuteQueryForSession.
 func TestQuerySessionContent_Claude_SessionIDRespectsCWDBoundary(t *testing.T) {

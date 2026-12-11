@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	"github.com/yaleh/meta-cc/internal/mcp/filters"
 	"github.com/yaleh/meta-cc/internal/provider/codex/appserver"
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
@@ -93,7 +94,7 @@ func TestAppServerBackendContextWindowContract(t *testing.T) {
 
 	src := &fakeThreadSource{thread: thread}
 	backend := appserver.NewBackendWithConnector(connectFake(src, &noopCloser{}, nil))
-	p := newProvider(locator.NewCodexLocator(), ModeAppServer, backend)
+	p := newProvider(codex.NewCodexLocator(), ModeAppServer, backend)
 
 	ctx := context.Background()
 

@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+	"github.com/yaleh/meta-cc/internal/locator/transcript"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
@@ -40,7 +42,7 @@ func TestListSessionsSkipsZeroMessageStub(t *testing.T) {
 	}
 
 	t.Setenv("META_CC_PROJECTS_ROOT", root)
-	p := NewProvider(locator.NewSessionLocator(), resolvedProject)
+	p := NewProvider(session.NewSessionLocator(), resolvedProject)
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {
 		t.Fatalf("ListSessions must skip a zero-message stub, not fail the whole listing: %v", err)
@@ -69,7 +71,7 @@ func TestListSessionsReportsEveryExcludedFile(t *testing.T) {
 	excluded := testutil.SeedMalformedCorpus(t, projectDir, resolvedProject)
 
 	t.Setenv("META_CC_PROJECTS_ROOT", root)
-	p := NewProvider(locator.NewSessionLocator(), resolvedProject)
+	p := NewProvider(session.NewSessionLocator(), resolvedProject)
 
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {
@@ -119,7 +121,7 @@ func TestListSessionsIncludesSubagents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	subagentsDir := filepath.Join(projectDir, parentSessionID, locator.SubagentDirName)
+	subagentsDir := filepath.Join(projectDir, parentSessionID, transcript.SubagentDirName)
 	if err := os.MkdirAll(subagentsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +140,7 @@ func TestListSessionsIncludesSubagents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p := NewProvider(locator.NewSessionLocator(), resolvedProject)
+	p := NewProvider(session.NewSessionLocator(), resolvedProject)
 
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {

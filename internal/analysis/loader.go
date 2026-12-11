@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+	"github.com/yaleh/meta-cc/internal/locator/sessionfile"
+
 	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/params"
@@ -99,10 +102,10 @@ func (sessionLoader) Load(args map[string]interface{}) ([]types.SessionEntry, []
 		// literally empty, or a metadata-only session stub — is just as
 		// excluded from the result as an unparseable one, so it must be
 		// warned about too. Only warning on the parse error left the
-		// 8eda8f4e-style empty file invisible here. locator.ExclusionFor is
+		// 8eda8f4e-style empty file invisible here. sessionfile.ExclusionFor is
 		// the shared rule the claude listing path applies to the same file,
 		// so both paths reach one verdict.
-		if exclusion := locator.ExclusionFor(f, len(entries), err); exclusion != nil {
+		if exclusion := sessionfile.ExclusionFor(f, len(entries), err); exclusion != nil {
 			slog.Warn("skipping session file that contributed no data", "file", f, "error", exclusion.Err)
 			warnings = append(warnings, exclusion.Warning())
 			continue
@@ -117,7 +120,7 @@ func (sessionLoader) Load(args map[string]interface{}) ([]types.SessionEntry, []
 // locateSessionFiles resolves the raw claude JSONL files for one load request.
 // The session_id branch takes precedence over scope entirely (DIR-030).
 func locateSessionFiles(req loadRequest) ([]string, error) {
-	loc := locator.NewSessionLocator()
+	loc := session.NewSessionLocator()
 	switch {
 	case req.sessionID != "":
 		// DIR-033: loc.FromSessionID (the raw, unscoped primitive) searches
@@ -130,7 +133,7 @@ func locateSessionFiles(req loadRequest) ([]string, error) {
 		// ExecuteQueryForSession in internal/mcp/executor/provider_query.go
 		// and findSessionFile in internal/provider/claude/provider.go).
 		// FromSessionIDScoped crystallizes the boundary check (via
-		// locator.PathToHash, the same directory-naming scheme Claude Code
+		// path.PathToHash, the same directory-naming scheme Claude Code
 		// itself uses) so it is enforced once, not re-derived at each call
 		// site.
 		sessionFile, err := loc.FromSessionIDScoped(req.sessionID, req.workingDir)

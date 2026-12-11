@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/agy"
+
 	_ "modernc.org/sqlite"
 
 	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider"
 	"github.com/yaleh/meta-cc/internal/provider/selection"
 	"github.com/yaleh/meta-cc/internal/testutil"
@@ -51,7 +52,7 @@ func (s stubProvider) LoadTurns(context.Context, string) ([]conversation.Turn, e
 func TestRegistryAllAggregatesAgyWithProvenance(t *testing.T) {
 	root := t.TempDir()
 	writeTranscript(t, root, "agy-1", validTranscript())
-	agyProvider := NewProvider(locator.NewAgyLocatorAt(root), "")
+	agyProvider := NewProvider(agy.NewAgyLocatorAt(root), "")
 
 	registry := provider.NewRegistry(
 		agyProvider,
@@ -100,19 +101,19 @@ func TestRegistryAllAggregatesAgyWithProvenance(t *testing.T) {
 }
 
 func TestProviderMetadataAndIdentity(t *testing.T) {
-	p := NewProvider(locator.NewAgyLocatorAt(t.TempDir()), "")
+	p := NewProvider(agy.NewAgyLocatorAt(t.TempDir()), "")
 	if got := p.ID(); got != conversation.ProviderAgy {
 		t.Fatalf("ID() = %q, want %q", got, conversation.ProviderAgy)
 	}
 }
 
 func TestProviderIsAvailable(t *testing.T) {
-	if NewProvider(locator.NewAgyLocatorAt(""), "").IsAvailable(context.Background()) {
+	if NewProvider(agy.NewAgyLocatorAt(""), "").IsAvailable(context.Background()) {
 		t.Fatal("provider with empty root reported available")
 	}
 
 	root := t.TempDir()
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	if p.IsAvailable(context.Background()) {
 		t.Fatal("provider over empty root reported available")
 	}
@@ -142,7 +143,7 @@ func TestListSessionsFromSummariesAndProjectBoundary(t *testing.T) {
 		},
 	})
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), project)
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {
 		t.Fatalf("ListSessions(): %v", err)
@@ -169,7 +170,7 @@ func TestListSessionsFallsBackToConversationFiles(t *testing.T) {
 	root := t.TempDir()
 	writeTranscript(t, root, "sess-file-only", validTranscript())
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {
 		t.Fatalf("ListSessions(): %v", err)
@@ -186,7 +187,7 @@ func TestListSessionsRejectsUnsupportedSummariesVersion(t *testing.T) {
 	root := t.TempDir()
 	writeSummaries(t, root, supportedSummariesVersion+1, nil)
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.ListSessions(context.Background())
 	if err == nil {
 		t.Fatal("ListSessions() succeeded with an unsupported summaries version")
@@ -209,7 +210,7 @@ func TestGetSession(t *testing.T) {
 		"modified":   "2026-12-10 14:00:00+00:00",
 	}})
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), project)
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
 	session, err := p.GetSession(context.Background(), "conv-1")
 	if err != nil {
 		t.Fatalf("GetSession(): %v", err)
@@ -232,7 +233,7 @@ func TestLoadTurnsConvertsContractRecords(t *testing.T) {
 	root := t.TempDir()
 	writeTranscript(t, root, "sess-1", validTranscript())
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	turns, err := p.LoadTurns(context.Background(), "sess-1")
 	if err != nil {
 		t.Fatalf("LoadTurns(): %v", err)
@@ -296,7 +297,7 @@ func TestLoadTurnsUnwrapsQuotedToolArgs(t *testing.T) {
 		`{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T14:00:00Z","tool_calls":[{"name":"write","args":"{\"path\":\"b.txt\"}"}]}`,
 	}, "\n"))
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	turns, err := p.LoadTurns(context.Background(), "sess-quoted")
 	if err != nil {
 		t.Fatalf("LoadTurns(): %v", err)
@@ -310,7 +311,7 @@ func TestLoadTurnsMalformedRecordFailsClosed(t *testing.T) {
 	root := t.TempDir()
 	writeTranscript(t, root, "sess-bad", "{not json\n")
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.LoadTurns(context.Background(), "sess-bad")
 	if err == nil {
 		t.Fatal("LoadTurns() accepted a malformed JSON record")
@@ -326,7 +327,7 @@ func TestLoadTurnsUsesFullTranscriptForTruncatedFields(t *testing.T) {
 	writeTranscript(t, root, id, `{"step_index":0,"type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T13:59:58Z","content":"short","truncated_fields":["content"]}`+"\n")
 	writeFullTranscript(t, root, id, `{"step_index":0,"type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T13:59:58Z","content":"the full untruncated text"}`+"\n")
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	turns, err := p.LoadTurns(context.Background(), id)
 	if err != nil {
 		t.Fatalf("LoadTurns(): %v", err)
@@ -341,7 +342,7 @@ func TestLoadTurnsTruncatedWithoutFullTranscriptFailsClosed(t *testing.T) {
 	id := "sess-truncated-missing"
 	writeTranscript(t, root, id, `{"step_index":0,"type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T13:59:58Z","content":"short","truncated_fields":["content"]}`+"\n")
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.LoadTurns(context.Background(), id)
 	if err == nil || !strings.Contains(err.Error(), "transcript_full.jsonl") {
 		t.Fatalf("error = %v, want a diagnostic naming transcript_full.jsonl", err)
@@ -354,7 +355,7 @@ func TestLoadTurnsRejectsUnsupportedConversationVersion(t *testing.T) {
 	writeTranscript(t, root, id, validTranscript())
 	writeConversationDB(t, root, id, supportedConversationVersion+1)
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.LoadTurns(context.Background(), id)
 	if err == nil {
 		t.Fatal("LoadTurns() accepted an unsupported conversation user_version")
@@ -366,7 +367,7 @@ func TestLoadTurnsRejectsUnsupportedConversationVersion(t *testing.T) {
 
 func TestLoadTurnsMissingTranscriptFailsClosed(t *testing.T) {
 	root := t.TempDir()
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.LoadTurns(context.Background(), "sess-absent")
 	if !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("error = %v, want ErrSessionNotFound", err)
@@ -385,7 +386,7 @@ func TestLoadTurnsPermissionDeniedFailsClosed(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.LoadTurns(context.Background(), id)
 	if err == nil {
 		t.Fatal("LoadTurns() succeeded on a permission-denied transcript")
@@ -403,7 +404,7 @@ func TestLoadTurnsPreservesUnknownRecordShape(t *testing.T) {
 		`{"step_index":1,"type":"SOME_FUTURE_TYPE","status":"DONE","created_at":"2026-12-10T14:00:00Z","content":"x"}`,
 	}, "\n"))
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	turns, err := p.LoadTurns(context.Background(), id)
 	if err != nil {
 		t.Fatalf("LoadTurns(): %v", err)
@@ -431,7 +432,7 @@ func TestProviderReadsAuthorizedSample(t *testing.T) {
 	const id = "authorized-sample"
 	writeTranscript(t, root, id, string(sample))
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 
 	sessions, err := p.ListSessions(context.Background())
 	if err != nil {

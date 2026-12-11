@@ -26,10 +26,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/agy"
+	"github.com/yaleh/meta-cc/internal/locator/path"
+
 	_ "modernc.org/sqlite"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider"
 )
 
@@ -59,7 +61,7 @@ var ErrSessionNotFound = errors.New("agy session not found")
 // excluded. A session with an unknown workspace (e.g. a transcript-only
 // fixture) is kept rather than guessed at.
 type Provider struct {
-	locator    *locator.AgyLocator
+	locator    *agy.AgyLocator
 	workingDir string
 
 	// WarningRecorder holds the per-session diagnostics accumulated by a
@@ -71,7 +73,7 @@ type Provider struct {
 
 // NewProvider builds an agy provider rooted at loc. workingDir may be empty,
 // in which case listings are not project-constrained.
-func NewProvider(loc *locator.AgyLocator, workingDir string) *Provider {
+func NewProvider(loc *agy.AgyLocator, workingDir string) *Provider {
 	return &Provider{locator: loc, workingDir: workingDir}
 }
 
@@ -96,7 +98,7 @@ func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, er
 // hide a real session.
 func (p *Provider) ListSessionsFiltered(ctx context.Context, filter conversation.SessionFilter) ([]conversation.Session, []string, error) {
 	if p.locator == nil || p.locator.Root() == "" {
-		return nil, nil, fmt.Errorf("agy locator has no root: set %s or ensure $HOME is available", locator.AgyRootEnv)
+		return nil, nil, fmt.Errorf("agy locator has no root: set %s or ensure $HOME is available", agy.AgyRootEnv)
 	}
 
 	var sessions []conversation.Session
@@ -146,10 +148,10 @@ func (p *Provider) filterByProject(sessions []conversation.Session) []conversati
 	if p.workingDir == "" {
 		return sessions
 	}
-	boundary := locator.PhysicalPath(p.workingDir)
+	boundary := path.PhysicalPath(p.workingDir)
 	out := sessions[:0]
 	for _, session := range sessions {
-		if session.CWD != "" && locator.PhysicalPath(session.CWD) != boundary {
+		if session.CWD != "" && path.PhysicalPath(session.CWD) != boundary {
 			continue
 		}
 		out = append(out, session)
@@ -264,7 +266,7 @@ func (p *Provider) LoadTurns(ctx context.Context, sessionID string) ([]conversat
 
 func (p *Provider) validate(sessionID string) error {
 	if p.locator == nil || p.locator.Root() == "" {
-		return fmt.Errorf("agy locator has no root: set %s or ensure $HOME is available", locator.AgyRootEnv)
+		return fmt.Errorf("agy locator has no root: set %s or ensure $HOME is available", agy.AgyRootEnv)
 	}
 	return p.locator.ValidateSessionID(sessionID)
 }
@@ -330,7 +332,7 @@ func readSummaries(ctx context.Context, path string) ([]conversation.Session, []
 			warnings = append(warnings, fmt.Sprintf("agy summaries: skipped unreadable row: %v", err))
 			continue
 		}
-		if !locator.IsValidAgySessionID(row.ID) {
+		if !agy.IsValidAgySessionID(row.ID) {
 			warnings = append(warnings, fmt.Sprintf("agy summaries: skipped row with unsafe conversation id %q", row.ID))
 			continue
 		}
@@ -381,7 +383,7 @@ func validateSummariesVersion(ctx context.Context, db *sql.DB, path string) erro
 
 func sessionFromRow(row summariesRow) conversation.Session {
 	updated := parseAgyTime(row.LastModified)
-	cwd := locator.ParseAgyWorkspaceURI(row.WorkspaceURIs)
+	cwd := agy.ParseAgyWorkspaceURI(row.WorkspaceURIs)
 	ext, _ := json.Marshal(map[string]string{
 		"app_data_dir": "antigravity-cli",
 		"source":       "agy:" + row.ID,

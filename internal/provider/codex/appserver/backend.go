@@ -8,8 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 // ThreadSource is the minimal app-server surface Backend needs.
@@ -57,7 +58,7 @@ const (
 // reads the same state meta-cc is configured for, even when
 // META_CC_CODEX_ROOT overrides the default ~/.codex) and performs the
 // mandatory initialize handshake before handing back the client.
-func connectProcess(loc *locator.CodexLocator) Connector {
+func connectProcess(loc *codex.CodexLocator) Connector {
 	return func(ctx context.Context) (ThreadSource, io.Closer, error) {
 		// procCtx bounds the spawned child's entire lifetime via
 		// exec.CommandContext (see StartProcess): canceling it
@@ -154,7 +155,7 @@ type Backend struct {
 
 // NewBackend builds a Backend that spawns a real `codex app-server` child
 // pinned to loc's CODEX_HOME.
-func NewBackend(loc *locator.CodexLocator) *Backend {
+func NewBackend(loc *codex.CodexLocator) *Backend {
 	return &Backend{connect: connectProcess(loc)}
 }
 

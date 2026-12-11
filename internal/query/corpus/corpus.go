@@ -18,6 +18,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+	"github.com/yaleh/meta-cc/internal/locator/transcript"
+
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/query/stream"
 )
@@ -32,7 +35,7 @@ import (
 //
 // Subagent scanning is fixed at two levels deep (<projectDir>/<uuid>/subagents/) to avoid
 // picking up tool-results/ or other subdirectories. That rule has exactly one
-// implementation — locator.SubagentTranscripts / locator.SubagentTranscriptsUnder
+// implementation — transcript.SubagentTranscripts / transcript.SubagentTranscriptsUnder
 // — which this function and the Claude provider's session listing both call, so
 // the query corpus and the listed corpus cannot drift apart
 // (gap-claude-listsessions-misses-subagents).
@@ -42,7 +45,7 @@ func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, e
 		return nil, err
 	}
 
-	loc := locator.NewSessionLocator()
+	loc := session.NewSessionLocator()
 
 	if scope == "session" {
 		sessionFile, err := loc.FromProjectPath(projectPath)
@@ -74,7 +77,7 @@ func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, e
 	// slice: "the subagents tree could not be read" and "there are no
 	// subagent transcripts" must not be the same answer
 	// (gap-workflow-subagent-transcripts-unenumerated-and-unrecognized).
-	subagents, err := locator.SubagentTranscriptsUnder(baseDir)
+	subagents, err := transcript.SubagentTranscriptsUnder(baseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +92,7 @@ func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, e
 //   - includeSubagents=true  → that file + the session's subagent transcripts
 //     (both <uuid>/subagents/*.jsonl and the workflow agents under
 //     <uuid>/subagents/workflows/<run>/agent-*.jsonl, via
-//     locator.SubagentTranscripts)
+//     transcript.SubagentTranscripts)
 //
 // It is the single derivation of "a session's subagent transcripts" for
 // callers that address a session by an already-resolved parent file rather
@@ -103,7 +106,7 @@ func GetQueryFiles(scope, workingDir string, includeSubagents bool) ([]string, e
 // an enumeration failure degrades the corpus instead of making the query
 // meaningless, and widening the signature would change the ABI of the DIR-030
 // fast path for a case that is not fatal. The failure itself is not swallowed
-// at the primitive — locator.SubagentTranscripts reports it — and the
+// at the primitive — transcript.SubagentTranscripts reports it — and the
 // project-scope path, which has no always-present file, propagates it.
 func SessionQueryFiles(sessionFile string, includeSubagents bool) []string {
 	files := []string{sessionFile}
@@ -114,8 +117,8 @@ func SessionQueryFiles(sessionFile string, includeSubagents bool) []string {
 	// sessionFile <projectDir>/<uuid>.jsonl.
 	sessionDir := filepath.Dir(sessionFile)
 	uuid := strings.TrimSuffix(filepath.Base(sessionFile), ".jsonl")
-	subagentDir := filepath.Join(sessionDir, uuid, locator.SubagentDirName)
-	subagents, _ := locator.SubagentTranscripts(subagentDir)
+	subagentDir := filepath.Join(sessionDir, uuid, transcript.SubagentDirName)
+	subagents, _ := transcript.SubagentTranscripts(subagentDir)
 	return append(files, subagents...)
 }
 

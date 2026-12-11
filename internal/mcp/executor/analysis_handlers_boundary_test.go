@@ -43,7 +43,7 @@ func setupAnalysisBoundaryProject(t *testing.T, projectsRoot, sessionID string) 
 // get_timeline, get_tech_debt), that a working_dir scoped to project A
 // cannot read project B's session content merely by supplying project B's
 // session_id. Before the internal/analysis/service.go fix, loadData's
-// sessionID != "" branch called locator.FromSessionID with zero comparison
+// sessionID != "" branch called session.FromSessionID with zero comparison
 // against working_dir, so this combination would have succeeded and leaked
 // project B's content.
 func TestAnalyzeErrors_EndToEnd_RejectsCrossProjectSessionID(t *testing.T) {

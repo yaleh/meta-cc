@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider/codex/rollout"
 	"github.com/yaleh/meta-cc/internal/provider/codex/store"
 )
@@ -119,7 +120,7 @@ func SetRolloutPath(session *conversation.Session, path string) error {
 // rollout_path: RolloutPath then reports that one session as
 // ErrRolloutPathUnavailable, instead of the discovery call hard-failing for
 // the whole corpus.
-func AttachRolloutPaths(ctx context.Context, loc *locator.CodexLocator, sessions []conversation.Session) {
+func AttachRolloutPaths(ctx context.Context, loc *codex.CodexLocator, sessions []conversation.Session) {
 	if loc == nil {
 		return
 	}
@@ -168,7 +169,7 @@ func AttachRolloutPaths(ctx context.Context, loc *locator.CodexLocator, sessions
 // local state already records. A nil locator, or one pointing at no Codex
 // state, yields an empty index rather than an error: resolution is
 // best-effort and its absence is reported per session by RolloutPath.
-func IndexRolloutPaths(ctx context.Context, loc *locator.CodexLocator) map[string]string {
+func IndexRolloutPaths(ctx context.Context, loc *codex.CodexLocator) map[string]string {
 	byID := make(map[string]string)
 	if loc == nil {
 		return byID
@@ -200,7 +201,7 @@ func IndexRolloutPaths(ctx context.Context, loc *locator.CodexLocator) map[strin
 // rollout-<timestamp>-<session-id>.jsonl, so the ID identifies it without
 // opening anything). Returns "" when the session cannot be located; the
 // caller keeps the session and lets RolloutPath report it as unavailable.
-func ResolveRolloutPath(ctx context.Context, loc *locator.CodexLocator, sessionID string) string {
+func ResolveRolloutPath(ctx context.Context, loc *codex.CodexLocator, sessionID string) string {
 	if loc == nil || sessionID == "" {
 		return ""
 	}

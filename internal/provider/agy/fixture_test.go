@@ -15,8 +15,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/agy"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 // readAgyFixture returns the raw bytes of one committed fixture file.
@@ -44,7 +45,7 @@ func TestFixtureSessionBasicParsesMultiTurn(t *testing.T) {
 	const id = "fixture-basic"
 	installAgyFixture(t, root, id, "session-basic.jsonl")
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	turns, err := p.LoadTurns(context.Background(), id)
 	if err != nil {
 		t.Fatalf("LoadTurns(): %v", err)
@@ -102,7 +103,7 @@ func TestFixtureSessionToolsParsesCallsAndResults(t *testing.T) {
 	const id = "fixture-tools"
 	installAgyFixture(t, root, id, "session-tools.jsonl")
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	turns, err := p.LoadTurns(context.Background(), id)
 	if err != nil {
 		t.Fatalf("LoadTurns(): %v", err)
@@ -196,7 +197,7 @@ func TestFixtureMissingOptionalFieldsParse(t *testing.T) {
 	root := t.TempDir()
 	const id = "fixture-basic-optional"
 	installAgyFixture(t, root, id, "session-basic.jsonl")
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	if _, err := p.LoadTurns(context.Background(), id); err != nil {
 		t.Fatalf("LoadTurns() rejected records with omitted optional fields: %v", err)
 	}
@@ -207,7 +208,7 @@ func TestFixtureSessionDiscovery(t *testing.T) {
 	installAgyFixture(t, root, "fixture-basic", "session-basic.jsonl")
 	installAgyFixture(t, root, "fixture-tools", "session-tools.jsonl")
 
-	loc := locator.NewAgyLocatorAt(root)
+	loc := agy.NewAgyLocatorAt(root)
 	if !loc.Available() {
 		t.Fatal("locator reported the fixture store unavailable")
 	}
@@ -250,7 +251,7 @@ func TestFixtureMalformedLineFailsClosed(t *testing.T) {
 	validLines := len(nonEmptyLines(content))
 	writeTranscript(t, root, id, content+"{not json\n")
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.LoadTurns(context.Background(), id)
 	if err == nil {
 		t.Fatal("LoadTurns() accepted a damaged transcript line")
@@ -267,7 +268,7 @@ func TestFixtureUnsupportedConversationVersionFailsClosed(t *testing.T) {
 	installAgyFixture(t, root, id, "session-basic.jsonl")
 	writeConversationDB(t, root, id, supportedConversationVersion+1)
 
-	p := NewProvider(locator.NewAgyLocatorAt(root), "")
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
 	_, err := p.LoadTurns(context.Background(), id)
 	if err == nil {
 		t.Fatal("LoadTurns() accepted an unsupported conversation version")

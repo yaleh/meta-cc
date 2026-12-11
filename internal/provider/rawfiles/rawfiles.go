@@ -15,8 +15,12 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/yaleh/meta-cc/internal/locator/agy"
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+	"github.com/yaleh/meta-cc/internal/locator/path"
+	"github.com/yaleh/meta-cc/internal/locator/session"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	providerpkg "github.com/yaleh/meta-cc/internal/provider"
 	agyprovider "github.com/yaleh/meta-cc/internal/provider/agy"
 	claudeprovider "github.com/yaleh/meta-cc/internal/provider/claude"
@@ -42,9 +46,9 @@ type File struct {
 // also has agy sessions from other projects.
 func NewRegistry(projectPath string) *providerpkg.Registry {
 	return providerpkg.NewRegistry(
-		claudeprovider.NewProvider(locator.NewSessionLocator(), projectPath),
-		codexprovider.NewProvider(locator.NewCodexLocator()),
-		agyprovider.NewProvider(locator.NewAgyLocator(), projectPath),
+		claudeprovider.NewProvider(session.NewSessionLocator(), projectPath),
+		codexprovider.NewProvider(codex.NewCodexLocator()),
+		agyprovider.NewProvider(agy.NewAgyLocator(), projectPath),
 	)
 }
 
@@ -72,7 +76,7 @@ func SelectCodexFiles(ctx context.Context, registry *providerpkg.Registry, scope
 	p := providers[0]
 
 	if !p.IsAvailable(ctx) {
-		return nil, fmt.Errorf("codex provider unavailable: no Codex session state found at %s (set META_CC_CODEX_ROOT or CODEX_HOME to override)", locator.NewCodexLocator().SQLiteDB())
+		return nil, fmt.Errorf("codex provider unavailable: no Codex session state found at %s (set META_CC_CODEX_ROOT or CODEX_HOME to override)", codex.NewCodexLocator().SQLiteDB())
 	}
 
 	sessions, err := p.ListSessions(ctx)
@@ -109,9 +113,9 @@ func SelectAgyFiles(ctx context.Context, registry *providerpkg.Registry, scope, 
 	}
 	p := providers[0]
 
-	agyLocator := locator.NewAgyLocator()
+	agyLocator := agy.NewAgyLocator()
 	if !p.IsAvailable(ctx) {
-		return nil, fmt.Errorf("agy provider unavailable: no agy session state found at %s (set %s to override)", agyLocator.Root(), locator.AgyRootEnv)
+		return nil, fmt.Errorf("agy provider unavailable: no agy session state found at %s (set %s to override)", agyLocator.Root(), agy.AgyRootEnv)
 	}
 
 	sessions, err := p.ListSessions(ctx)
@@ -126,10 +130,10 @@ func SelectAgyFiles(ctx context.Context, registry *providerpkg.Registry, scope, 
 	filtered := make([]conversation.Session, 0, len(sessions))
 	boundary := ""
 	if projectPath != "" {
-		boundary = locator.PhysicalPath(projectPath)
+		boundary = path.PhysicalPath(projectPath)
 	}
 	for _, session := range sessions {
-		if boundary != "" && session.CWD != "" && locator.PhysicalPath(session.CWD) != boundary {
+		if boundary != "" && session.CWD != "" && path.PhysicalPath(session.CWD) != boundary {
 			continue
 		}
 		filtered = append(filtered, session)

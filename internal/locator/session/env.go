@@ -1,13 +1,14 @@
-package locator
+package session
 
 // SessionLocator 负责定位会话文件
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/yaleh/meta-cc/internal/locator/codex"
 )
 
 const projectsRootEnv = "META_CC_PROJECTS_ROOT"
-const codexHomeEnv = "CODEX_HOME"
 
 const (
 	HostClaudeCode = "claude"
@@ -62,7 +63,7 @@ func DefaultSessionRoots() []SessionRoot {
 		}
 	}
 
-	codexHome := resolveCodexRoot()
+	codexHome := codex.ResolveRoot()
 
 	return []SessionRoot{
 		{

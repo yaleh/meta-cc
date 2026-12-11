@@ -7,7 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/locator/session"
+
 	"github.com/yaleh/meta-cc/internal/mcp/executor/dispatch"
 	"github.com/yaleh/meta-cc/internal/parser"
 	"github.com/yaleh/meta-cc/internal/query/turncost"
@@ -66,7 +67,7 @@ func handleQueryTurnCost(_ context.Context, params map[string]interface{}) (stri
 // modified session for the project) is required. project-wide fan-out is
 // rejected because the tool's unit is one session's per-turn reading.
 func resolveTurnCostSessionFile(sessionID, scope, workingDir string) (string, error) {
-	loc := locator.NewSessionLocator()
+	loc := session.NewSessionLocator()
 	if sessionID != "" {
 		return loc.FromSessionIDScoped(sessionID, workingDir)
 	}

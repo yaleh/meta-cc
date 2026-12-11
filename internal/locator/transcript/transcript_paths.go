@@ -1,4 +1,4 @@
-package locator
+package transcript
 
 import (
 	"fmt"
@@ -111,22 +111,22 @@ func upN(path string, n int) string {
 	return path
 }
 
-// projectHashDirName returns the name of the project-hash directory a resolved
+// ProjectHashDirName returns the name of the project-hash directory a resolved
 // transcript file lives in. For a top-level session that is the file's own
 // parent; for a subagent transcript it is the directory above the session
 // directory that holds subagents/, at whatever depth that layout puts the file.
 //
-// DIR-033's boundary check compares this against PathToHash(workingDir). The
-// subagent depths have to be handled here rather than left to the caller: a
-// directory literally named "subagents" (or a workflow's <run>) never equals a
-// project hash, so the naive parent-only comparison would reject exactly the
-// subagent transcripts FromSessionID had just resolved — the boundary check
-// would silently undo the enumeration fix for every session_id-taking tool.
-// That failure was predicted for the direct layout and would have recurred
-// verbatim for the workflow one, so both depths are derived from the same
-// subagentTranscriptDepth the predicate uses (gap-workflow-subagent-
-// transcripts-unenumerated-and-unrecognized).
-func projectHashDirName(file string) string {
+// DIR-033's boundary check (in the session package) compares this against
+// PathToHash(workingDir). The subagent depths have to be handled here rather
+// than left to the caller: a directory literally named "subagents" (or a
+// workflow's <run>) never equals a project hash, so the naive parent-only
+// comparison would reject exactly the subagent transcripts FromSessionID had
+// just resolved — the boundary check would silently undo the enumeration fix
+// for every session_id-taking tool. That failure was predicted for the direct
+// layout and would have recurred verbatim for the workflow one, so both depths
+// are derived from the same subagentTranscriptDepth the predicate uses
+// (gap-workflow-subagent-transcripts-unenumerated-and-unrecognized).
+func ProjectHashDirName(file string) string {
 	switch subagentTranscriptDepth(file) {
 	case directSubagentDepth:
 		// <hash>/<uuid>/subagents/<file>

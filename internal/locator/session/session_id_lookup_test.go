@@ -1,4 +1,4 @@
-package locator
+package session
 
 import (
 	"os"
@@ -6,26 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/internal/locatortest"
+	"github.com/yaleh/meta-cc/internal/locator/path"
+
 	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
-func setupProjectsRoot(t *testing.T) string {
-	t.Helper()
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv(codexHomeEnv, filepath.Join(t.TempDir(), "codex-home"))
-
-	dir, err := os.MkdirTemp("", "meta-cc-projects-*")
-	if err != nil {
-		t.Fatalf("failed to create temp projects dir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv(projectsRootEnv, dir)
-	return dir
-}
-
 func TestFromSessionID_Success(t *testing.T) {
 	// 准备测试环境
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 	projectHash := "-test-project-session-id"
 	sessionID := "abc123-def456"
 
@@ -51,7 +40,7 @@ func TestFromSessionID_Success(t *testing.T) {
 }
 
 func TestFromSessionID_NotFound(t *testing.T) {
-	setupProjectsRoot(t)
+	locatortest.SetupProjectsRoot(t)
 	locator := NewSessionLocator()
 	_, err := locator.FromSessionID("nonexistent-session-id")
 
@@ -65,7 +54,7 @@ func TestFromSessionID_CodexHomeSessions(t *testing.T) {
 	home := t.TempDir()
 	codexHome := filepath.Join(t.TempDir(), "codex-home")
 	t.Setenv("HOME", home)
-	t.Setenv(codexHomeEnv, codexHome)
+	t.Setenv("CODEX_HOME", codexHome)
 
 	sessionID := "codex-session-123"
 	sessionDir := filepath.Join(codexHome, "sessions")
@@ -89,7 +78,7 @@ func TestFromSessionID_CodexHomeSessions(t *testing.T) {
 
 func TestFromSessionID_DefaultCodexSessions(t *testing.T) {
 	t.Setenv(projectsRootEnv, "")
-	t.Setenv(codexHomeEnv, "")
+	t.Setenv("CODEX_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
@@ -115,7 +104,7 @@ func TestFromSessionID_DefaultCodexSessions(t *testing.T) {
 
 func TestFromSessionID_MissingErrorNamesHosts(t *testing.T) {
 	t.Setenv(projectsRootEnv, "")
-	t.Setenv(codexHomeEnv, "")
+	t.Setenv("CODEX_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
@@ -134,7 +123,7 @@ func TestFromSessionID_MissingErrorNamesHosts(t *testing.T) {
 
 func TestFromSessionID_MultipleProjects(t *testing.T) {
 	// 准备：在多个项目目录中创建同名会话文件
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 	sessionID := "shared-session-id"
 
 	// 项目1（旧）
@@ -180,7 +169,7 @@ func TestFromSessionID_MultipleProjects(t *testing.T) {
 // working_dir must resolve exactly as FromSessionID would, unaffected by
 // the added boundary check.
 func TestFromSessionIDScoped_SameProject(t *testing.T) {
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 
 	tempDir, err := os.MkdirTemp("", "testproject-scoped")
 	if err != nil {
@@ -189,7 +178,7 @@ func TestFromSessionIDScoped_SameProject(t *testing.T) {
 	defer os.RemoveAll(tempDir)
 
 	sessionID := "scoped-same-project-session"
-	projectHash := PathToHash(tempDir)
+	projectHash := path.PathToHash(tempDir)
 	sessionDir := filepath.Join(projectsRoot, projectHash)
 	if err := os.MkdirAll(sessionDir, 0755); err != nil {
 		t.Fatalf("failed to create session dir: %v", err)
@@ -218,7 +207,7 @@ func TestFromSessionIDScoped_SameProject(t *testing.T) {
 // audit's analysis/service.go) before this helper existed to prevent it
 // structurally.
 func TestFromSessionIDScoped_CrossProjectRejected(t *testing.T) {
-	projectsRoot := setupProjectsRoot(t)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
 
 	otherProjectDir, err := os.MkdirTemp("", "testproject-other")
 	if err != nil {
@@ -233,7 +222,7 @@ func TestFromSessionIDScoped_CrossProjectRejected(t *testing.T) {
 	defer os.RemoveAll(callerProjectDir)
 
 	sessionID := "scoped-cross-project-session"
-	otherProjectHash := PathToHash(otherProjectDir)
+	otherProjectHash := path.PathToHash(otherProjectDir)
 	sessionDir := filepath.Join(projectsRoot, otherProjectHash)
 	if err := os.MkdirAll(sessionDir, 0755); err != nil {
 		t.Fatalf("failed to create session dir: %v", err)
@@ -268,7 +257,7 @@ func TestFromSessionIDScoped_CrossProjectRejected(t *testing.T) {
 // unresolvable session_id must still fail even before the boundary check
 // runs.
 func TestFromSessionIDScoped_NotFound(t *testing.T) {
-	setupProjectsRoot(t)
+	locatortest.SetupProjectsRoot(t)
 	locator := NewSessionLocator()
 	_, err := locator.FromSessionIDScoped("nonexistent-session-id", "/some/project")
 	if err == nil {
@@ -286,8 +275,8 @@ func TestFromSessionIDScoped_NotFound(t *testing.T) {
 // parent-only boundary comparison would reject every subagent FromSessionID
 // had just resolved.
 func TestFromSessionID_ResolvesSubagentTranscript(t *testing.T) {
-	projectsRoot := setupProjectsRoot(t)
-	projectPath, _, subagentFile, _ := seedSubagentProject(t, projectsRoot)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
+	projectPath, _, subagentFile, _ := locatortest.SeedSubagentProject(t, projectsRoot)
 
 	loc := NewSessionLocator()
 
@@ -330,8 +319,8 @@ func TestFromSessionID_ResolvesSubagentTranscript(t *testing.T) {
 // equals a project hash, so a boundary check that only knew the direct depth
 // would reject exactly what FromSessionID had just resolved.
 func TestFromSessionID_ResolvesWorkflowAgentTranscript(t *testing.T) {
-	projectsRoot := setupProjectsRoot(t)
-	projectPath, _, _, workflowFile, _, _ := seedWorkflowSubagentProject(t, projectsRoot)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
+	projectPath, _, _, workflowFile, _, _ := locatortest.SeedWorkflowSubagentProject(t, projectsRoot)
 
 	loc := NewSessionLocator()
 

@@ -15,8 +15,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider/codex/store"
 )
 
@@ -24,14 +25,14 @@ import (
 // schema-compatible state_N.sqlite threads table when one exists, otherwise
 // (or after every candidate is unusable) the rollout trees.
 type Backend struct {
-	loc      *locator.CodexLocator
+	loc      *codex.CodexLocator
 	maxLines int
 }
 
 // New builds a files backend over loc. A nil locator degrades to "nothing is
 // available" rather than panicking, matching the provider's tolerance for a
 // nil locator.
-func New(loc *locator.CodexLocator) *Backend {
+func New(loc *codex.CodexLocator) *Backend {
 	return &Backend{loc: loc, maxLines: 500_000}
 }
 

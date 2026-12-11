@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/codex"
+
 	_ "modernc.org/sqlite"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 func TestProviderAvailabilityWithRolloutsOnly(t *testing.T) {
@@ -25,7 +26,7 @@ func TestProviderAvailabilityWithRolloutsOnly(t *testing.T) {
 	if err := os.WriteFile(rollout, []byte(`{"timestamp":"2026-07-29T10:00:00Z","type":"session_meta","payload":{"id":"rollout-only","cwd":"/project","model":"gpt-5"}}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p := NewProviderWithMode(locator.NewCodexLocator(), ModeFiles)
+	p := NewProviderWithMode(codex.NewCodexLocator(), ModeFiles)
 	if !p.IsAvailable(context.Background()) {
 		t.Fatal("rollout-only Codex home should be available")
 	}
@@ -54,7 +55,7 @@ func TestRolloutFallbackArchivedAndCWDFiltering(t *testing.T) {
 	writeMeta("sessions", "active-a", "/a")
 	writeMeta("sessions", "active-b", "/b")
 	writeMeta("archived_sessions", "archived-a", "/a")
-	p := NewProviderWithMode(locator.NewCodexLocator(), ModeFiles)
+	p := NewProviderWithMode(codex.NewCodexLocator(), ModeFiles)
 	archived := true
 	sessions, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{CWD: "/a", Archived: &archived})
 	if err != nil {
@@ -83,7 +84,7 @@ func TestCorruptHighestDBFallsBackToCompatibleLowerDB(t *testing.T) {
 	}
 	good.Close()
 
-	p := NewProviderWithMode(locator.NewCodexLocator(), ModeFiles)
+	p := NewProviderWithMode(codex.NewCodexLocator(), ModeFiles)
 	sessions, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{CWD: "/project"})
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +113,7 @@ func TestCorruptOnlyDBFallsBackToRollouts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p := NewProviderWithMode(locator.NewCodexLocator(), ModeFiles)
+	p := NewProviderWithMode(codex.NewCodexLocator(), ModeFiles)
 	sessions, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{CWD: "/safe"})
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +149,7 @@ func TestIncompatibleHighestDBFallsBackToCompatibleLowerDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	good.Close()
-	p := NewProviderWithMode(locator.NewCodexLocator(), ModeFiles)
+	p := NewProviderWithMode(codex.NewCodexLocator(), ModeFiles)
 	sessions, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{CWD: "/project"})
 	if err != nil {
 		t.Fatal(err)
@@ -160,11 +161,11 @@ func TestIncompatibleHighestDBFallsBackToCompatibleLowerDB(t *testing.T) {
 
 func TestProviderAvailability(t *testing.T) {
 	root := t.TempDir()
-	loc := locator.NewCodexLocator()
+	loc := codex.NewCodexLocator()
 	_ = loc
 
 	t.Setenv("META_CC_CODEX_ROOT", root)
-	p := NewProvider(locator.NewCodexLocator())
+	p := NewProvider(codex.NewCodexLocator())
 	if p.IsAvailable(context.Background()) {
 		t.Fatalf("expected unavailable")
 	}

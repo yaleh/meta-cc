@@ -1,4 +1,4 @@
-package locator
+package path
 
 import (
 	"testing"
@@ -54,25 +54,5 @@ func TestPathToHash(t *testing.T) {
 				t.Errorf("PathToHash(%q) = %q, want %q", tt.input, result, tt.expected)
 			}
 		})
-	}
-}
-
-func TestLocate_Priority(t *testing.T) {
-	// 测试定位策略的优先级
-	// 这是一个集成测试，验证 Locate() 方法按正确顺序尝试各种策略
-
-	// 测试1: 环境变量优先
-	// 测试2: --session 参数
-	// 测试3: --project 参数
-	// 测试4: 自动检测（当前目录）
-
-	// 由于需要复杂的环境准备，此测试将在集成测试中验证
-	// 这里提供占位符测试，验证方法存在且签名正确
-	setupProjectsRoot(t)
-	locator := NewSessionLocator()
-
-	_, err := locator.Locate(LocateOptions{SessionOnly: true})
-	if err == nil {
-		t.Log("Locate method exists and is callable")
 	}
 }

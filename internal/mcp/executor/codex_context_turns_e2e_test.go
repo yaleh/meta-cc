@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/locator/path"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/config"
-	"github.com/yaleh/meta-cc/internal/locator"
 )
 
 // DIR-036: query_session_content(role=user, provider=codex, context_turns>0)
@@ -22,13 +23,13 @@ import (
 // ExecuteTool, not just handleQuerySessionContent) and prove the fix.
 
 // writeClaudeSessionFixtureAt writes a Claude-shaped JSONL fixture into the
-// META_CC_PROJECTS_ROOT-hashed directory locator.SessionLocator expects for
+// META_CC_PROJECTS_ROOT-hashed directory session.SessionLocator expects for
 // projectPath, mirroring cmd/mcp-server/executor_test.go's
 // writeSessionFixture so the same fixture shape/discovery mechanics are
 // exercised from this package too.
 func writeClaudeSessionFixtureAt(t *testing.T, projectsRoot, projectPath, sessionID, content string) {
 	t.Helper()
-	hash := locator.PathToHash(projectPath)
+	hash := path.PathToHash(projectPath)
 	sessionDir := filepath.Join(projectsRoot, hash)
 	require.NoError(t, os.MkdirAll(sessionDir, 0o755))
 	sessionFile := filepath.Join(sessionDir, sessionID+".jsonl")
@@ -190,7 +191,7 @@ func TestQuerySessionContent_Codex_ContextTurnsProviderAll(t *testing.T) {
 
 	// Give the Claude leg of provider=all a real (but non-matching) session
 	// in the same project directory: internal/provider/claude.Provider.
-	// ListSessions -> locator.AllSessionsFromProject returns a hard error
+	// ListSessions -> session.AllSessionsFromProject returns a hard error
 	// (not just an empty slice) when a project has zero Claude sessions,
 	// which would abort providerrecords.Build's provider=all merge before
 	// context expansion is ever reached — a pre-existing, DIR-036-unrelated

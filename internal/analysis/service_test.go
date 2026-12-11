@@ -425,7 +425,7 @@ func seedSessionForBoundaryTest(t *testing.T, projectsRoot, newSessionID string)
 // TestService_AnalyzeErrors_RejectsCrossProjectSessionID is the DIR-032
 // regression test for the third instance of a bug class that has now hit
 // this repo three times: internal/analysis/service.go's loadData resolved
-// session_id via locator.FromSessionID (a GLOBAL, unscoped search across
+// session_id via session.FromSessionID (a GLOBAL, unscoped search across
 // every project-hash directory on disk) with zero comparison against the
 // caller's working_dir. A caller who knew a session_id belonging to project
 // B could read its content by simply passing working_dir=<project A>,

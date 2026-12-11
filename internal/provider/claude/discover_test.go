@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/locator/session"
 )
 
 // TestGetSessionEnforcesWorkingDirBoundary is the DIR-032 cwd-boundary
 // regression test for a real gap findSessionFile had: it called
-// locator.FromSessionID (a global, unscoped search across every
+// session.FromSessionID (a global, unscoped search across every
 // project-hash directory) and returned whatever it found with no
 // comparison against p.workingDir — the same class of cross-project leak
 // DIR-030's adversarial audit found and fixed on the
@@ -58,15 +58,15 @@ func TestGetSessionEnforcesWorkingDirBoundary(t *testing.T) {
 
 	// A Provider scoped to project A must NOT be able to resolve project
 	// B's session via GetSession — before the DIR-032 fix,
-	// locator.FromSessionID's unscoped global search would have found it
+	// session.FromSessionID's unscoped global search would have found it
 	// anyway.
-	pA := NewProvider(locator.NewSessionLocator(), projectA)
+	pA := NewProvider(session.NewSessionLocator(), projectA)
 	if _, err := pA.GetSession(context.Background(), "session-in-project-b"); err == nil {
 		t.Fatalf("expected GetSession to reject a session_id outside the configured working_dir boundary, got no error")
 	}
 
 	// Sanity: the same lookup DOES succeed when correctly scoped to project B.
-	pB := NewProvider(locator.NewSessionLocator(), projectB)
+	pB := NewProvider(session.NewSessionLocator(), projectB)
 	if _, err := pB.GetSession(context.Background(), "session-in-project-b"); err != nil {
 		t.Fatalf("expected GetSession to succeed within the correct project boundary, got %v", err)
 	}

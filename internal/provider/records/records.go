@@ -74,10 +74,10 @@ func BuildForSession(ctx context.Context, registry *providerpkg.Registry, filter
 		// same-named session that actually belongs to a different project.
 		// Unlike FilterSessionsForScope (which only needs this for Codex,
 		// since Claude's ListSessions is already project-scoped by
-		// construction via locator.AllSessionsFromProject), GetSession's
+		// construction via session.AllSessionsFromProject), GetSession's
 		// underlying lookup for EVERY provider can resolve outside
 		// projectPath (Claude's findSessionFile falls back to a global,
-		// unscoped locator.FromSessionID search), so this check applies to
+		// unscoped session.FromSessionID search), so this check applies to
 		// all providers, not just Codex.
 		if session.CWD != "" && projectPath != "" && session.CWD != projectPath {
 			warnings = append(warnings, fmt.Sprintf("provider %s: session %s belongs to a different project (%s), excluded", p.ID(), sessionID, session.CWD))

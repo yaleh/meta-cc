@@ -1,9 +1,13 @@
-package locator
+package transcript_test
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yaleh/meta-cc/internal/locator/internal/locatortest"
+	"github.com/yaleh/meta-cc/internal/locator/session"
+	"github.com/yaleh/meta-cc/internal/locator/transcript"
 )
 
 func requireSameSet(t *testing.T, label string, got, want []string) {
@@ -34,23 +38,23 @@ func requireSameSet(t *testing.T, label string, got, want []string) {
 // while journal.jsonl (a .jsonl result index in the very same directory) and
 // agent-*.meta.json (metadata, at both depths) are not.
 func TestSubagentEnumeration_IncludesWorkflowAgentsExcludesJournalAndMeta(t *testing.T) {
-	projectsRoot := setupProjectsRoot(t)
-	projectPath, sessionDir, directFile, workflowFile, journalFile, toolResultsFile := seedWorkflowSubagentProject(t, projectsRoot)
+	projectsRoot := locatortest.SetupProjectsRoot(t)
+	projectPath, sessionDir, directFile, workflowFile, journalFile, toolResultsFile := locatortest.SeedWorkflowSubagentProject(t, projectsRoot)
 
 	sessionUUIDDir := filepath.Dir(filepath.Dir(directFile))
 
-	subagentsDir := filepath.Join(sessionUUIDDir, SubagentDirName)
-	got, err := SubagentTranscripts(subagentsDir)
+	subagentsDir := filepath.Join(sessionUUIDDir, transcript.SubagentDirName)
+	got, err := transcript.SubagentTranscripts(subagentsDir)
 	if err != nil {
-		t.Fatalf("SubagentTranscripts(%s): %v", subagentsDir, err)
+		t.Fatalf("transcript.SubagentTranscripts(%s): %v", subagentsDir, err)
 	}
-	requireSameSet(t, "SubagentTranscripts", got, []string{directFile, workflowFile})
+	requireSameSet(t, "transcript.SubagentTranscripts", got, []string{directFile, workflowFile})
 
-	under, err := SubagentTranscriptsUnder(sessionDir)
+	under, err := transcript.SubagentTranscriptsUnder(sessionDir)
 	if err != nil {
-		t.Fatalf("SubagentTranscriptsUnder(%s): %v", sessionDir, err)
+		t.Fatalf("transcript.SubagentTranscriptsUnder(%s): %v", sessionDir, err)
 	}
-	requireSameSet(t, "SubagentTranscriptsUnder", under, []string{directFile, workflowFile})
+	requireSameSet(t, "transcript.SubagentTranscriptsUnder", under, []string{directFile, workflowFile})
 
 	for _, excluded := range []string{journalFile, toolResultsFile} {
 		for _, f := range under {
@@ -60,7 +64,7 @@ func TestSubagentEnumeration_IncludesWorkflowAgentsExcludesJournalAndMeta(t *tes
 		}
 	}
 
-	loc := NewSessionLocator()
+	loc := session.NewSessionLocator()
 	all, err := loc.AllTranscriptsFromProject(projectPath)
 	if err != nil {
 		t.Fatalf("AllTranscriptsFromProject: %v", err)
@@ -85,7 +89,7 @@ func TestSubagentEnumeration_UnreadableTreeIsNotZero(t *testing.T) {
 	base := t.TempDir()
 
 	t.Run("missing directory is zero, not an error", func(t *testing.T) {
-		got, err := SubagentTranscripts(filepath.Join(base, "does-not-exist"))
+		got, err := transcript.SubagentTranscripts(filepath.Join(base, "does-not-exist"))
 		if err != nil {
 			t.Fatalf("a directory that does not exist must not be an error: %v", err)
 		}
@@ -99,7 +103,7 @@ func TestSubagentEnumeration_UnreadableTreeIsNotZero(t *testing.T) {
 		if err := os.MkdirAll(empty, 0755); err != nil {
 			t.Fatalf("mkdir: %v", err)
 		}
-		got, err := SubagentTranscripts(empty)
+		got, err := transcript.SubagentTranscripts(empty)
 		if err != nil {
 			t.Fatalf("an empty directory must not be an error: %v", err)
 		}
@@ -116,11 +120,11 @@ func TestSubagentEnumeration_UnreadableTreeIsNotZero(t *testing.T) {
 		if err := os.WriteFile(notADir, []byte("x"), 0644); err != nil {
 			t.Fatalf("write: %v", err)
 		}
-		if _, err := SubagentTranscripts(notADir); err == nil {
+		if _, err := transcript.SubagentTranscripts(notADir); err == nil {
 			t.Error("reading a non-directory must be reported as an error, not collapsed into zero transcripts")
 		}
-		if _, err := SubagentTranscriptsUnder(notADir); err == nil {
-			t.Error("SubagentTranscriptsUnder must report an unreadable tree, not return zero")
+		if _, err := transcript.SubagentTranscriptsUnder(notADir); err == nil {
+			t.Error("transcript.SubagentTranscriptsUnder must report an unreadable tree, not return zero")
 		}
 	})
 
@@ -137,7 +141,7 @@ func TestSubagentEnumeration_UnreadableTreeIsNotZero(t *testing.T) {
 		if _, err := os.ReadDir(denied); err == nil {
 			t.Skip("permission bits do not deny reads here (running as root); covered by the non-directory case above")
 		}
-		if _, err := SubagentTranscripts(denied); err == nil {
+		if _, err := transcript.SubagentTranscripts(denied); err == nil {
 			t.Error("a permission-denied directory must be reported as an error, not as zero transcripts")
 		}
 	})

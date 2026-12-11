@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/session"
+	"github.com/yaleh/meta-cc/internal/locator/sessionfile"
+
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider"
@@ -27,16 +30,16 @@ var _ provider.Provider = (*Provider)(nil)
 // internal/locator, shared with the analysis loaders, because the verdict on
 // a given file must be the same no matter which corpus-enumerating path reads
 // it. This alias keeps the existing errors.Is call sites and tests working.
-var errNoMessageEntries = locator.ErrNoMessageEntries
+var errNoMessageEntries = sessionfile.ErrNoMessageEntries
 
 type Provider struct {
-	locator    *locator.SessionLocator
+	locator    *session.SessionLocator
 	workingDir string
 
 	// WarningRecorder holds the per-file diagnostics accumulated by this
 	// Provider's corpus-enumerating calls — one entry per session file that
 	// was excluded from a listing, in the canonical
-	// locator.SessionFileExclusion.Warning() form. Never cleared, so callers
+	// sessionfile.SessionFileExclusion.Warning() form. Never cleared, so callers
 	// see the full history for the instance; the query_sessions handler
 	// constructs a fresh Provider per call and folds these into its response
 	// warnings (DIR-094). Shared with the codex and agy providers so all three
@@ -44,7 +47,7 @@ type Provider struct {
 	provider.WarningRecorder
 }
 
-func NewProvider(loc *locator.SessionLocator, workingDir string) *Provider {
+func NewProvider(loc *session.SessionLocator, workingDir string) *Provider {
 	return &Provider{locator: loc, workingDir: workingDir}
 }
 
@@ -88,7 +91,7 @@ func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, er
 		// (the 2026-07-30 / 8eda8f4e failure), an unreadable file, anything
 		// else — is skipped AND recorded, so the caller can surface it
 		// instead of the listing either aborting or losing data silently.
-		if exclusion := locator.ExclusionFor(file, len(entries), parseErr); exclusion != nil {
+		if exclusion := sessionfile.ExclusionFor(file, len(entries), parseErr); exclusion != nil {
 			p.Record(exclusion.Warning())
 			continue
 		}
@@ -169,7 +172,7 @@ func FilePath(session conversation.Session) (string, error) {
 // SessionFromFile projects one Claude transcript path into a Session — the
 // inverse of FilePath, and the entry point for a caller that already holds a
 // transcript path rather than a session id. It applies the same exclusion
-// rule as every other single-file read (locator.ExclusionFor) so a file is
+// rule as every other single-file read (sessionfile.ExclusionFor) so a file is
 // never judged healthy here and empty elsewhere: a path that carries no
 // message entries is reported as errNoMessageEntries rather than as a
 // zero-valued Session.
@@ -181,7 +184,7 @@ func FilePath(session conversation.Session) (string, error) {
 // anonymous transcript.
 func SessionFromFile(file string) (conversation.Session, error) {
 	entries, err := parseClaudeEntries(file)
-	if exclusion := locator.ExclusionFor(file, len(entries), err); exclusion != nil {
+	if exclusion := sessionfile.ExclusionFor(file, len(entries), err); exclusion != nil {
 		return conversation.Session{}, fmt.Errorf("%w in %s", exclusion.Err, file)
 	}
 	return sessionFromEntries(file, entries), nil
@@ -191,7 +194,7 @@ func SessionFromFile(file string) (conversation.Session, error) {
 // findSessionFile. Unlike ListSessions it is a targeted lookup, not a corpus
 // enumeration: there is no "rest of the batch" to protect, so an unusable
 // file is reported as an error to its caller rather than skipped. It applies
-// the same exclusion rule as ListSessions (locator.ExclusionFor) so a file is
+// the same exclusion rule as ListSessions (sessionfile.ExclusionFor) so a file is
 // never judged healthy on one path and empty on another — only the response
 // to that verdict differs.
 func (p *Provider) sessionFromFile(file string) (conversation.Session, error) {
