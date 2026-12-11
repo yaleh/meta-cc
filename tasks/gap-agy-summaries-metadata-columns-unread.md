@@ -2,7 +2,7 @@
 id: gap-agy-summaries-metadata-columns-unread
 title: "agy: readSummaries 只读 4 列，status/parent/nesting/agent/source 未映射且
   CreatedAt=UpdatedAt"
-status: todo
+status: ready
 labels:
   - gap
   - agy
