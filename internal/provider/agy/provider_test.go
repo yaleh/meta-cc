@@ -3,8 +3,10 @@ package agy
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1189,4 +1191,250 @@ func writeConversationDB(t *testing.T, root, id string, userVersion int) {
 
 func itoa(v int) string {
 	return strconv.Itoa(v)
+}
+
+// ── bounded (cursor) listing ────────────────────────────────────────────────
+
+func sessionIDs(sessions []conversation.Session) []string {
+	ids := make([]string, len(sessions))
+	for i, session := range sessions {
+		ids[i] = session.ID
+	}
+	return ids
+}
+
+func requireIDs(t *testing.T, got []conversation.Session, want []string) {
+	t.Helper()
+	gotIDs := sessionIDs(got)
+	if len(gotIDs) != len(want) {
+		t.Fatalf("session ids = %v, want %v", gotIDs, want)
+	}
+	for i := range want {
+		if gotIDs[i] != want[i] {
+			t.Fatalf("session ids = %v, want %v", gotIDs, want)
+		}
+	}
+}
+
+// pagedListingOrderStore writes rows whose last_modified_time order differs
+// from their creation order (CreatedAt = last_user_input_time when recorded,
+// otherwise last_modified_time), plus a same-timestamp pair that only the
+// conversation-id tie-break can order. It is the fixture for both the
+// full-listing and keyset-order assertions.
+func pagedListingOrderStore(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	writeSummaries(t, root, supportedSummariesVersion, []map[string]string{
+		// CreatedAt 12:00, last_modified 10:00.
+		{"id": "conv-newest", "title": "keep newest",
+			"modified": "2026-12-10 10:00:00.000000001+00:00", "last_user_input": "2026-12-10 12:00:00.000000001+00:00"},
+		// No last_user_input_time: CreatedAt falls back to last_modified 11:00.
+		{"id": "conv-middle", "title": "keep middle",
+			"modified": "2026-12-10 11:00:00.000000001+00:00"},
+		// CreatedAt 09:00 even though last_modified is the newest 13:00.
+		{"id": "conv-oldest", "title": "drop oldest",
+			"modified": "2026-12-10 13:00:00.000000001+00:00", "last_user_input": "2026-12-10 09:00:00.000000001+00:00"},
+		{"id": "conv-b", "title": "keep b",
+			"modified": "2026-12-10 10:30:00.000000001+00:00", "last_user_input": ""},
+		// Same CreatedAt: ordered by conversation id ascending.
+		{"id": "conv-tie-b", "title": "keep tie b",
+			"modified": "2026-12-10 10:15:00.000000001+00:00"},
+		{"id": "conv-tie-a", "title": "keep tie a",
+			"modified": "2026-12-10 10:15:00.000000001+00:00"},
+	})
+	return root
+}
+
+// TestListSessionsPageMatchesFullListingOrder is the pagination-order AC: the
+// keyset pages reproduce the full listing's canonical order (CreatedAt DESC,
+// conversation ID ASC) exactly, including when last_modified_time would imply
+// a different order and when two creations tie.
+func TestListSessionsPageMatchesFullListingOrder(t *testing.T) {
+	root := pagedListingOrderStore(t)
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	ctx := context.Background()
+
+	full, _, err := p.ListSessionsFiltered(ctx, conversation.SessionFilter{})
+	if err != nil {
+		t.Fatalf("ListSessionsFiltered(): %v", err)
+	}
+	want := []string{"conv-newest", "conv-middle", "conv-b", "conv-tie-a", "conv-tie-b", "conv-oldest"}
+	requireIDs(t, full, want)
+
+	var paged []conversation.Session
+	cursor := ""
+	pages := 0
+	for {
+		page, err := p.listSessionsPage(ctx, conversation.SessionFilter{}, cursor, 2)
+		if err != nil {
+			t.Fatalf("listSessionsPage(cursor=%q): %v", cursor, err)
+		}
+		if len(page.Sessions) > 2 {
+			t.Fatalf("page returned %d sessions, want <= 2", len(page.Sessions))
+		}
+		paged = append(paged, page.Sessions...)
+		pages++
+		if page.NextCursor == "" {
+			break
+		}
+		if pages > len(want) {
+			t.Fatalf("pagination did not terminate after %d pages", pages)
+		}
+		cursor = page.NextCursor
+	}
+	if pages != 3 {
+		t.Fatalf("pages = %d, want 3 (6 rows in 2-row pages)", pages)
+	}
+	requireIDs(t, paged, want)
+}
+
+// TestFetchSessionsBoundedMatchesFullListingTopN pins the bounded entry point
+// to the same answer the unbounded path gives for the same limit, and checks
+// that a limit larger than the corpus returns everything.
+func TestFetchSessionsBoundedMatchesFullListingTopN(t *testing.T) {
+	root := pagedListingOrderStore(t)
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	ctx := context.Background()
+
+	full, _, err := p.ListSessionsFiltered(ctx, conversation.SessionFilter{})
+	if err != nil {
+		t.Fatalf("ListSessionsFiltered(): %v", err)
+	}
+
+	bounded, err := p.FetchSessionsBounded(ctx, conversation.SessionFilter{}, 3)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded(limit=3): %v", err)
+	}
+	requireIDs(t, bounded, sessionIDs(full)[:3])
+
+	all, err := p.FetchSessionsBounded(ctx, conversation.SessionFilter{}, len(full)+5)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded(limit>corpus): %v", err)
+	}
+	requireIDs(t, all, sessionIDs(full))
+}
+
+// TestFetchSessionsBoundedEmptyResult covers the empty page / exhausted
+// cursor arm: a filter that matches nothing is an empty result with no error,
+// not a stall or an error.
+func TestFetchSessionsBoundedEmptyResult(t *testing.T) {
+	root := pagedListingOrderStore(t)
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	ctx := context.Background()
+
+	empty, err := p.FetchSessionsBounded(ctx, conversation.SessionFilter{TitleContains: "no-such-title"}, 5)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded(no match): %v", err)
+	}
+	if len(empty) != 0 {
+		t.Fatalf("no-match listing = %v, want empty", sessionIDs(empty))
+	}
+
+	// A store with zero summaries rows is also an empty, terminated listing.
+	emptyRoot := t.TempDir()
+	writeSummaries(t, emptyRoot, supportedSummariesVersion, nil)
+	emptyProvider := NewProvider(agy.NewAgyLocatorAt(emptyRoot), "")
+	page, err := emptyProvider.ListSessionsPage(ctx, conversation.SessionFilter{}, "")
+	if err != nil {
+		t.Fatalf("ListSessionsPage(empty store): %v", err)
+	}
+	if len(page.Sessions) != 0 || page.NextCursor != "" {
+		t.Fatalf("empty store page = %#v, want no sessions and no cursor", page)
+	}
+}
+
+// TestFetchSessionsBoundedContinuesPastFilteredPage is the filtered-page
+// boundary: the newest page contains no matching session, so the bounded
+// fetch must follow the cursor into the next page rather than returning an
+// empty result.
+func TestFetchSessionsBoundedContinuesPastFilteredPage(t *testing.T) {
+	root := t.TempDir()
+	base := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	rows := make([]map[string]string, 0, 130)
+	// 130 rows; CreatedAt ascends with i, so DESC order puts i=129 first and
+	// the two matching (i=0,1) rows on the second page (page size 128).
+	for i := 0; i < 130; i++ {
+		title := "drop"
+		if i < 2 {
+			title = "keep"
+		}
+		rows = append(rows, map[string]string{
+			"id":       fmt.Sprintf("conv-%03d", i),
+			"title":    title,
+			"modified": base.Add(time.Duration(i) * time.Minute).Format("2006-01-02 15:04:05.000000000+00:00"),
+		})
+	}
+	writeSummaries(t, root, supportedSummariesVersion, rows)
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	got, err := p.FetchSessionsBounded(context.Background(), conversation.SessionFilter{TitleContains: "keep"}, 1)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded(keep, limit=1): %v", err)
+	}
+	requireIDs(t, got, []string{"conv-001"})
+}
+
+// TestListSessionsPageRejectsInvalidCursor covers the diagnostic-cursor AC:
+// every malformed cursor shape is an explicit error, never a silent restart.
+func TestListSessionsPageRejectsInvalidCursor(t *testing.T) {
+	root := pagedListingOrderStore(t)
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	ctx := context.Background()
+
+	cursors := map[string]string{
+		"not base64":         "not-a-cursor!!",
+		"not json":           base64.RawURLEncoding.EncodeToString([]byte("not json")),
+		"missing id":         base64.RawURLEncoding.EncodeToString([]byte(`{"c":"2026-12-10 10:00:00+00:00"}`)),
+		"empty conversation": base64.RawURLEncoding.EncodeToString([]byte(`{"c":"","id":""}`)),
+	}
+	for name, cursor := range cursors {
+		t.Run(name, func(t *testing.T) {
+			if _, err := p.ListSessionsPage(ctx, conversation.SessionFilter{}, cursor); err == nil {
+				t.Fatalf("cursor %q accepted, want an invalid-cursor error", cursor)
+			} else if !strings.Contains(err.Error(), "invalid session cursor") {
+				t.Fatalf("cursor %q error = %v, want it to name an invalid session cursor", cursor, err)
+			}
+		})
+	}
+
+	// A cursor issued by the provider itself must round-trip.
+	page, err := p.listSessionsPage(ctx, conversation.SessionFilter{}, "", 2)
+	if err != nil {
+		t.Fatalf("first page: %v", err)
+	}
+	if page.NextCursor == "" {
+		t.Fatal("first page has no cursor; cannot check round-trip")
+	}
+	if _, err := p.ListSessionsPage(ctx, conversation.SessionFilter{}, page.NextCursor); err != nil {
+		t.Fatalf("provider-issued cursor rejected: %v", err)
+	}
+}
+
+// TestFetchSessionsBoundedSkipsTranscriptOnlySessions documents the bounded
+// path's source: pages come from the summaries table, so a conversation that
+// exists only on disk is not part of a paged sequence (the unbounded listing
+// still includes it). This is the explicit trade for boundedness.
+func TestFetchSessionsBoundedIsSummariesBacked(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "disk-only", validTranscript())
+	// A summaries database is present but does not name the transcript-only
+	// conversation: the unbounded listing falls back to the on-disk layout,
+	// while the paged listing can only page what the summaries table records.
+	writeSummaries(t, root, supportedSummariesVersion, nil)
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	ctx := context.Background()
+
+	full, _, err := p.ListSessionsFiltered(ctx, conversation.SessionFilter{})
+	if err != nil {
+		t.Fatalf("ListSessionsFiltered(): %v", err)
+	}
+	requireIDs(t, full, []string{"disk-only"})
+
+	bounded, err := p.FetchSessionsBounded(ctx, conversation.SessionFilter{}, 5)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded(): %v", err)
+	}
+	if len(bounded) != 0 {
+		t.Fatalf("summaries-backed bounded listing = %v, want no disk-only sessions", sessionIDs(bounded))
+	}
 }

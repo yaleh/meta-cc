@@ -70,6 +70,27 @@ func codexProviderFactory(override func() *codexprovider.Provider) func() *codex
 	return defaultCodexProvider
 }
 
+// agySessionProvider is the subset of the agy provider query_sessions uses.
+// It exists so this package's tests can substitute an instrumented provider
+// and assert WHICH listing path was taken — the bounded FetchSessionsBounded
+// path or the full ListSessionsFiltered crawl — without needing a store large
+// enough to page through.
+type agySessionProvider interface {
+	IsAvailable(context.Context) bool
+	GetSession(context.Context, string) (conversation.Session, error)
+	ListSessionsFiltered(context.Context, conversation.SessionFilter) ([]conversation.Session, []string, error)
+	FetchSessionsBounded(context.Context, conversation.SessionFilter, int) ([]conversation.Session, error)
+	Warnings() []string
+}
+
+// agyProviderFactory constructs the provider used for agy listings. It is a
+// package-level variable (like newCodexProvider) so tests can swap in an
+// instrumented implementation; production always builds a real agy provider
+// scoped to the same project boundary as the Claude provider.
+var agyProviderFactory = func(loc *agy.AgyLocator, workingDir string) agySessionProvider {
+	return agyprovider.NewProvider(loc, workingDir)
+}
+
 // HandleQuerySessions implements query_sessions. newCodexProvider is an
 // optional factory override used by the executor's test hook; nil means use the
 // production Codex provider.
@@ -181,7 +202,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 			// The provider is scoped to the same boundary as the Claude
 			// provider, so a provider="all" listing over one project never
 			// picks up agy sessions recorded for a different workspace.
-			p := agyprovider.NewProvider(agy.NewAgyLocator(), boundaryCWD)
+			p := agyProviderFactory(agy.NewAgyLocator(), boundaryCWD)
 			if !p.IsAvailable(ctx) {
 				warnings = append(warnings, "provider agy unavailable")
 				continue
@@ -194,6 +215,19 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 					continue
 				}
 				sessions = []conversation.Session{session}
+			} else if providerName == "agy" && limit > 0 && scope != "session" {
+				// DIR-034 parity with Codex: a provider="agy" request with a
+				// real limit, no exact session_id lookup, and a scope that
+				// doesn't need the whole corpus' most-recent session gets the
+				// bounded keyset path instead of a full ListSessionsFiltered
+				// crawl. Anything else keeps the existing unbounded behavior.
+				bounded, err := p.FetchSessionsBounded(ctx, filter, limit)
+				if err != nil {
+					warnings = append(warnings, fmt.Sprintf("provider agy: %v", err))
+					continue
+				}
+				sessions = bounded
+				warnings = append(warnings, p.Warnings()...)
 			} else {
 				listed, listWarnings, err := p.ListSessionsFiltered(ctx, filter)
 				warnings = append(warnings, listWarnings...)
