@@ -52,8 +52,11 @@ Move makeToolCalls/makeFileToolResultEntry and the writeFile/writeAgyMCPFile pai
 - `internal/testutil/session_fixtures.go`
 - `internal/analyzer/testutil_test.go`
 - `internal/analyzer/quality/testutil_test.go`
+- `internal/analyzer/quality/quality_analysis_test.go`
 - `internal/analyzer/provenance_helpers_test.go`
+- `internal/analyzer/provenance_enforcement_test.go`
 - `internal/analyzer/editseq/edit_sequences_test.go`
+- `internal/analyzer/editseq/edit_sequences_phase_test.go`
 - `internal/provider/agy/provider_test.go`
 - `cmd/mcp-server/agy_integration_test.go`
 - `tasks/gap-routine-architecture-analysis-test-fixture-helper-duplication.md`
