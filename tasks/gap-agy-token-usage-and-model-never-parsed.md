@@ -26,14 +26,24 @@ goal_ac: AC-001
 4. 增加 fixture 与单测：解析、聚合、信号返回、缺失字段、损坏值；更新 `docs/reference/agy-history-model.md` 与工具描述。
 
 ## Acceptance Criteria
-- [ ] agy `PLANNER_RESPONSE` 的 model/input_tokens/cache_read_tokens/output_tokens 被解析进 `Turn.TokenUsage` 与 `Session.Model`。
-- [ ] `query_session_signals {type:"tokens", provider:"agy"}` 对 session `802b30f6-…` 返回非空，字段可核对（至少 input=15200、output=34、model=gpt-6.1-sol）。
-- [ ] 缺失 usage 字段时得到零值且不报错；非数值/损坏记录 fail-closed 且诊断带行号。
-- [ ] 测试覆盖解析、聚合、信号；文档与工具描述同步。
+- [x] agy `PLANNER_RESPONSE` 的 model/input_tokens/cache_read_tokens/output_tokens 被解析进 `Turn.TokenUsage` 与 `Session.Model`。
+- [x] `query_session_signals {type:"tokens", provider:"agy"}` 对 session `802b30f6-…` 返回非空，字段可核对（至少 input=15200、output=34、model=gpt-6.1-sol）。
+- [x] 缺失 usage 字段时得到零值且不报错；非数值/损坏记录 fail-closed 且诊断带行号。
+- [x] 测试覆盖解析、聚合、信号；文档与工具描述同步。
 
 ## Definition of Done
-- [ ] 真实 agy transcript 的 token 数据可经 MCP 查询，不再被静默丢弃。
-- [ ] 测试在干净 checkout 可重复；无 provider 回归。
+- [x] 真实 agy transcript 的 token 数据可经 MCP 查询，不再被静默丢弃。
+- [x] 测试在干净 checkout 可重复；无 provider 回归。
+
+## Evidence
+- AC1: `TestLoadTurnsParsesModelAndTokenUsage`, `TestFixtureSessionBasicCarriesTokenUsage`（per-turn 求和、cache_read_tokens→CacheTokens、Session.Model + session 级累加）。
+- AC2: 真实 store 上以 temp 构建的 MCP binary 走 stdio 实测：`session_id=802b30f6-831b-4f2e-be52-637a5453ed65` 返回 1 条 `{provider:"agy", type:"assistant", message.model:"gpt-6.1-sol", message.usage:{input_tokens:15200, output_tokens:34, cache_tokens:0}}`；project-scoped 查询返回 22 条 agy token 记录且包含该 session。
+- AC3: `TestLoadTurnsMissingUsageIsZero`、`TestLoadTurnsNonNumericTokenFailsClosed`、`TestAgyTokenSignalCorruptFailsClosed`（line 2 / input_tokens 诊断）。
+- AC4: `TestNormalizeEmitsTokenSignalShape` + `TestAgyTokenSignalE2E`（真实 handler 路径）；`docs/reference/agy-history-model.md`、`tests/fixtures/agy/README.md`、`conversation-schema.json` 与 tokens 工具描述同步。
+- Scoped tests: `go test ./internal/provider/agy/... ./internal/provider/records/... ./internal/provider/rawfiles/... ./internal/mcp/executor/... ./internal/mcp/tools/...` 全绿。
+
+## Dark-axis reading (ADR-007)
+- L_G agy-tokens: records=22 session_records=1 input_tokens=15200 output_tokens=34
 
 ## Touches
 - tasks/gap-agy-token-usage-and-model-never-parsed.md
@@ -41,6 +51,9 @@ goal_ac: AC-001
 - internal/provider/agy/provider_test.go
 - internal/mcp/executor/queries/signals.go
 - internal/mcp/executor/querysessions/entry.go
+- internal/mcp/executor/agy_token_signal_e2e_test.go
 - internal/mcp/tools/tooldefs_query.go
 - docs/reference/agy-history-model.md
 - tests/fixtures/agy/session-basic.jsonl
+- tests/fixtures/agy/conversation-schema.json
+- tests/fixtures/agy/README.md
