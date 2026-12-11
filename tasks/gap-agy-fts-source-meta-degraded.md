@@ -1,7 +1,7 @@
 ---
 id: gap-agy-fts-source-meta-degraded
 title: "agy: FTS 失效指纹退化为 UpdatedAt（Extensions 无 path）"
-status: todo
+status: ready
 labels:
   - gap
   - agy
