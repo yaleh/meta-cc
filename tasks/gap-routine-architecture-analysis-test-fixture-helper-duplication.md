@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-test-fixture-helper-duplication
 title: "architecture-analysis: Independent normalized-body scan (the archguard
   duplicate reader covered only 1 file) finds 3 byte-identical helper pairs plus
   5 Type-2 test clones, duplicat"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
