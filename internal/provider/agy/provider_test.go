@@ -3,6 +3,7 @@ package agy
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -933,6 +934,128 @@ func TestFixtureSessionBasicCarriesTokenUsage(t *testing.T) {
 	}
 	if got, want := session.TokenUsage, (conversation.TokenUsage{InputTokens: 16000, OutputTokens: 39, CacheTokens: 128}); got != want {
 		t.Errorf("session usage = %+v, want %+v", got, want)
+	}
+}
+
+// sessionExtensionPath decodes the Extensions bag and returns its "path" value
+// (empty when absent).
+func sessionExtensionPath(t *testing.T, session conversation.Session) string {
+	t.Helper()
+	var ext map[string]string
+	if err := json.Unmarshal(session.Extensions, &ext); err != nil {
+		t.Fatalf("unmarshal Extensions: %v", err)
+	}
+	return ext["path"]
+}
+
+// TestSummariesSessionRecordsSourcePath covers AC "agy 会话的 FTS SourceMeta
+// 含真实 path/size/mtime" from the provider side: a summaries-listed session
+// records the absolute transcript path in Extensions["path"], which is what
+// ftsindex.DefaultSourceMeta stats for the invalidation fingerprint.
+func TestSummariesSessionRecordsSourcePath(t *testing.T) {
+	root := t.TempDir()
+	project := t.TempDir()
+	const id = "conv-source-path"
+	writeSummaries(t, root, supportedSummariesVersion, []map[string]string{
+		{
+			"id":         id,
+			"title":      "Path session",
+			"workspaces": `["file://` + project + `"]`,
+			"modified":   "2026-12-10 14:00:00+00:00",
+		},
+	})
+	transcript := writeTranscript(t, root, id, validTranscript())
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
+	sessions, err := p.ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions(): %v", err)
+	}
+	if len(sessions) != 1 {
+		t.Fatalf("ListSessions() returned %d sessions, want 1", len(sessions))
+	}
+	if got := sessionExtensionPath(t, sessions[0]); got != transcript {
+		t.Errorf("Extensions[path] = %q, want the transcript %q", got, transcript)
+	}
+
+	// GetSession (the exact-session path) records the same fingerprint.
+	session, err := p.GetSession(context.Background(), id)
+	if err != nil {
+		t.Fatalf("GetSession(): %v", err)
+	}
+	if got := sessionExtensionPath(t, session); got != transcript {
+		t.Errorf("GetSession Extensions[path] = %q, want %q", got, transcript)
+	}
+}
+
+// TestFilesSessionRecordsSourcePath covers the files-backend half: a session
+// enumerated from disk (no summaries row) also records its transcript path.
+func TestFilesSessionRecordsSourcePath(t *testing.T) {
+	root := t.TempDir()
+	const id = "conv-files-path"
+	transcript := writeTranscript(t, root, id, validTranscript())
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	sessions, err := p.ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions(): %v", err)
+	}
+	if len(sessions) != 1 {
+		t.Fatalf("ListSessions() returned %d sessions, want 1", len(sessions))
+	}
+	if got := sessionExtensionPath(t, sessions[0]); got != transcript {
+		t.Errorf("Extensions[path] = %q, want the transcript %q", got, transcript)
+	}
+}
+
+// TestConversationDBOnlySessionRecordsDBPath covers the fallback file: a
+// session that has only its per-conversation database (no transcript yet)
+// fingerprints that database rather than degrading to UpdatedAt.
+func TestConversationDBOnlySessionRecordsDBPath(t *testing.T) {
+	root := t.TempDir()
+	const id = "conv-db-only"
+	writeConversationDB(t, root, id, supportedConversationVersion)
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	sessions, err := p.ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions(): %v", err)
+	}
+	if len(sessions) != 1 {
+		t.Fatalf("ListSessions() returned %d sessions, want 1", len(sessions))
+	}
+	want := filepath.Join(root, "conversations", id+".db")
+	if got := sessionExtensionPath(t, sessions[0]); got != want {
+		t.Errorf("Extensions[path] = %q, want the conversation DB %q", got, want)
+	}
+}
+
+// TestSummariesSessionWithoutFilesOmitsSourcePath covers the AC "缺失路径时
+// 回退 UpdatedAt" from the provider side: a summaries row with no transcript
+// and no conversation DB on disk must not record a path, so
+// ftsindex.DefaultSourceMeta falls back to UpdatedAt.
+func TestSummariesSessionWithoutFilesOmitsSourcePath(t *testing.T) {
+	root := t.TempDir()
+	project := t.TempDir()
+	const id = "conv-no-files"
+	writeSummaries(t, root, supportedSummariesVersion, []map[string]string{
+		{
+			"id":         id,
+			"workspaces": `["file://` + project + `"]`,
+			"modified":   "2026-12-10 14:00:00+00:00",
+		},
+	})
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
+	sessions, err := p.ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions(): %v", err)
+	}
+	if len(sessions) != 1 {
+		t.Fatalf("ListSessions() returned %d sessions, want 1", len(sessions))
+	}
+	if got := sessionExtensionPath(t, sessions[0]); got != "" {
+		t.Errorf("Extensions[path] = %q, want empty so DefaultSourceMeta falls back to UpdatedAt", got)
 	}
 }
 

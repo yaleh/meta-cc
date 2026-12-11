@@ -175,6 +175,28 @@ query filter. Verified against session `802b30f6-831b-4f2e-be52-637a5453ed65`,
 whose planner step reports `model="gpt-6.1-sol"`, `input_tokens=15200`,
 `cache_read_tokens=0`, `output_tokens=34`.
 
+## FTS invalidation fingerprint
+
+The FTS index (`internal/ftsindex`) skips a session only when its invalidation
+fingerprint — path, size, and mtime of the authoritative backing file — is
+unchanged. Claude and Codex record that file path in
+`Session.Extensions` (`path` / `rollout_path`), and agy now does the same
+(`gap-agy-fts-source-meta-degraded`):
+
+| Session source | `Extensions` | Fingerprint |
+|---|---|---|
+| Summaries row / files-backend, transcript present | `{"app_data_dir","source","path"}` | `path` = absolute `brain/<id>/.system_generated/logs/transcript.jsonl` |
+| Conversation DB only (no transcript yet) | `{"app_data_dir","source","path"}` | `path` = absolute `conversations/<id>.db` |
+| No local file on disk | `{"app_data_dir","source"}` (no `path`) | Falls back to `Session.UpdatedAt` |
+
+The provider stats the recorded file when it builds the session, so a summary
+row whose transcript/conversation DB has since disappeared simply omits
+`path` and degrades to the `UpdatedAt` fingerprint. Editing the transcript
+changes its size/mtime, which makes `ftsindex.Refresh` reindex the session
+instead of skipping it. Switching between the path-backed and `UpdatedAt`
+modes is always treated as "changed", so a session never silently keeps a
+stale index.
+
 ## Privacy
 
 The provider is a local read-only reader. It does not upload anything; results

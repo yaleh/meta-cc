@@ -110,7 +110,7 @@ func (p *Provider) ListSessionsFiltered(ctx context.Context, filter conversation
 
 	summaries := p.locator.SummariesDB()
 	if _, err := os.Stat(summaries); err == nil {
-		listed, rowWarnings, err := readSummaries(ctx, summaries)
+		listed, rowWarnings, err := p.readSummaries(ctx, summaries)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -176,7 +176,7 @@ func (p *Provider) GetSession(ctx context.Context, sessionID string) (conversati
 
 	summaries := p.locator.SummariesDB()
 	if _, err := os.Stat(summaries); err == nil {
-		session, found, err := readSummary(ctx, summaries, sessionID)
+		session, found, err := p.readSummary(ctx, summaries, sessionID)
 		if err != nil {
 			return conversation.Session{}, err
 		}
@@ -303,17 +303,55 @@ func firstTranscriptModel(path string) string {
 	return ""
 }
 
+// sourcePath returns the absolute on-disk file whose (size, mtime) fingerprint
+// the FTS index uses to decide whether a session needs reindexing. The compact
+// transcript is preferred because it is the content the index reads; the
+// per-conversation database is the fallback for a session that only has its
+// version-identity DB on disk. An empty result means no local file backs the
+// session, so ftsindex.DefaultSourceMeta degrades to UpdatedAt.
+func (p *Provider) sourcePath(sessionID string) string {
+	if path, err := p.locator.TranscriptPath(sessionID); err == nil && path != "" {
+		if _, statErr := os.Stat(path); statErr == nil {
+			return path
+		}
+	}
+	if path, err := p.locator.ConversationDB(sessionID); err == nil && path != "" {
+		if _, statErr := os.Stat(path); statErr == nil {
+			return path
+		}
+	}
+	return ""
+}
+
+// sessionExtensions builds the provider metadata bag. "path" is the absolute
+// on-disk fingerprint source (ftsindex.DefaultSourceMeta reads it); it is
+// omitted when no local file backs the session, which makes the index fall back
+// to UpdatedAt.
+func sessionExtensions(sessionID, sourcePath string) json.RawMessage {
+	fields := map[string]string{
+		"app_data_dir": "antigravity-cli",
+		"source":       "agy:" + sessionID,
+	}
+	if sourcePath != "" {
+		fields["path"] = sourcePath
+	}
+	ext, _ := json.Marshal(fields)
+	return ext
+}
+
 // sessionFromFiles builds best-effort metadata for a conversation that has no
 // summaries row, from the contract-confirmed on-disk layout and file
 // timestamps only.
 func (p *Provider) sessionFromFiles(sessionID string) (conversation.Session, bool) {
 	var modTime time.Time
 	found := false
+	var sourcePath string
 
 	if path, err := p.locator.ConversationDB(sessionID); err == nil {
 		if info, statErr := os.Stat(path); statErr == nil {
 			modTime = info.ModTime()
 			found = true
+			sourcePath = path
 		}
 	}
 	if path, err := p.locator.TranscriptPath(sessionID); err == nil {
@@ -322,22 +360,21 @@ func (p *Provider) sessionFromFiles(sessionID string) (conversation.Session, boo
 				modTime = info.ModTime()
 			}
 			found = true
+			// Prefer the transcript: it is the content the FTS index reads, and
+			// the more specific fingerprint when both files exist.
+			sourcePath = path
 		}
 	}
 	if !found {
 		return conversation.Session{}, false
 	}
 
-	ext, _ := json.Marshal(map[string]string{
-		"app_data_dir": "antigravity-cli",
-		"source":       "agy:" + sessionID,
-	})
 	return conversation.Session{
 		ID:         sessionID,
 		Provider:   conversation.ProviderAgy,
 		UpdatedAt:  modTime.UTC(),
 		CreatedAt:  modTime.UTC(),
-		Extensions: ext,
+		Extensions: sessionExtensions(sessionID, sourcePath),
 	}, true
 }
 
@@ -588,7 +625,7 @@ func summariesColumnSet(ctx context.Context, db *sql.DB, path string) (map[strin
 	return columns, nil
 }
 
-func readSummaries(ctx context.Context, path string) ([]conversation.Session, []string, error) {
+func (p *Provider) readSummaries(ctx context.Context, path string) ([]conversation.Session, []string, error) {
 	db, err := sql.Open("sqlite", readOnlyDSN(path))
 	if err != nil {
 		return nil, nil, fmt.Errorf("agy summaries database %s: %w", path, err)
@@ -621,7 +658,7 @@ func readSummaries(ctx context.Context, path string) ([]conversation.Session, []
 			warnings = append(warnings, fmt.Sprintf("agy summaries: skipped row with unsafe conversation id %q", row.ID))
 			continue
 		}
-		sessions = append(sessions, sessionFromRow(row))
+		sessions = append(sessions, p.sessionFromRow(row))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("agy summaries database %s: %w", path, err)
@@ -629,7 +666,7 @@ func readSummaries(ctx context.Context, path string) ([]conversation.Session, []
 	return sessions, warnings, nil
 }
 
-func readSummary(ctx context.Context, path, sessionID string) (conversation.Session, bool, error) {
+func (p *Provider) readSummary(ctx context.Context, path, sessionID string) (conversation.Session, bool, error) {
 	db, err := sql.Open("sqlite", readOnlyDSN(path))
 	if err != nil {
 		return conversation.Session{}, false, fmt.Errorf("agy summaries database %s: %w", path, err)
@@ -661,7 +698,7 @@ func readSummary(ctx context.Context, path, sessionID string) (conversation.Sess
 	if err != nil {
 		return conversation.Session{}, false, fmt.Errorf("agy summaries database %s: read conversation %q: %w", path, sessionID, err)
 	}
-	return sessionFromRow(row), true, nil
+	return p.sessionFromRow(row), true, nil
 }
 
 func validateSummariesVersion(ctx context.Context, db *sql.DB, path string) error {
@@ -704,7 +741,7 @@ func mapSummariesStatus(value string) string {
 	return value
 }
 
-func sessionFromRow(row summariesRow) conversation.Session {
+func (p *Provider) sessionFromRow(row summariesRow) conversation.Session {
 	updated := parseAgyTime(row.LastModified)
 	// CreatedAt comes from the session's last user input when the store
 	// recorded one; otherwise it falls back to last_modified_time, preserving
@@ -736,10 +773,6 @@ func sessionFromRow(row summariesRow) conversation.Session {
 		}
 	}
 
-	ext, _ := json.Marshal(map[string]string{
-		"app_data_dir": "antigravity-cli",
-		"source":       "agy:" + row.ID,
-	})
 	return conversation.Session{
 		ID:             row.ID,
 		Provider:       conversation.ProviderAgy,
@@ -752,7 +785,7 @@ func sessionFromRow(row summariesRow) conversation.Session {
 		IsSubagent:     isSubagent,
 		CreatedAt:      created,
 		UpdatedAt:      updated,
-		Extensions:     ext,
+		Extensions:     sessionExtensions(row.ID, p.sourcePath(row.ID)),
 	}
 }
 
