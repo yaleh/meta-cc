@@ -28,7 +28,7 @@ func fileToolDefinitions() []Tool {
 			},
 			"provider": {
 				Type:        "string",
-				Description: `Provider filter: "claude", "codex", or "all". When omitted, defaults to the host that launched this MCP server (claude under Claude Code, codex under Codex, claude for standalone); the response "provider" field shows which corpus was searched. "claude" returns the Claude session directory unchanged; "codex" resolves only Codex rollout files (returned as an explicit "files" list plus "directory" when they share one parent); "all" returns a per-provider breakdown ({"providers": {"claude": ..., "codex": ...}}) since Claude and Codex files never share one directory. Unavailable/invalid providers fail with an error instead of silently falling back to Claude.`,
+				Description: ProviderDescription() + ` "claude" returns the Claude session directory unchanged; "codex" and "agy" resolve only that provider's raw session files (returned as an explicit "files" list plus "directory" when they share one parent); "all" returns a per-provider breakdown ({"providers": {...}}) since different providers' files never share one directory. Unavailable/invalid providers fail with an error instead of silently falling back to the host default.`,
 			},
 			"working_dir": {
 				Type:        "string",
@@ -88,7 +88,7 @@ func fileToolDefinitions() []Tool {
 			},
 			"provider": {
 				Type:        "string",
-				Description: `Provider filter: "claude", "codex", or "all". When omitted, defaults to the host that launched this MCP server (claude under Claude Code, codex under Codex, claude for standalone); the response "provider" field shows which corpus was described. "claude" returns the Claude JSONL schema/templates unchanged; "codex" returns Codex's own raw rollout schema and jq templates (never a lossy projection onto the Claude schema); "all" returns a per-provider breakdown ({"providers": {"claude": ..., "codex": ...}}). Unavailable/invalid providers fail with an error instead of silently falling back to Claude.`,
+				Description: ProviderDescription() + ` "claude" returns the Claude JSONL schema/templates unchanged; "codex" and "agy" return that provider's own raw transcript schema instead of a lossy projection onto the Claude schema (codex also ships its jq query templates); "all" returns a per-provider breakdown ({"providers": {...}}). Unavailable/invalid providers fail with an error instead of silently falling back to the host default.`,
 			},
 			"working_dir": {
 				Type:        "string",
