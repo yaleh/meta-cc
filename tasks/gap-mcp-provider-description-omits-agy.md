@@ -1,7 +1,7 @@
 ---
 id: gap-mcp-provider-description-omits-agy
 title: "MCP: 14 个含 provider 参数的工具描述仍写 claude/codex/all，未提 agy"
-status: ready
+status: done
 labels:
   - gap
   - mcp
