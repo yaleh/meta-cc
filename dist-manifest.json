@@ -1,0 +1,41 @@
+{
+  "name": "meta-cc",
+  "version": "3.10.0",
+  "tag": "v3.10.0",
+  "commit": "7200440630033e8f0249948ca467f0b610e54935",
+  "node": ">=18",
+  "generated_at": "2026-12-11T09:25:06Z",
+  "source": "plugin-src",
+  "launcher": "scripts/launch-mcp.js",
+  "assets": [
+    {
+      "platform": "linux-amd64",
+      "name": "meta-cc-mcp-v3.10.0-linux-amd64",
+      "sha256": "76f7ccc580fd74cd2674cdf93951574e4e5375a1a60cf0219571355805335514"
+    },
+    {
+      "platform": "linux-arm64",
+      "name": "meta-cc-mcp-v3.10.0-linux-arm64",
+      "sha256": "042a77cb8a0dbc280effbeafdb67fa0f8a2272616b0b9192be2925bee107bff9"
+    },
+    {
+      "platform": "darwin-amd64",
+      "name": "meta-cc-mcp-v3.10.0-darwin-amd64",
+      "sha256": "565b2fad2d417962649e881a65a6e428e94fdba1d3aea06000ec3eb0e2804066"
+    },
+    {
+      "platform": "darwin-arm64",
+      "name": "meta-cc-mcp-v3.10.0-darwin-arm64",
+      "sha256": "4fa515c4b0115fbf3086bea9030d33532928dea19c0ea5e55deac4708cfa221a"
+    },
+    {
+      "platform": "windows-amd64",
+      "name": "meta-cc-mcp-v3.10.0-windows-amd64.exe",
+      "sha256": "02226d2b688cddc5d8568ce1d00704095328e2cf3760948b610f4e84c8a51eb6"
+    }
+  ],
+  "checksums": {
+    "source": "local:checksums.txt",
+    "status": "verified"
+  }
+}
