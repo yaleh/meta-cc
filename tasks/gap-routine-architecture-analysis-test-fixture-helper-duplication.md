@@ -49,6 +49,7 @@ Move makeToolCalls/makeFileToolResultEntry and the writeFile/writeAgyMCPFile pai
 - [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
 
 ## Touches
+- `internal/testutil/session_fixtures.go`
 - `internal/analyzer/testutil_test.go`
 - `internal/analyzer/quality/testutil_test.go`
 - `internal/analyzer/provenance_helpers_test.go`
