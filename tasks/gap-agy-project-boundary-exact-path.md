@@ -1,7 +1,7 @@
 ---
 id: gap-agy-project-boundary-exact-path
 title: "projects: 项目边界采用精确物理路径匹配，工作树会话被排除（非 agy 独有）"
-status: todo
+status: ready
 labels:
   - gap
   - provider
