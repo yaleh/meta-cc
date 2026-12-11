@@ -1,7 +1,7 @@
 ---
 id: gap-agy-session-listing-unbounded
 title: "agy: 会话列举无有界分页（对比 Codex ListSessionsPage/FetchSessionsBounded）"
-status: ready
+status: done
 labels:
   - gap
   - agy
