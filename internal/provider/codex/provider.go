@@ -48,9 +48,15 @@ type Provider struct {
 	appServer *appserver.Backend
 	files     *files.Backend
 
+	// WarningRecorder holds the human-readable diagnostics accumulated across
+	// this Provider's lifetime — app-server connection/call failures in
+	// ModeAuto, circuit-breaker state changes, files-backend candidate
+	// fallbacks, and an invalid META_CC_CODEX_BACKEND value falling back to
+	// ModeAuto. Shared with the Claude and agy providers.
+	provider.WarningRecorder
+
 	mu                  sync.Mutex
 	lastBackend         string
-	warnings            []string
 	consecutiveFailures int
 	circuitOpenUntil    time.Time
 }
@@ -66,7 +72,7 @@ func NewProvider(loc *locator.CodexLocator) *Provider {
 	p := newProvider(loc, mode, appserver.NewBackend(loc))
 	if err != nil {
 		p.mode = ModeAuto
-		p.warnings = append(p.warnings, err.Error())
+		p.Record(err.Error())
 	}
 	return p
 }
@@ -105,18 +111,6 @@ func (p *Provider) Backend() string {
 	return p.lastBackend
 }
 
-// Warnings returns structured (human-readable) warnings accumulated across
-// this Provider's lifetime — app-server connection/call failures in
-// ModeAuto, circuit-breaker state changes, files-backend candidate
-// fallbacks, and an invalid META_CC_CODEX_BACKEND value falling back to
-// ModeAuto. Never cleared, so callers get the full diagnostic history for a
-// Provider instance.
-func (p *Provider) Warnings() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string(nil), p.warnings...)
-}
-
 // DetectAppServer runs a cheap, bounded `codex --version` check (see
 // appserver.DetectCLIVersion) and reports whether an app-server backend is
 // installed and satisfies appserver.MinSupportedVersion. This is an
@@ -151,9 +145,7 @@ func (p *Provider) appServerListSessions(ctx context.Context) ([]conversation.Se
 
 func (p *Provider) drainAppServerWarnings() {
 	if w := p.appServer.DrainWarnings(); len(w) > 0 {
-		p.mu.Lock()
-		p.warnings = append(p.warnings, w...)
-		p.mu.Unlock()
+		p.Record(w...)
 	}
 }
 
@@ -321,11 +313,9 @@ func (p *Provider) FetchSessionsBounded(ctx context.Context, filter conversation
 			// contract instead of contradicting it — return what was already
 			// collected plus a recorded, resumable-cursor warning rather
 			// than discarding it.
-			p.mu.Lock()
-			p.warnings = append(p.warnings, fmt.Sprintf(
+			p.Record(fmt.Sprintf(
 				"codex FetchSessionsBounded: page fetch failed after collecting %d session(s), resume from cursor=%q: %v",
 				len(collected), cursor, err))
-			p.mu.Unlock()
 			break
 		}
 		collected = append(collected, conversation.ApplyFilter(page.Sessions, filter)...)
@@ -390,12 +380,7 @@ func (p *Provider) filesListSessionsFiltered(ctx context.Context, filter convers
 }
 
 func (p *Provider) addWarnings(warnings []string) {
-	if len(warnings) == 0 {
-		return
-	}
-	p.mu.Lock()
-	p.warnings = append(p.warnings, warnings...)
-	p.mu.Unlock()
+	p.Record(warnings...)
 }
 
 func (p *Provider) filesGetSession(ctx context.Context, sessionID string) (conversation.Session, error) {
@@ -462,16 +447,21 @@ func (p *Provider) circuitOpen() bool {
 
 func (p *Provider) recordFailure(err error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.consecutiveFailures++
-	p.warnings = append(p.warnings, fmt.Sprintf(
-		"codex app_server backend failed (%d/%d consecutive), falling back to files: %v",
-		p.consecutiveFailures, circuitBreakerThreshold, err))
-	if p.consecutiveFailures >= circuitBreakerThreshold {
+	failures := p.consecutiveFailures
+	opened := failures >= circuitBreakerThreshold
+	if opened {
 		p.circuitOpenUntil = time.Now().Add(circuitBreakerCooldown)
-		p.warnings = append(p.warnings, fmt.Sprintf(
+	}
+	p.mu.Unlock()
+
+	p.Record(fmt.Sprintf(
+		"codex app_server backend failed (%d/%d consecutive), falling back to files: %v",
+		failures, circuitBreakerThreshold, err))
+	if opened {
+		p.Record(fmt.Sprintf(
 			"codex app_server circuit breaker open for %s after %d consecutive failures",
-			circuitBreakerCooldown, p.consecutiveFailures))
+			circuitBreakerCooldown, failures))
 	}
 }
 
@@ -485,9 +475,9 @@ func (p *Provider) recordSuccess() {
 
 func (p *Provider) recordBackend(backend string, err error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.lastBackend = backend
+	p.mu.Unlock()
 	if err != nil {
-		p.warnings = append(p.warnings, fmt.Sprintf("codex %s backend error: %v", backend, err))
+		p.Record(fmt.Sprintf("codex %s backend error: %v", backend, err))
 	}
 }
