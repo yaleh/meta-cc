@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-provider-warnings-triplication
 title: "architecture-analysis: Three byte-identical 5-line bodies
   (normalized-body hash) implement the same mutex-guarded defensive copy of
   p.warnings, so a change to warning semantics mus"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
