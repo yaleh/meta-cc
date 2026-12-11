@@ -316,7 +316,8 @@ The `cwd` in the `threads` table (or in rollout `session_meta`) must match the p
 > meta-cc supporting agy session history — both are required, and both are now
 > delivered: the provider/locator/parser read the store described below, and
 > the installer registers the server through agy's official MCP configuration.
-> The end-to-end acceptance command is
+> The goal-level acceptance entry point (AC-001) is
+> `bash scripts/agy-support-acceptance.sh`; the live end-to-end arm it runs is
 > `bash tests/integration/agy-e2e.sh --cwd <project>` (see
 > [Verification](#verification-end-to-end)).
 
@@ -597,6 +598,45 @@ the MCP client that called it. Operationally:
 
 ### Verification (end-to-end)
 
+#### Goal-level acceptance (AC-001)
+
+`scripts/agy-support-acceptance.sh` is the single reproducible entry point for
+the goal-level acceptance criterion. In a clean checkout it always runs the
+offline arm:
+
+- `go test ./internal/provider/agy/... ./internal/locator/... ./internal/release/... ./cmd/mcp-server/...`
+  (provider/locator/parser, host-default resolution, release and MCP-server
+  consistency);
+- a structural release-consistency reading: the shipped agy plugin manifest
+  version matches `internal/version/release.json`, and the packaged
+  `plugin-src/mcp_config.json` row pins `META_CC_HOST=agy` to the real
+  launcher;
+- `bash tests/scripts/install-agy-mcp.test.sh` (install, byte-identical repeat,
+  upgrade, uninstall, unrelated-config preservation, foreign-entry refusal,
+  malformed JSON, workspace and native-plugin scopes).
+
+```bash
+bash scripts/agy-support-acceptance.sh        # offline arm, exit 0 on success
+```
+
+Setting `META_CC_AGY_LIVE_TEST=1` (or passing `--live`) appends the live arm:
+it delegates to `tests/integration/agy-e2e.sh` with an isolated `$HOME`, a real
+agy session spawn, `initialize` + `tools/list`, the omitted/explicit/all
+provider queries, a real conversation read and an uninstall check.
+
+```bash
+META_CC_AGY_LIVE_TEST=1 bash scripts/agy-support-acceptance.sh --cwd /path/to/project
+# pin a specific authorized conversation for the tool-call read:
+META_CC_AGY_LIVE_TEST=1 bash scripts/agy-support-acceptance.sh --cwd /path/to/project --session <conversation-id>
+```
+
+The live arm prints structured assertions (session id, tool name,
+`tool_result` status) and never message bodies. Exit codes: `0` pass, `1`
+usage, `2` a prerequisite (Go, Node, agy, a login token, or the `--cwd`) is
+missing, `5` an assertion failed.
+
+#### `tests/integration/agy-e2e.sh` directly
+
 `tests/integration/agy-e2e.sh` is the live acceptance script. It builds the MCP
 server, installs the managed row into an **isolated `$HOME`** (preserving an
 unrelated server and an unknown top-level key), starts a real agy session so agy
@@ -623,11 +663,12 @@ conversation, spawns the configured MCP servers, and runs `tools/list`, which is
 what the transport arm asserts. The read-only queries run over the same
 configured row and therefore do not depend on a billable model turn.
 
-Keep it paired with the offline checks:
+Keep it paired with the offline checks; the acceptance script already runs both
+arms in one command:
 
 ```bash
-bash tests/scripts/install-agy-mcp.test.sh
-go test ./internal/provider/agy/... ./internal/locator/... ./cmd/mcp-server/... ./internal/release/...
+bash scripts/agy-support-acceptance.sh                       # offline
+META_CC_AGY_LIVE_TEST=1 bash scripts/agy-support-acceptance.sh --cwd /path/to/project
 ```
 
 ### Reproducing the agy probes

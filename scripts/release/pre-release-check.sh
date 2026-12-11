@@ -389,6 +389,16 @@ else
     check_result "agy installer/verifier tests (offline)" "fail" "Run: bash tests/scripts/install-agy-mcp.test.sh for details"
 fi
 
+# Check 8.6: the goal-level acceptance entry point (AC-001) exists and parses.
+# The offline arm itself is covered by 8.4/8.5 and the short test suite above;
+# this check exists so the AC-001 entry point can never silently go missing.
+AGY_ACCEPTANCE="scripts/agy-support-acceptance.sh"
+if [ -f "$AGY_ACCEPTANCE" ] && [ -x "$AGY_ACCEPTANCE" ] && bash -n "$AGY_ACCEPTANCE" 2>/dev/null; then
+    check_result "agy goal-level acceptance entry point present ($AGY_ACCEPTANCE)" "pass"
+else
+    check_result "agy goal-level acceptance entry point present ($AGY_ACCEPTANCE)" "fail" "Missing, non-executable, or unparsable: $AGY_ACCEPTANCE (AC-001 runs it)"
+fi
+
 echo ""
 
 # ==================================================================
