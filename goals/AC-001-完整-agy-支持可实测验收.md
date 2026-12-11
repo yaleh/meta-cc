@@ -1,7 +1,7 @@
 ---
 id: AC-001
 title: 完整 agy 支持可实测验收
-status: achieved
+status: active
 kind: criterion
 goal: GOAL-001
 criterion: bash scripts/agy-support-acceptance.sh
@@ -21,8 +21,13 @@ statusLog:
     to: achieved
     actor: worker:gap-agy-support-acceptance-script
     reason: offline arm exit 0 + live arm exit 0 (14 assertions); goal gate pass
+  - at: 2026-12-11T15:14:30.122Z
+    from: achieved
+    to: active
+    actor: goal-driver
+    reason: "triage: activate"
 fidelity:
-  verdict: not-evaluated
-  reason: no judge configured
-  at: 2026-12-11T15:11:59.983Z
+  verdict: faithful
+  reason: "fidelity judge: faithful"
+  at: 2026-12-11T15:14:30.122Z
 ---
