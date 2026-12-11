@@ -120,6 +120,7 @@ if [ -z "$NON_INTERACTIVE" ]; then
     echo "  - .claude-plugin/marketplace.json: $CURRENT → $NEW_VERSION"
     echo "  - plugin-src/.claude-plugin/marketplace.json: $CURRENT → $NEW_VERSION"
     echo "  - plugin-src/.codex-plugin/plugin.json: $CURRENT → $NEW_VERSION"
+    echo "  - plugin-src/.antigravity-plugin/plugin.json: $CURRENT → $NEW_VERSION"
     echo "  - internal/version/release.json: $CURRENT → $NEW_VERSION (embedded MCP server version)"
     echo ""
     echo "Press Enter to continue, or Ctrl+C to abort..."
@@ -152,6 +153,15 @@ jq --arg ver "$NEW_VERSION" '.version = $ver' plugin-src/.codex-plugin/plugin.js
 mv plugin-src/.codex-plugin/plugin.json.tmp plugin-src/.codex-plugin/plugin.json
 echo "✓ plugin-src/.codex-plugin/plugin.json updated to $NEW_VERSION"
 
+# Update plugin-src/.antigravity-plugin/plugin.json version
+# (the agy plugin manager reads its version from THIS manifest; the release
+# consistency test and pre-release-check bind it to internal/version/release.json
+# like every other shipped surface, so it must be bumped in the same step)
+echo "Updating plugin-src/.antigravity-plugin/plugin.json..."
+jq --arg ver "$NEW_VERSION" '.version = $ver' plugin-src/.antigravity-plugin/plugin.json > plugin-src/.antigravity-plugin/plugin.json.tmp
+mv plugin-src/.antigravity-plugin/plugin.json.tmp plugin-src/.antigravity-plugin/plugin.json
+echo "✓ plugin-src/.antigravity-plugin/plugin.json updated to $NEW_VERSION"
+
 # Update internal/version/release.json — the embedded MCP server version
 # (see internal/version/version.go and internal/release for the offline
 # consistency checks that keep this in sync with every manifest above).
@@ -165,7 +175,7 @@ echo ""
 # Skipped in --non-interactive mode: release.sh owns the release commit
 if [ -z "$NON_INTERACTIVE" ]; then
     echo "Committing version bump..."
-    git add plugin-src/.claude-plugin/plugin.json .claude-plugin/marketplace.json plugin-src/.claude-plugin/marketplace.json plugin-src/.codex-plugin/plugin.json internal/version/release.json
+    git add plugin-src/.claude-plugin/plugin.json .claude-plugin/marketplace.json plugin-src/.claude-plugin/marketplace.json plugin-src/.codex-plugin/plugin.json plugin-src/.antigravity-plugin/plugin.json internal/version/release.json
     git commit -m "chore: bump plugin version to $NEW_VERSION
 
 Updated plugin.json and marketplace.json version.

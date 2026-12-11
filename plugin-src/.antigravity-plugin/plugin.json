@@ -1,6 +1,6 @@
 {
   "name": "meta-cc",
-  "version": "3.9.0",
+  "version": "3.10.0",
   "description": "Meta-Cognition tools for Google Antigravity (agy): session history analysis, workflow optimization, and prompt library skills. Registers the meta-cc stdio MCP server with META_CC_HOST=agy.",
   "author": {
     "name": "Yale Huang",
