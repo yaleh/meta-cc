@@ -62,6 +62,11 @@ with the provider's working directory (the MCP server's cwd, or an explicit
 `working_dir`/`cwd`). A session with **unknown** workspace is kept rather than
 guessed at; a session recorded for a different project is excluded.
 
+Listing stays metadata-first: summaries rows are not parsed for turn content.
+The only transcript access a listing makes is the bounded head scan that
+resolves the reported model (see "Model and token usage"); token totals are
+materialized only for an exact `GetSession` lookup.
+
 ## Transcript mapping
 
 Each JSONL line becomes a normalized `Item`:
@@ -69,7 +74,7 @@ Each JSONL line becomes a normalized `Item`:
 | agy `type` | Normalized |
 |---|---|
 | `USER_INPUT` | user message |
-| `PLANNER_RESPONSE` | assistant message; `thinking` → thinking content; `tool_calls` → tool-call items (`{name, args}`) |
+| `PLANNER_RESPONSE` | assistant message; `thinking` → thinking content; `tool_calls` → tool-call items (`{name, args}`); `model`/`input_tokens`/`cache_read_tokens`/`output_tokens` → the turn's model and token usage (see below) |
 | `GENERIC` | tool result when it answers a `PLANNER_RESPONSE` tool call (linked by tool-call id); otherwise passenger/generic content |
 | `SYSTEM_MESSAGE` | system message |
 | `ERROR_MESSAGE` | error item |
@@ -79,7 +84,10 @@ Tool arguments that are JSON strings stay quoted (`"\"pwd\""`) in the raw
 transcript; the parser decodes the JSON value when it is a quoted string.
 `truncated_fields` means "read the same `step_index` from
 `transcript_full.jsonl`"; a missing full line is a diagnostic, not silently
-empty content. Malformed JSON fails closed with a line-numbered error.
+empty content. Malformed JSON fails closed with a line-numbered error, as does
+a documented field carrying the wrong JSON type (e.g. `"input_tokens":
+"15200"`): the diagnostic names the field and line rather than coercing the
+value to zero.
 
 Observed line shapes (synthetic, authorized sample):
 
@@ -88,6 +96,42 @@ Observed line shapes (synthetic, authorized sample):
 {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"…","model":"…","input_tokens":0,"cache_read_tokens":0,"output_tokens":0,"tool_calls":[{"name":"call_mcp_tool","args":{"Arguments":"{\"limit\":2}","ServerName":"\"quay\"","ToolName":"\"task_list\""}}]}
 {"step_index":2,"source":"MODEL","type":"GENERIC","status":"CANCELED","created_at":"…","content":"…"}
 ```
+
+## Model and token usage
+
+`PLANNER_RESPONSE` carries the model that produced the step and three token
+counters. They project onto the canonical model like this:
+
+| Transcript field | Canonical |
+|---|---|
+| `model` (first non-empty over the session) | `Session.Model` |
+| `input_tokens` | `Turn.TokenUsage.InputTokens` (summed per turn) |
+| `output_tokens` | `Turn.TokenUsage.OutputTokens` (summed per turn) |
+| `cache_read_tokens` | `Turn.TokenUsage.CacheTokens` (summed per turn) |
+
+A missing field is a zero value — "the source did not report it", never an
+error. A turn accumulates every `PLANNER_RESPONSE` that lands in it (a tool-call
+step followed by a final answer is one turn with the sum of both).
+
+`Session.Model` is populated by a bounded head scan of the transcript, because
+the summaries table has no model column; the scan is capped at 64 lines /
+256 KiB so a listing stays metadata-first even for a huge transcript.
+
+The session-level cumulative total (`Session.TokenUsage`) is materialized when
+one session is resolved through `GetSession` (e.g. `query_sessions` with
+`session_id`, or the exact-session query fast path): it sums the loaded turns'
+usage, and `query_sessions` emits it as `input_tokens`/`output_tokens`/
+`cache_tokens` for an agy entry. A plain listing does not sum transcripts, so
+its session entries carry `model` but no token totals.
+
+These values are what `query_session_signals(type="tokens", provider="agy")`
+returns. Non-Claude providers are first projected onto the canonical record
+shape, so each assistant record carries
+`{type:"assistant", message:{model, usage:{input_tokens, output_tokens,
+cache_tokens, …}}}` — the individual `PLANNER_RESPONSE` line never reaches the
+query filter. Verified against session `802b30f6-831b-4f2e-be52-637a5453ed65`,
+whose planner step reports `model="gpt-6.1-sol"`, `input_tokens=15200`,
+`cache_read_tokens=0`, `output_tokens=34`.
 
 ## Privacy
 

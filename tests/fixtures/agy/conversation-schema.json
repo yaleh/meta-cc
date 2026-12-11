@@ -127,7 +127,11 @@
       "thinking",
       "tool_calls",
       "error",
-      "truncated_fields"
+      "truncated_fields",
+      "model",
+      "input_tokens",
+      "cache_read_tokens",
+      "output_tokens"
     ],
     "documentedToolCallShape": {
       "container": "tool_calls",

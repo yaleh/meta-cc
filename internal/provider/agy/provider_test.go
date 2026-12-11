@@ -18,6 +18,7 @@ import (
 	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/conversation"
 	"github.com/yaleh/meta-cc/internal/provider"
+	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
 	"github.com/yaleh/meta-cc/internal/provider/selection"
 	"github.com/yaleh/meta-cc/internal/testutil"
 )
@@ -462,6 +463,207 @@ func TestProviderReadsAuthorizedSample(t *testing.T) {
 	}
 	if len(turns[0].Items) != 1 || turns[0].Items[0].Kind != conversation.ItemKindUserMessage {
 		t.Fatalf("sample items = %#v, want one unified user-message item", turns[0].Items)
+	}
+}
+
+// tokenTranscript exercises the model/token projection: one turn with two
+// PLANNER_RESPONSE steps (usage must sum), then a second turn with its own
+// usage. Every step reports the same model.
+func tokenTranscript() string {
+	return strings.Join([]string{
+		`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T15:00:00Z","content":"first"}`,
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T15:00:01Z","content":"a","model":"gpt-6.1-sol","input_tokens":100,"cache_read_tokens":10,"output_tokens":5}`,
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T15:00:02Z","content":"b","model":"gpt-6.1-sol","input_tokens":50,"cache_read_tokens":0,"output_tokens":2}`,
+		`{"step_index":3,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T15:00:03Z","content":"second"}`,
+		`{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T15:00:04Z","content":"c","model":"gpt-6.1-sol","input_tokens":7,"cache_read_tokens":1,"output_tokens":1}`,
+	}, "\n") + "\n"
+}
+
+// TestLoadTurnsParsesModelAndTokenUsage covers AC "agy PLANNER_RESPONSE
+// model/input_tokens/cache_read_tokens/output_tokens are parsed into
+// Turn.TokenUsage and Session.Model": the per-turn counters accumulate across
+// multiple planner steps, cache_read_tokens maps to CacheTokens, and the
+// session carries the first reported model.
+func TestLoadTurnsParsesModelAndTokenUsage(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "sess-tokens", tokenTranscript())
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	turns, err := p.LoadTurns(context.Background(), "sess-tokens")
+	if err != nil {
+		t.Fatalf("LoadTurns(): %v", err)
+	}
+	if len(turns) != 2 {
+		t.Fatalf("turns = %d, want 2", len(turns))
+	}
+	if got, want := turns[0].TokenUsage, (conversation.TokenUsage{InputTokens: 150, OutputTokens: 7, CacheTokens: 10}); got != want {
+		t.Errorf("turn 0 usage = %+v, want %+v", got, want)
+	}
+	if got, want := turns[1].TokenUsage, (conversation.TokenUsage{InputTokens: 7, OutputTokens: 1, CacheTokens: 1}); got != want {
+		t.Errorf("turn 1 usage = %+v, want %+v", got, want)
+	}
+
+	session, err := p.GetSession(context.Background(), "sess-tokens")
+	if err != nil {
+		t.Fatalf("GetSession(): %v", err)
+	}
+	if session.Model != "gpt-6.1-sol" {
+		t.Errorf("Session.Model = %q, want gpt-6.1-sol", session.Model)
+	}
+	if got, want := session.TokenUsage, (conversation.TokenUsage{InputTokens: 157, OutputTokens: 8, CacheTokens: 11}); got != want {
+		t.Errorf("session usage = %+v, want %+v", got, want)
+	}
+
+	// ListSessions must resolve the model too (the summaries table has no
+	// model column, so this exercises the bounded transcript head scan).
+	listed, err := p.ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions(): %v", err)
+	}
+	if len(listed) != 1 || listed[0].Model != "gpt-6.1-sol" {
+		t.Fatalf("ListSessions() = %#v, want one session with model gpt-6.1-sol", listed)
+	}
+}
+
+// TestNormalizeEmitsTokenSignalShape proves the tokens signal can see agy
+// usage: after the provider fills Turn.TokenUsage/Session.Model, the shared
+// normalized-record projection (the layer query_session_signals(type=tokens)
+// filters with `.type == "assistant" and .message has usage`) carries the
+// readable model and counters.
+func TestNormalizeEmitsTokenSignalShape(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "sess-signal", tokenTranscript())
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	session, err := p.GetSession(context.Background(), "sess-signal")
+	if err != nil {
+		t.Fatalf("GetSession(): %v", err)
+	}
+	turns, err := p.LoadTurns(context.Background(), "sess-signal")
+	if err != nil {
+		t.Fatalf("LoadTurns(): %v", err)
+	}
+
+	var assistant int
+	for _, record := range providerrecords.Normalize(session, turns) {
+		if record["type"] != "assistant" {
+			continue
+		}
+		assistant++
+		message, _ := record["message"].(map[string]interface{})
+		if message["model"] != "gpt-6.1-sol" {
+			t.Errorf("assistant message.model = %v, want gpt-6.1-sol", message["model"])
+		}
+		usage, ok := message["usage"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("assistant record has no message.usage: %#v", record)
+		}
+		if usage["input_tokens"] != 150 && usage["input_tokens"] != 7 {
+			t.Errorf("message.usage.input_tokens = %v, want a per-turn count", usage["input_tokens"])
+		}
+		if _, ok := usage["cache_tokens"]; !ok {
+			t.Errorf("message.usage is missing cache_tokens: %#v", usage)
+		}
+	}
+	if assistant != 2 {
+		t.Fatalf("normalized assistant records = %d, want one per turn (2)", assistant)
+	}
+}
+
+// TestLoadTurnsMissingUsageIsZero covers AC "missing usage fields yield zero
+// values without an error".
+func TestLoadTurnsMissingUsageIsZero(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "sess-nousage", strings.Join([]string{
+		`{"step_index":0,"type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T15:00:00Z","content":"hi"}`,
+		`{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T15:00:01Z","content":"hello"}`,
+	}, "\n"))
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	turns, err := p.LoadTurns(context.Background(), "sess-nousage")
+	if err != nil {
+		t.Fatalf("LoadTurns(): %v", err)
+	}
+	if turns[0].TokenUsage.HasAny() {
+		t.Fatalf("turn usage = %+v, want the zero value", turns[0].TokenUsage)
+	}
+	if turns[0].TokenUsage != (conversation.TokenUsage{}) {
+		t.Fatalf("turn usage = %+v, want the zero value", turns[0].TokenUsage)
+	}
+
+	session, err := p.GetSession(context.Background(), "sess-nousage")
+	if err != nil {
+		t.Fatalf("GetSession(): %v", err)
+	}
+	if session.Model != "" || session.TokenUsage.HasAny() {
+		t.Fatalf("session metadata = model %q usage %+v, want zero values", session.Model, session.TokenUsage)
+	}
+}
+
+// TestLoadTurnsNonNumericTokenFailsClosed covers AC "non-numeric/corrupt
+// records fail closed with a line-numbered diagnostic": the value is not
+// coerced to zero. GetSession stays tolerant (metadata lookup) and leaves the
+// token total unset rather than reporting a partial one.
+func TestLoadTurnsNonNumericTokenFailsClosed(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "sess-badtoken", strings.Join([]string{
+		`{"step_index":0,"type":"USER_INPUT","status":"DONE","created_at":"2026-12-10T15:00:00Z","content":"hi"}`,
+		`{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T15:00:01Z","content":"hello","model":"gpt-6.1-sol","input_tokens":"15200","output_tokens":3}`,
+	}, "\n"))
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	_, err := p.LoadTurns(context.Background(), "sess-badtoken")
+	if err == nil {
+		t.Fatal("LoadTurns() accepted a non-numeric input_tokens value")
+	}
+	for _, want := range []string{"line 2", "input_tokens", "invalid"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %q, want it to mention %q", err, want)
+		}
+	}
+
+	session, err := p.GetSession(context.Background(), "sess-badtoken")
+	if err != nil {
+		t.Fatalf("GetSession() must stay tolerant of a damaged transcript: %v", err)
+	}
+	if session.TokenUsage.HasAny() {
+		t.Fatalf("tolerant GetSession reported a partial usage: %+v", session.TokenUsage)
+	}
+	if session.Model != "gpt-6.1-sol" {
+		t.Errorf("Session.Model = %q, want the model readable without the token parse", session.Model)
+	}
+}
+
+// TestFixtureSessionBasicCarriesTokenUsage ties the committed fixture to the
+// parser: the PLANNER_RESPONSE steps carry model/input_tokens/
+// cache_read_tokens/output_tokens, and both the per-turn and session-level
+// readings are derived from them.
+func TestFixtureSessionBasicCarriesTokenUsage(t *testing.T) {
+	root := t.TempDir()
+	const id = "fixture-basic-tokens"
+	installAgyFixture(t, root, id, "session-basic.jsonl")
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	turns, err := p.LoadTurns(context.Background(), id)
+	if err != nil {
+		t.Fatalf("LoadTurns(): %v", err)
+	}
+	if got, want := turns[0].TokenUsage, (conversation.TokenUsage{InputTokens: 15200, OutputTokens: 34, CacheTokens: 0}); got != want {
+		t.Errorf("turn 0 usage = %+v, want %+v", got, want)
+	}
+	if got, want := turns[1].TokenUsage, (conversation.TokenUsage{InputTokens: 800, OutputTokens: 5, CacheTokens: 128}); got != want {
+		t.Errorf("turn 1 usage = %+v, want %+v", got, want)
+	}
+
+	session, err := p.GetSession(context.Background(), id)
+	if err != nil {
+		t.Fatalf("GetSession(): %v", err)
+	}
+	if session.Model != "gpt-6.1-sol" {
+		t.Errorf("Session.Model = %q, want gpt-6.1-sol", session.Model)
+	}
+	if got, want := session.TokenUsage, (conversation.TokenUsage{InputTokens: 16000, OutputTokens: 39, CacheTokens: 128}); got != want {
+		t.Errorf("session usage = %+v, want %+v", got, want)
 	}
 }
 

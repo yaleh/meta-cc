@@ -57,5 +57,18 @@ func SessionToEntry(s conversation.Session) map[string]interface{} {
 			entry["aggregate_source"] = s.TokenUsage.AggregateSource
 		}
 	}
+	// agy's Session.TokenUsage is a true cumulative total over the session's
+	// PLANNER_RESPONSE steps (internal/provider/agy/provider.go
+	// enrichSession), so the precise per-category counts are safe to emit at
+	// the session level. It is emitted only for agy: Claude's Session.TokenUsage
+	// is the last message's snapshot, not a total, so relabelling it here would
+	// overstate a session's usage.
+	if s.Provider == conversation.ProviderAgy && s.TokenUsage.HasAny() {
+		entry["input_tokens"] = s.TokenUsage.InputTokens
+		entry["output_tokens"] = s.TokenUsage.OutputTokens
+		if s.TokenUsage.CacheTokens != 0 {
+			entry["cache_tokens"] = s.TokenUsage.CacheTokens
+		}
+	}
 	return entry
 }

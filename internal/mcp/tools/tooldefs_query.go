@@ -102,7 +102,7 @@ func queryToolDefinitions() []Tool {
 			map[string]Property{
 				"type": {
 					Type:        "string",
-					Description: "Signal type: 'errors' (tool execution errors), 'tokens' (assistant token usage: message.usage carries input_tokens, output_tokens, cache_tokens, and reasoning_output_tokens when the source reports it — Codex reasoning tokens; see docs/reference/jsonl-schema.md 'Token Usage Model'), 'system_errors' (API errors), 'timestamps' (all timestamped entries), or 'tool_stats' (assistant tool calls)",
+					Description: "Signal type: 'errors' (tool execution errors), 'tokens' (assistant token usage: message.usage carries input_tokens, output_tokens, cache_tokens, and reasoning_output_tokens when the source reports it — Codex reasoning tokens; see docs/reference/jsonl-schema.md 'Token Usage Model'), 'system_errors' (API errors), 'timestamps' (all timestamped entries), or 'tool_stats' (assistant tool calls). For provider='agy', a PLANNER_RESPONSE step's model/input_tokens/cache_read_tokens/output_tokens are normalized into the same message.model/message.usage shape (cache_read_tokens → cache_tokens), so 'tokens' returns agy usage without a provider-specific filter.",
 				},
 				"tool": {
 					Type:        "string",

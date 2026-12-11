@@ -219,6 +219,17 @@ func dispatchIndexedQuery(e dispatch.Dispatcher, scope string, args map[string]i
 }
 
 // HandleQueryTokenUsage implements query_session_signals(type="tokens").
+//
+// The selector is intentionally provider-neutral even though it looks
+// Claude-shaped. Claude's transcript records already carry
+// {type:"assistant", message:{usage}}; every non-Claude provider (Codex,
+// agy) is first projected through providerrecords.Normalize onto that same
+// canonical record shape — including a per-turn message.usage built from the
+// canonical Turn.TokenUsage and message.model from Session.Model. A raw agy
+// PLANNER_RESPONSE line never reaches this filter, so the fix for "agy tokens
+// are always empty" belongs in the provider (parse model/input_tokens/
+// cache_read_tokens/output_tokens into Turn.TokenUsage + Session.Model), not in
+// a second jq branch keyed on provider.
 func HandleQueryTokenUsage(e dispatch.Dispatcher, scope string, args map[string]interface{}) (mcquery.QueryResult, error) {
 	jqFilter := `select(.type == "assistant" and has("message")) | select(.message | has("usage"))`
 	return dispatchSimpleQuery(e, scope, args, jqFilter)

@@ -43,11 +43,16 @@ records), never only by a fixture-only reader.
   the `official-bundled-doc` field and type vocabulary pinned in
   `conversation-schema.json` (`transcript.documentedFields`,
   `transcript.documentedTypes`, `transcript.documentedToolCallShape`). They are
-  **not** captured wire samples: no live `PLANNER_RESPONSE`/`GENERIC` line was
-  observed (the account quota returned `RESOURCE_EXHAUSTED (429)`), so these
-  files exercise the documented semantics only and must not be cited as a
-  measurement of the literal line shape. The one captured real line remains
-  `transcript-user-input-sample.jsonl`.
+  **not** captured wire samples: at authoring time no live
+  `PLANNER_RESPONSE`/`GENERIC` line was observed because the account quota
+  returned `RESOURCE_EXHAUSTED (429)`, so these files exercise the documented
+  semantics only and must not be cited as a measurement of the literal line
+  shape. The one captured real line remains
+  `transcript-user-input-sample.jsonl`. (A live `PLANNER_RESPONSE` was later
+  observed on 2026-12-11, including its model/token fields; the measured values
+  are recorded in
+  [`docs/reference/agy-history-model.md`](../../../docs/reference/agy-history-model.md#model-and-token-usage)
+  and are not committed here.)
 - **Authorization status:** the user authorized full Google Antigravity (`agy`)
   support (GOAL-001). The prompt text, tool names, paths, and timestamps in
   these files were authored here. No pre-existing user conversation was read or
@@ -70,10 +75,12 @@ records), never only by a fixture-only reader.
   text and `GENERIC` tool output; `thinking` becomes a reasoning item;
   `tool_calls[].name`/`tool_calls[].args` become the canonical tool call
   (args may be JSON-quoted, as exercised in `session-tools.jsonl`); `error`
-  carries the failed-step diagnostic. Fields the contract does not document
-  are omitted rather than invented; both files deliberately omit optional
-  fields (`tool_calls`, `error`, `truncated_fields`) where the record type does
-  not need them.
+  carries the failed-step diagnostic; `model` sets `Session.Model` (first
+  non-empty value) and `input_tokens`/`cache_read_tokens`/`output_tokens` are
+  summed into the turn's canonical `TokenUsage`. Fields the contract does not
+  document are omitted rather than invented; both files deliberately omit
+  optional fields (`tool_calls`, `error`, `truncated_fields`) where the record
+  type does not need them.
 
 ## Field evidence
 
@@ -95,6 +102,10 @@ Every field the parser may consume must have an evidence source. Vocabulary:
 | `tool_calls` | `official-bundled-doc` | `PLANNER_RESPONSE` field: array of `{name, args}`; string argument values may be JSON-quoted. No sample captured. |
 | `error` | `official-bundled-doc` | Error text of a failed step; no sample captured. |
 | `truncated_fields` | `official-bundled-doc` | When present, read the same line from `transcript_full.jsonl`. |
+| `model` | `official-bundled-doc`, `authorized-sample` | `PLANNER_RESPONSE` field naming the model for the step; live value measured 2026-12-11 (recorded in the history-model reference, not committed here). |
+| `input_tokens` | `official-bundled-doc`, `authorized-sample` | `PLANNER_RESPONSE` input-token count; summed into the turn's `TokenUsage.InputTokens`. A non-numeric value fails closed with a line-numbered diagnostic. |
+| `cache_read_tokens` | `official-bundled-doc`, `authorized-sample` | `PLANNER_RESPONSE` cached-input count; maps to `TokenUsage.CacheTokens`. |
+| `output_tokens` | `official-bundled-doc`, `authorized-sample` | `PLANNER_RESPONSE` output-token count; summed into the turn's `TokenUsage.OutputTokens`. |
 
 Storage fields and observed enum numbers are recorded in
 `conversation-schema.json` and verified against the live store by
@@ -103,9 +114,12 @@ Storage fields and observed enum numbers are recorded in
 ## Unknowns (do not fabricate)
 
 - The literal `PLANNER_RESPONSE` and `GENERIC` transcript line shape was not
-  observed: every model turn was blocked by
+  observed at authoring time: every model turn was blocked by
   `RESOURCE_EXHAUSTED (429)` with a reported reset at
-  **2026-12-13T23:25:37Z**.
+  **2026-12-13T23:25:37Z**. A `PLANNER_RESPONSE` was later observed on
+  2026-12-11 (its model/token fields are measured in the history-model
+  reference above); the synthetic fixtures remain authored records, not wire
+  samples, and `GENERIC` is still authored.
 - SQLite BLOB payloads are protobuf; field names and encoding are undocumented.
   Use the transcript JSONL rather than guessing protobuf field numbers.
 - `tools/call` invocation **by agy's model** was not observed for the same quota

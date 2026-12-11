@@ -91,11 +91,14 @@ func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, er
 	return sessions, err
 }
 
-// ListSessionsFiltered lists agy sessions without loading any transcript
-// content. Metadata comes from the summaries database when it is present and
+// ListSessionsFiltered lists agy sessions without loading transcript content
+// into turns. Metadata comes from the summaries database when it is present and
 // at the supported version; conversation/transcript-only sessions are
 // enumerated from disk so a store whose summaries table is stale does not
-// hide a real session.
+// hide a real session. The one transcript access a listing makes is a bounded
+// head scan for the reported model (see enrichSessionModels); the session-level
+// token total is materialized only when a single session is resolved through
+// GetSession.
 func (p *Provider) ListSessionsFiltered(ctx context.Context, filter conversation.SessionFilter) ([]conversation.Session, []string, error) {
 	if p.locator == nil || p.locator.Root() == "" {
 		return nil, nil, fmt.Errorf("agy locator has no root: set %s or ensure $HOME is available", agy.AgyRootEnv)
@@ -136,6 +139,13 @@ func (p *Provider) ListSessionsFiltered(ctx context.Context, filter conversation
 	}
 
 	sessions = p.filterByProject(sessions)
+	// The model is only recorded in the transcript (the summaries table has
+	// no model column), so a listing cannot answer "which model?" without
+	// touching a transcript. The probe is deliberately bounded — a short
+	// head scan, not a content read — which keeps the listing metadata-first
+	// even for a very large transcript. Model-based filtering therefore sees
+	// the enriched value below.
+	p.enrichSessionModels(sessions)
 	sessions = conversation.ApplyFilter(sessions, filter)
 	conversation.SortSessionsDeterministic(sessions)
 	return sessions, warnings, nil
@@ -171,6 +181,7 @@ func (p *Provider) GetSession(ctx context.Context, sessionID string) (conversati
 			return conversation.Session{}, err
 		}
 		if found {
+			p.enrichSession(ctx, &session)
 			return session, nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -178,9 +189,118 @@ func (p *Provider) GetSession(ctx context.Context, sessionID string) (conversati
 	}
 
 	if session, ok := p.sessionFromFiles(sessionID); ok {
+		p.enrichSession(ctx, &session)
 		return session, nil
 	}
 	return conversation.Session{}, fmt.Errorf("%w: %q under %s", ErrSessionNotFound, sessionID, p.locator.Root())
+}
+
+// enrichSession fills the two metadata fields that live only in the
+// transcript: the model (first non-empty model reported by a planner step) and
+// the session-level cumulative token usage.
+//
+// It is deliberately best-effort. GetSession answers "does this session
+// exist / what is its metadata"; a damaged transcript must not turn a metadata
+// lookup into an error, and a caller that asks for the turns gets the
+// line-numbered fail-closed diagnostic from LoadTurns instead. When the
+// transcript cannot be read in full, the session is returned without a token
+// total rather than with a partially-summed one.
+func (p *Provider) enrichSession(ctx context.Context, session *conversation.Session) {
+	if session.Model == "" {
+		session.Model = p.sessionModel(session.ID)
+	}
+	turns, err := p.LoadTurns(ctx, session.ID)
+	if err != nil {
+		return
+	}
+	var usage conversation.TokenUsage
+	for _, turn := range turns {
+		usage.InputTokens += turn.TokenUsage.InputTokens
+		usage.OutputTokens += turn.TokenUsage.OutputTokens
+		usage.CacheTokens += turn.TokenUsage.CacheTokens
+	}
+	if usage.HasAny() {
+		session.TokenUsage = usage
+	}
+}
+
+// enrichSessionModels sets the reported model on every session that does not
+// already carry one. Sessions without a readable transcript keep the zero
+// value: like every other listing field, an absent model means "unknown", not
+// an error.
+func (p *Provider) enrichSessionModels(sessions []conversation.Session) {
+	for i := range sessions {
+		if sessions[i].Model != "" {
+			continue
+		}
+		sessions[i].Model = p.sessionModel(sessions[i].ID)
+	}
+}
+
+const (
+	// modelScanMaxLines / modelScanMaxBytes bound the listing-time model
+	// probe. The contract puts the model on the PLANNER_RESPONSE step that
+	// follows the user input, so the first few lines carry it. The bounds
+	// exist so one pathological transcript (e.g. a multi-megabyte user
+	// prompt on line 1) cannot turn a metadata listing into a full content
+	// read; giving up past the bound leaves the model unknown rather than
+	// guessing.
+	modelScanMaxLines = 64
+	modelScanMaxBytes = 256 << 10
+)
+
+// sessionModel resolves the first non-empty model reported by the session's
+// transcript. The compact transcript is authoritative; the full transcript is
+// consulted only when the compact file is missing or reports no model, since a
+// truncated line may be the one carrying the model.
+func (p *Provider) sessionModel(sessionID string) string {
+	if path, err := p.locator.TranscriptPath(sessionID); err == nil {
+		if model := firstTranscriptModel(path); model != "" {
+			return model
+		}
+	}
+	if path, err := p.locator.TranscriptFullPath(sessionID); err == nil && path != "" {
+		return firstTranscriptModel(path)
+	}
+	return ""
+}
+
+// firstTranscriptModel scans at most modelScanMaxLines lines / modelScanMaxBytes
+// bytes for the first non-empty model value. It is tolerant by design: an
+// unreadable file, a malformed line, or a line whose model field is not a
+// string simply does not contribute a model (the strict, fail-closed parse
+// lives in readTranscriptLines).
+func firstTranscriptModel(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+
+	reader := bufio.NewReader(io.LimitReader(f, modelScanMaxBytes))
+	for line := 0; line < modelScanMaxLines; line++ {
+		raw, readErr := reader.ReadBytes('\n')
+		if len(raw) > 0 {
+			trimmed := strings.TrimSpace(string(raw))
+			if trimmed != "" {
+				// A dedicated mini-struct keeps the model probe independent
+				// of the token counters: a corrupt token value must not hide
+				// the model from a metadata listing.
+				var probe struct {
+					Model string `json:"model"`
+				}
+				if err := json.Unmarshal([]byte(trimmed), &probe); err == nil {
+					if model := strings.TrimSpace(probe.Model); model != "" {
+						return model
+					}
+				}
+			}
+		}
+		if readErr != nil {
+			return ""
+		}
+	}
+	return ""
 }
 
 // sessionFromFiles builds best-effort metadata for a conversation that has no
@@ -424,6 +544,13 @@ func parseAgyTime(value string) time.Time {
 // transcriptRecord is the contract-documented transcript line. Only the
 // fields listed in tests/fixtures/agy/README.md are consumed; anything else
 // on the line is not guessed at.
+//
+// Model and the three token counters are reported on PLANNER_RESPONSE steps
+// (docs/reference/agy-history-model.md "Model and token usage"). They are
+// plain ints so a non-numeric value fails json.Unmarshal and is reported by
+// readTranscriptLines as a line-numbered diagnostic instead of being coerced
+// to zero; an absent field stays its zero value, which is the documented
+// "source did not report it" reading.
 type transcriptRecord struct {
 	StepIndex       int              `json:"step_index"`
 	Source          string           `json:"source"`
@@ -435,6 +562,22 @@ type transcriptRecord struct {
 	ToolCalls       []transcriptCall `json:"tool_calls"`
 	Error           string           `json:"error"`
 	TruncatedFields []string         `json:"truncated_fields"`
+
+	Model           string `json:"model"`
+	InputTokens     int    `json:"input_tokens"`
+	CacheReadTokens int    `json:"cache_read_tokens"`
+	OutputTokens    int    `json:"output_tokens"`
+}
+
+// tokenUsage projects the record's token counters onto the canonical model.
+// cache_read_tokens maps to CacheTokens (cached input reads), per the
+// TokenUsage field semantics in internal/conversation/types.go.
+func (r transcriptRecord) tokenUsage() conversation.TokenUsage {
+	return conversation.TokenUsage{
+		InputTokens:  r.InputTokens,
+		OutputTokens: r.OutputTokens,
+		CacheTokens:  r.CacheReadTokens,
+	}
 }
 
 type transcriptCall struct {
@@ -513,6 +656,14 @@ func readTranscriptLines(path string) ([]transcriptLine, error) {
 			if trimmed != "" {
 				var record transcriptRecord
 				if err := json.Unmarshal(raw, &record); err != nil {
+					// A well-formed JSON line whose typed field carries the
+					// wrong kind of value (e.g. "input_tokens": "15200") is
+					// still a damaged transcript: fail closed with the field
+					// and line number rather than coercing it to zero.
+					var typeErr *json.UnmarshalTypeError
+					if errors.As(err, &typeErr) {
+						return nil, fmt.Errorf("agy transcript %s: line %d: invalid %q value: %w", path, lineNo, typeErr.Field, err)
+					}
 					return nil, fmt.Errorf("agy transcript %s: line %d: malformed JSON record: %w", path, lineNo, err)
 				}
 				if strings.TrimSpace(record.Type) == "" {
@@ -574,6 +725,17 @@ func buildTurns(lines []transcriptLine) []conversation.Turn {
 		case "PLANNER_RESPONSE":
 			if current == nil {
 				open(record.StepIndex, ts)
+			}
+			// A turn can hold several model steps (e.g. a tool call followed
+			// by a final answer), so the turn's usage is the sum of every
+			// PLANNER_RESPONSE that lands in it — matching TokenUsage's
+			// documented "accumulated across the turn's model calls" meaning.
+			// A step that reports no counters contributes nothing, so a
+			// missing field is a zero value, never an error.
+			if usage := record.tokenUsage(); usage.HasAny() {
+				current.TokenUsage.InputTokens += usage.InputTokens
+				current.TokenUsage.OutputTokens += usage.OutputTokens
+				current.TokenUsage.CacheTokens += usage.CacheTokens
 			}
 			if record.Thinking != "" {
 				current.Items = append(current.Items, conversation.Item{
