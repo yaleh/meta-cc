@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-locator-god-package
 title: "architecture-analysis: archguard godPackages flags internal/locator on
   highFanIn (15 distinct internal importers; 11 non-test files, 1399 non-test
   LOC, 7 structs/27 funcs) and the "
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
