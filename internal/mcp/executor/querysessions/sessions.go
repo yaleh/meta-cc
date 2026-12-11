@@ -26,13 +26,23 @@ import (
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
 )
 
-// codexOnlyFilterArgs names the query_sessions arguments that only apply
-// to Codex session metadata (Claude sessions never populate these fields).
-// Using one of these with an explicit/default provider="claude" can never
-// match anything, so it fails closed with an actionable error instead of
-// silently returning zero results (which would look identical to "no
-// sessions matched", masking the real mistake).
-var codexOnlyFilterArgs = []string{"source_kind", "model_provider", "parent_thread_id", "archived", "status", "ancestors_of"}
+// claudeUnsupportedFilterArgs names the query_sessions arguments that Claude
+// sessions can never satisfy: the Claude provider populates none of this
+// metadata. Using one of these with an explicit/default provider="claude" can
+// never match anything, so it fails closed with an actionable error instead of
+// silently returning zero results (which would look identical to "no sessions
+// matched", masking the real mistake).
+var claudeUnsupportedFilterArgs = []string{"source_kind", "model_provider", "parent_thread_id", "archived", "status", "ancestors_of"}
+
+// agyUnsupportedFilterArgs names the arguments agy sessions still cannot
+// carry after the summaries-metadata mapping (internal/provider/agy): the
+// store documents no model-provider column, ancestors_of traverses the Codex
+// provider's lineage only, and source_kind values are validated against the
+// Codex enum (agy's own vocabulary, e.g. USER_EXPLICIT, would be rejected
+// before it reached the provider). The remaining metadata filters
+// (parent_thread_id, archived, status) compare agy's mapped Session fields
+// and are therefore allowed.
+var agyUnsupportedFilterArgs = []string{"source_kind", "model_provider", "ancestors_of"}
 
 // MaxLineageDepth bounds ancestor-chain traversal (see HandleAncestorsOf):
 // a pathological/cyclical parent_thread_id chain must terminate rather than
@@ -73,13 +83,22 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 		return mcquery.QueryResult{}, err
 	}
 
-	if providerName == "claude" || providerName == "agy" {
-		for _, argName := range codexOnlyFilterArgs {
-			if _, set := args[argName]; set {
-				return mcquery.QueryResult{}, fmt.Errorf(
-					"filter %q is only supported for provider=\"codex\" or provider=\"all\" (Claude sessions don't carry this metadata); "+
-						"pass provider explicitly or drop the filter", argName)
-			}
+	var unsupported []string
+	switch providerName {
+	case "claude":
+		unsupported = claudeUnsupportedFilterArgs
+	case "agy":
+		unsupported = agyUnsupportedFilterArgs
+	}
+	for _, argName := range unsupported {
+		if _, set := args[argName]; set {
+			// The "provider=\"codex\" or provider=\"all\"" clause is what the
+			// sibling Claude-arm tests pin; the trailing parenthetical names the
+			// provider that was actually requested so an agy caller is not told
+			// about Claude metadata.
+			return mcquery.QueryResult{}, fmt.Errorf(
+				"filter %q is only supported for provider=\"codex\" or provider=\"all\" (%s sessions don't carry this metadata); "+
+					"pass provider explicitly or drop the filter", argName, providerName)
 		}
 	}
 

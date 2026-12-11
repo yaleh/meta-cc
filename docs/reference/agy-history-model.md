@@ -27,7 +27,7 @@ lives elsewhere.
 
 | Surface | Path (relative to the root) | Role |
 |---|---|---|
-| Session index | `conversation_summaries.db` (SQLite, `search_schema_version = 3`) | Listing metadata: id, title, timestamps, `workspace_uris`, step count |
+| Session index | `conversation_summaries.db` (SQLite, `search_schema_version = 3`) | Listing metadata: id, title, timestamps, `workspace_uris`, run status, source, lineage and nesting columns |
 | Per-conversation store | `conversations/<conversation_id>.db` (SQLite, `PRAGMA user_version = 1`, WAL) | Version identity for the conversation |
 | Transcript | `brain/<conversation_id>/.system_generated/logs/transcript.jsonl` | Normalized message/tool steps |
 | Full transcript | `brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl` | Untruncated lines for steps with `truncated_fields` |
@@ -66,6 +66,48 @@ Listing stays metadata-first: summaries rows are not parsed for turn content.
 The only transcript access a listing makes is the bounded head scan that
 resolves the reported model (see "Model and token usage"); token totals are
 materialized only for an exact `GetSession` lookup.
+
+## Session metadata from the summaries row
+
+The summaries row carries more metadata than the session id/title/timestamp
+projection used previously. The documented columns map onto the canonical
+`Session` like this:
+
+| `conversation_summaries` column | `Session` field | Mapping |
+|---|---|---|
+| `conversation_id` | `ID` | Read as-is after the lexical id check |
+| `title` | `Title` | Read as-is; empty stays empty |
+| `workspace_uris` | `CWD` | First `file://` URI (see "Listing and the project boundary") |
+| `last_modified_time` | `UpdatedAt` | Parsed with the accepted timestamp shapes |
+| `last_user_input_time` | `CreatedAt` | The session's start; falls back to `last_modified_time` when the column is empty, so a store that never populated it keeps the previous behavior |
+| `status` | `Status` | Explicit enum map: `CASCADE_RUN_STATUS_IDLE` → `active`. Any other non-empty value is preserved verbatim (never silently folded into `active`); an empty value stays empty. `Archived` is always `false`: the verified store documents no archive marker |
+| `source` | `SourceKind` | Read as-is; empty → zero value |
+| `parent_conversation_id` | `ParentThreadID`, `Lineage` | Non-empty → the parent id, `lineage=child`, `is_subagent=true`. Empty on a store that has the column → a confirmed `root` (unless nesting says otherwise). A store without the column keeps `Lineage` at its zero (unspecified) value |
+| `nesting_depth` | `IsSubagent` | `> 0` → `true`. With an empty parent id it also makes `Lineage` `unknown` rather than `root` (spawn metadata was not recorded) |
+| `agent_name` | — | Observed empty; read into the row but not projected (no canonical field) |
+| `step_count`, `preview`, `project_id`, `killed`, … | — | Not mapped: no canonical field or no measured semantics yet |
+
+The projection is intersected with the columns that actually exist
+(`PRAGMA table_info(conversation_summaries)`): an older store that predates a
+documented column is still listed, and the corresponding field keeps its zero
+value rather than failing the whole listing or guessing at the data. All values
+are scanned through nullable destinations, so a `NULL` column is also a zero
+value.
+
+Because `IsSubagent` is now populated, the shared filter dimensions work on
+agy metadata the same way they work for Codex: an agy listing can be narrowed
+by `parent_thread_id`, `archived`, `status`, and the new `created_at`/
+`updated_at` readings feed `created_since`/`updated_since`. A provider-level
+listing built with a zero `SessionFilter` excludes subagents; `query_sessions`
+defaults `include_subagents` to `true` (so nested agy conversations appear
+unless it is set to `false`). `query_sessions` still fails closed on
+`source_kind` and `model_provider` for `provider="agy"` — the source vocabulary
+is validated against the Codex enum, and the store documents no model-provider
+column — and `ancestors_of` remains Codex-only (it traverses the Codex
+provider). Because agy documents no archive marker, `archived=false`/
+`status="active"` match every row and `archived=true` matches none. Each
+`query_sessions` entry renders the mapped fields as `status`, `created_at`,
+`updated_at`, `source_kind`, `parent_thread_id`, `lineage` and `is_subagent`.
 
 ## Transcript mapping
 

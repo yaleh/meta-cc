@@ -167,6 +167,275 @@ func TestListSessionsFromSummariesAndProjectBoundary(t *testing.T) {
 	}
 }
 
+// TestSummariesMetadataMapping covers AC "query_sessions {provider:\"agy\"}
+// returns a non-empty, distinct status/created_at and maps parent/nesting when
+// the data is there": the documented summaries columns reach the canonical
+// Session fields, CreatedAt is the last user input time (not a copy of
+// UpdatedAt), and a child conversation carries its parent, lineage and
+// subagent classification. The exact-session path (GetSession) maps the same
+// row shape.
+func TestSummariesMetadataMapping(t *testing.T) {
+	root := t.TempDir()
+	project := t.TempDir()
+	writeSummaries(t, root, supportedSummariesVersion, []map[string]string{
+		{
+			"id":              "conv-root",
+			"title":           "Root session",
+			"workspaces":      `["file://` + project + `"]`,
+			"modified":        "2026-12-10 09:02:30+00:00",
+			"last_user_input": "2026-12-10 09:00:37+00:00",
+			"status":          "CASCADE_RUN_STATUS_IDLE",
+			"source":          "USER_EXPLICIT",
+		},
+		{
+			"id":              "conv-child",
+			"title":           "Child session",
+			"workspaces":      `["file://` + project + `"]`,
+			"modified":        "2026-12-10 09:05:00+00:00",
+			"last_user_input": "2026-12-10 09:04:00+00:00",
+			"status":          "CASCADE_RUN_STATUS_IDLE",
+			"source":          "MODEL",
+			"parent":          "conv-root",
+			"nesting":         "1",
+			"agent":           "researcher",
+		},
+	})
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
+	// IncludeSubagents is explicit: the shared listing contract excludes
+	// subagents by default, and conv-child is now positively classified as one.
+	sessions, _, err := p.ListSessionsFiltered(context.Background(), conversation.SessionFilter{IncludeSubagents: true})
+	if err != nil {
+		t.Fatalf("ListSessionsFiltered(): %v", err)
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("ListSessions() returned %d sessions, want 2: %#v", len(sessions), sessions)
+	}
+	byID := make(map[string]conversation.Session, len(sessions))
+	for _, session := range sessions {
+		byID[session.ID] = session
+	}
+
+	rootSession := byID["conv-root"]
+	if rootSession.Status != "active" {
+		t.Errorf("root Status = %q, want active (CASCADE_RUN_STATUS_IDLE is not an archive marker)", rootSession.Status)
+	}
+	if rootSession.Archived {
+		t.Errorf("root Archived = true, want false: the verified store documents no archive marker")
+	}
+	if rootSession.SourceKind != "USER_EXPLICIT" {
+		t.Errorf("root SourceKind = %q, want USER_EXPLICIT", rootSession.SourceKind)
+	}
+	if got, want := rootSession.CreatedAt.UTC().Format(time.RFC3339), "2026-12-10T09:00:37Z"; got != want {
+		t.Errorf("root CreatedAt = %s, want %s (last_user_input_time)", got, want)
+	}
+	if got, want := rootSession.UpdatedAt.UTC().Format(time.RFC3339), "2026-12-10T09:02:30Z"; got != want {
+		t.Errorf("root UpdatedAt = %s, want %s", got, want)
+	}
+	if rootSession.CreatedAt.Equal(rootSession.UpdatedAt) {
+		t.Error("root CreatedAt == UpdatedAt; last_user_input_time must not be replaced by last_modified_time")
+	}
+	if rootSession.ParentThreadID != "" || rootSession.IsSubagent {
+		t.Errorf("root lineage = parent %q subagent %v, want none", rootSession.ParentThreadID, rootSession.IsSubagent)
+	}
+	if rootSession.Lineage != conversation.LineageStatusRoot {
+		t.Errorf("root Lineage = %q, want %q", rootSession.Lineage, conversation.LineageStatusRoot)
+	}
+
+	child := byID["conv-child"]
+	if child.ParentThreadID != "conv-root" {
+		t.Errorf("child ParentThreadID = %q, want conv-root", child.ParentThreadID)
+	}
+	if child.Lineage != conversation.LineageStatusChild {
+		t.Errorf("child Lineage = %q, want %q", child.Lineage, conversation.LineageStatusChild)
+	}
+	if !child.IsSubagent {
+		t.Error("child IsSubagent = false, want true (parent/nesting_depth recorded)")
+	}
+	if got, want := child.CreatedAt.UTC().Format(time.RFC3339), "2026-12-10T09:04:00Z"; got != want {
+		t.Errorf("child CreatedAt = %s, want %s", got, want)
+	}
+
+	// The exact-session fast path reads the same projection.
+	exact, err := p.GetSession(context.Background(), "conv-child")
+	if err != nil {
+		t.Fatalf("GetSession(conv-child): %v", err)
+	}
+	if exact.Status != "active" || exact.SourceKind != "MODEL" ||
+		exact.ParentThreadID != "conv-root" || !exact.IsSubagent ||
+		exact.Lineage != conversation.LineageStatusChild {
+		t.Errorf("GetSession metadata = %#v, want the same mapping as the listing", exact)
+	}
+	if exact.CreatedAt.Equal(exact.UpdatedAt) {
+		t.Error("GetSession CreatedAt == UpdatedAt, want the last_user_input_time reading")
+	}
+}
+
+// TestSummariesUnknownStatusIsNotActive covers AC "an unknown status value is
+// not silently reported as active": only the measured enum is mapped; anything
+// else is preserved verbatim.
+func TestSummariesUnknownStatusIsNotActive(t *testing.T) {
+	root := t.TempDir()
+	project := t.TempDir()
+	writeSummaries(t, root, supportedSummariesVersion, []map[string]string{{
+		"id":         "conv-future-status",
+		"title":      "Future status",
+		"workspaces": `["file://` + project + `"]`,
+		"modified":   "2026-12-10 09:02:30+00:00",
+		"status":     "CASCADE_RUN_STATUS_DRAINING",
+	}})
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
+	session, err := p.GetSession(context.Background(), "conv-future-status")
+	if err != nil {
+		t.Fatalf("GetSession(): %v", err)
+	}
+	if session.Status == "active" {
+		t.Fatalf("unknown status %q was silently reported as active", "CASCADE_RUN_STATUS_DRAINING")
+	}
+	if session.Status != "CASCADE_RUN_STATUS_DRAINING" {
+		t.Errorf("Status = %q, want the unverified value preserved verbatim", session.Status)
+	}
+}
+
+// TestSummariesEmptyMetadataColumnsStayZero covers AC "empty columns keep
+// their zero values": a row whose source/status/parent/nesting columns are
+// empty carries no fabricated metadata. A present-but-empty parent column is a
+// confirmed root (a classification, not invented data); with the column absent
+// the lineage stays unspecified (see the legacy-schema test).
+func TestSummariesEmptyMetadataColumnsStayZero(t *testing.T) {
+	root := t.TempDir()
+	project := t.TempDir()
+	writeSummaries(t, root, supportedSummariesVersion, []map[string]string{{
+		"id":         "conv-empty",
+		"title":      "Empty metadata",
+		"workspaces": `["file://` + project + `"]`,
+		"modified":   "2026-12-10 09:02:30+00:00",
+	}})
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
+	session, err := p.GetSession(context.Background(), "conv-empty")
+	if err != nil {
+		t.Fatalf("GetSession(): %v", err)
+	}
+	if session.Status != "" || session.SourceKind != "" || session.ParentThreadID != "" {
+		t.Errorf("empty columns produced metadata: status=%q source=%q parent=%q",
+			session.Status, session.SourceKind, session.ParentThreadID)
+	}
+	if session.IsSubagent {
+		t.Error("empty parent/nesting columns classified the session as a subagent")
+	}
+	if session.Lineage != conversation.LineageStatusRoot {
+		t.Errorf("Lineage = %q, want root (the parent column exists and is empty)", session.Lineage)
+	}
+	if !session.CreatedAt.Equal(session.UpdatedAt) {
+		t.Errorf("CreatedAt = %s, UpdatedAt = %s: an absent last_user_input_time must fall back to last_modified_time",
+			session.CreatedAt, session.UpdatedAt)
+	}
+}
+
+// TestSummariesLegacySchemaKeepsMetadataZero covers the column-tolerance rule:
+// a store that predates a documented column is still listed, and every field
+// backed by an absent column keeps its zero value instead of failing the
+// listing or guessing at the data.
+func TestSummariesLegacySchemaKeepsMetadataZero(t *testing.T) {
+	root := t.TempDir()
+	project := t.TempDir()
+	writeLegacySummaries(t, root, supportedSummariesVersion, []map[string]string{{
+		"id":         "conv-legacy",
+		"title":      "Legacy schema",
+		"workspaces": `["file://` + project + `"]`,
+		"modified":   "2026-12-10 09:02:30+00:00",
+	}})
+
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
+	sessions, err := p.ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions() over a legacy schema: %v", err)
+	}
+	if len(sessions) != 1 || sessions[0].ID != "conv-legacy" {
+		t.Fatalf("ListSessions() = %#v, want the legacy session listed", sessions)
+	}
+	session := sessions[0]
+	if session.Status != "" || session.SourceKind != "" || session.ParentThreadID != "" || session.IsSubagent {
+		t.Errorf("absent columns produced metadata: %#v", session)
+	}
+	if session.Lineage != conversation.LineageStatusUnspecified {
+		t.Errorf("Lineage = %q, want the zero (unspecified) value when the parent column is absent", session.Lineage)
+	}
+	if !session.CreatedAt.Equal(session.UpdatedAt) {
+		t.Errorf("CreatedAt = %s, UpdatedAt = %s, want the last_modified_time fallback", session.CreatedAt, session.UpdatedAt)
+	}
+}
+
+// TestSummariesMetadataIsFilterable covers the DoD "可查询、可过滤": the mapped
+// summaries metadata flows into the canonical SessionFilter dimensions, so an
+// agy listing can be narrowed by parent, source kind, archived state and
+// subagent inclusion exactly like a Codex listing.
+func TestSummariesMetadataIsFilterable(t *testing.T) {
+	root := t.TempDir()
+	project := t.TempDir()
+	rows := []map[string]string{
+		{
+			"id":         "conv-root-a",
+			"title":      "Root A",
+			"workspaces": `["file://` + project + `"]`,
+			"modified":   "2026-12-10 09:02:30+00:00",
+			"status":     "CASCADE_RUN_STATUS_IDLE",
+			"source":     "USER_EXPLICIT",
+		},
+		{
+			"id":         "conv-root-b",
+			"title":      "Root B",
+			"workspaces": `["file://` + project + `"]`,
+			"modified":   "2026-12-10 09:03:30+00:00",
+			"status":     "CASCADE_RUN_STATUS_IDLE",
+			"source":     "USER_EXPLICIT",
+		},
+		{
+			"id":              "conv-child",
+			"title":           "Child",
+			"workspaces":      `["file://` + project + `"]`,
+			"modified":        "2026-12-10 09:05:00+00:00",
+			"last_user_input": "2026-12-10 09:04:00+00:00",
+			"status":          "CASCADE_RUN_STATUS_IDLE",
+			"source":          "MODEL",
+			"parent":          "conv-root-a",
+			"nesting":         "1",
+		},
+	}
+	writeSummaries(t, root, supportedSummariesVersion, rows)
+	p := NewProvider(agy.NewAgyLocatorAt(root), project)
+
+	ids := func(filter conversation.SessionFilter) []string {
+		t.Helper()
+		sessions, _, err := p.ListSessionsFiltered(context.Background(), filter)
+		if err != nil {
+			t.Fatalf("ListSessionsFiltered(%+v): %v", filter, err)
+		}
+		out := make([]string, 0, len(sessions))
+		for _, session := range sessions {
+			out = append(out, session.ID)
+		}
+		return out
+	}
+
+	if got := ids(conversation.SessionFilter{ParentThreadID: "conv-root-a", IncludeSubagents: true}); len(got) != 1 || got[0] != "conv-child" {
+		t.Errorf("parent_thread_id filter = %v, want [conv-child]", got)
+	}
+	if got := ids(conversation.SessionFilter{SourceKinds: []string{"MODEL"}, IncludeSubagents: true}); len(got) != 1 || got[0] != "conv-child" {
+		t.Errorf("source_kind filter = %v, want [conv-child]", got)
+	}
+	roots := ids(conversation.SessionFilter{IncludeSubagents: false})
+	if len(roots) != 2 {
+		t.Errorf("include_subagents=false = %v, want the two roots", roots)
+	}
+	archivedFalse := false
+	if got := ids(conversation.SessionFilter{Archived: &archivedFalse, IncludeSubagents: true}); len(got) != 3 {
+		t.Errorf("archived=false filter = %v, want all three (agy documents no archive marker)", got)
+	}
+}
+
 func TestListSessionsFallsBackToConversationFiles(t *testing.T) {
 	root := t.TempDir()
 	writeTranscript(t, root, "sess-file-only", validTranscript())
@@ -692,6 +961,63 @@ func writeFullTranscript(t *testing.T, root, id, content string) {
 }
 
 func writeSummaries(t *testing.T, root string, version int, rows []map[string]string) {
+	t.Helper()
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatalf("mkdir root: %v", err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(root, "conversation_summaries.db"))
+	if err != nil {
+		t.Fatalf("open summaries db: %v", err)
+	}
+	defer db.Close()
+
+	// The full documented shape (tests/fixtures/agy/conversation-schema.json
+	// "summaries.columns"): every column the provider projects exists, so a
+	// row can carry the real observed metadata. Legacy stores with fewer
+	// columns are covered separately by writeLegacySummaries.
+	statements := []string{
+		`CREATE TABLE search_schema_version (version INTEGER)`,
+		`CREATE TABLE conversation_summaries (
+			conversation_id TEXT, title TEXT, workspace_uris TEXT, last_modified_time TEXT,
+			last_user_input_time TEXT, status TEXT, source TEXT,
+			parent_conversation_id TEXT, agent_name TEXT, nesting_depth INTEGER)`,
+		`INSERT INTO search_schema_version(version) VALUES (` + itoa(version) + `)`,
+	}
+	for _, statement := range statements {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatalf("exec %q: %v", statement, err)
+		}
+	}
+	for _, row := range rows {
+		// An unset nesting_depth is NULL, not the empty string: the column is
+		// INTEGER, and the provider scans it through a nullable int.
+		var nesting interface{}
+		if value := row["nesting"]; value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil {
+				t.Fatalf("nesting depth %q: %v", value, err)
+			}
+			nesting = parsed
+		}
+		if _, err := db.Exec(
+			`INSERT INTO conversation_summaries(
+				conversation_id, title, workspace_uris, last_modified_time,
+				last_user_input_time, status, source,
+				parent_conversation_id, agent_name, nesting_depth)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			row["id"], row["title"], row["workspaces"], row["modified"],
+			row["last_user_input"], row["status"], row["source"],
+			row["parent"], row["agent"], nesting,
+		); err != nil {
+			t.Fatalf("insert summary row: %v", err)
+		}
+	}
+}
+
+// writeLegacySummaries creates the pre-DIR-030 four-column shape so the
+// provider's column-tolerance can be exercised: a store that predates the
+// documented metadata columns must still list, with those fields at zero.
+func writeLegacySummaries(t *testing.T, root string, version int, rows []map[string]string) {
 	t.Helper()
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatalf("mkdir root: %v", err)
