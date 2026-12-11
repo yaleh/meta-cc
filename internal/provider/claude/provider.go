@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/yaleh/meta-cc/internal/locator/path"
 	"github.com/yaleh/meta-cc/internal/locator/session"
 	"github.com/yaleh/meta-cc/internal/locator/sessionfile"
 
@@ -78,9 +79,34 @@ func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, er
 		return nil, err
 	}
 
-	files, err := p.locator.AllTranscriptsFromProject(projectPath)
-	if err != nil {
-		return nil, err
+	// Claude's store is keyed by the session's CWD hash, so the project
+	// boundary is "which project corpus to enumerate". Under the default
+	// exact policy that is exactly projectPath, preserving the historical
+	// behavior. With the opt-in worktree attribution enabled,
+	// path.ProjectPaths also yields each linked worktree root, and the
+	// worktree sessions are attributed to the main project instead of being
+	// invisible through query_sessions.
+	corpora := path.ProjectPaths(projectPath)
+	files := make([]string, 0)
+	var firstErr error
+	for _, corpus := range corpora {
+		listed, listErr := p.locator.AllTranscriptsFromProject(corpus)
+		if listErr != nil {
+			// The main project's failure stays fatal (unchanged); a
+			// worktree corpus is best-effort, so its failure is recorded
+			// rather than erasing the rest of the listing.
+			if firstErr == nil {
+				firstErr = listErr
+			}
+			if corpus != corpora[0] {
+				p.Record(fmt.Sprintf("worktree project %q: %v", corpus, listErr))
+			}
+			continue
+		}
+		files = append(files, listed...)
+	}
+	if len(files) == 0 && firstErr != nil {
+		return nil, firstErr
 	}
 
 	sessions := make([]conversation.Session, 0, len(files))

@@ -149,6 +149,21 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 		filter.CWD = projectPath
 	}
 
+	// The shared project-boundary policy. Default (exact physical path) is
+	// pushed down as filter.CWD exactly as before. Under the opt-in
+	// worktree attribution, an exact-CWD pushdown would exclude the very
+	// sessions the policy means to include (their CWD is a worktree root,
+	// not projectPath) and a descendant predicate cannot be pushed into the
+	// Codex SQL WHERE clause — so the boundary is enforced after listing
+	// with path.WithinProject, the same predicate every provider uses.
+	attributeWorktrees := path.WorktreeAttributionEnabled()
+	providerFilter := filter
+	scopeBoundary := boundaryCWD
+	if attributeWorktrees {
+		providerFilter.CWD = ""
+		scopeBoundary = "" // already enforced above; don't re-apply exact CWD
+	}
+
 	ctx := context.Background()
 
 	if ancestorsOf := dispatch.GetStringParam(args, "ancestors_of", ""); ancestorsOf != "" {
@@ -183,19 +198,26 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 			// filter.Archived is already resolved to a single boolean
 			// (ListSessionsPage fetches one archived-state pass per call —
 			// see FetchSessionsBounded's doc). Anything else keeps the
-			// existing unbounded behavior unchanged.
+			// existing unbounded behavior unchanged. Worktree attribution
+			// also keeps the unbounded path: its descendant boundary cannot
+			// be pushed down, so a bounded page could be exhausted by
+			// other projects' sessions before the boundary filter runs.
 			if providerName == "codex" && limit > 0 && scope != "session" &&
-				filter.SessionID == "" && filter.Archived != nil {
-				sessions, err = p.FetchSessionsBounded(ctx, filter, limit)
+				providerFilter.SessionID == "" && providerFilter.Archived != nil &&
+				!attributeWorktrees {
+				sessions, err = p.FetchSessionsBounded(ctx, providerFilter, limit)
 			} else {
-				sessions, err = p.ListSessionsFiltered(ctx, filter)
+				sessions, err = p.ListSessionsFiltered(ctx, providerFilter)
 			}
 			if err != nil {
 				warnings = append(warnings, fmt.Sprintf("provider codex: %v", err))
 				continue
 			}
 			warnings = append(warnings, p.Warnings()...)
-			sessions = reduceForScope(sessions, scope, boundaryCWD, conversation.ProviderCodex)
+			if attributeWorktrees {
+				sessions = filterWithinProject(sessions, boundaryCWD)
+			}
+			sessions = reduceForScope(sessions, scope, scopeBoundary, conversation.ProviderCodex)
 			merged = append(merged, sessions...)
 
 		case conversation.ProviderAgy:
@@ -221,7 +243,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 				// doesn't need the whole corpus' most-recent session gets the
 				// bounded keyset path instead of a full ListSessionsFiltered
 				// crawl. Anything else keeps the existing unbounded behavior.
-				bounded, err := p.FetchSessionsBounded(ctx, filter, limit)
+				bounded, err := p.FetchSessionsBounded(ctx, providerFilter, limit)
 				if err != nil {
 					warnings = append(warnings, fmt.Sprintf("provider agy: %v", err))
 					continue
@@ -229,7 +251,7 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 				sessions = bounded
 				warnings = append(warnings, p.Warnings()...)
 			} else {
-				listed, listWarnings, err := p.ListSessionsFiltered(ctx, filter)
+				listed, listWarnings, err := p.ListSessionsFiltered(ctx, providerFilter)
 				warnings = append(warnings, listWarnings...)
 				if err != nil {
 					warnings = append(warnings, fmt.Sprintf("provider agy: %v", err))
@@ -237,10 +259,10 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 				}
 				sessions = listed
 			}
-			agyFilter := filter
+			agyFilter := providerFilter
 			agyFilter.SessionID = "" // already resolved via GetSession above
 			sessions = conversation.ApplyFilter(sessions, agyFilter)
-			sessions = reduceForScope(sessions, scope, boundaryCWD, conversation.ProviderAgy)
+			sessions = reduceForScope(sessions, scope, scopeBoundary, conversation.ProviderAgy)
 			merged = append(merged, sessions...)
 
 		case conversation.ProviderClaude:
@@ -271,10 +293,10 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 				// always named rather than silently missing from the results.
 				warnings = append(warnings, p.Warnings()...)
 			}
-			claudeFilter := filter
+			claudeFilter := providerFilter
 			claudeFilter.SessionID = "" // already resolved via GetSession above
 			sessions = conversation.ApplyFilter(sessions, claudeFilter)
-			sessions = reduceForScope(sessions, scope, boundaryCWD, conversation.ProviderClaude)
+			sessions = reduceForScope(sessions, scope, scopeBoundary, conversation.ProviderClaude)
 			merged = append(merged, sessions...)
 		}
 	}
@@ -345,4 +367,20 @@ func sessionCountComposition(sessions []conversation.Session, includeSubagents b
 // here since these sessions are already cwd-boundary-filtered.
 func reduceForScope(sessions []conversation.Session, scope, projectPath string, providerID conversation.ProviderID) []conversation.Session {
 	return providerrecords.FilterSessionsForScope(sessions, scope, projectPath, providerID)
+}
+
+// filterWithinProject keeps the sessions that satisfy the shared project
+// boundary (path.WithinProject). It is used only under the opt-in worktree
+// attribution where the exact-CWD pushdown has been cleared: the providers
+// that enforce the boundary internally (agy, claude) already applied the very
+// same predicate, while Codex has no project scope of its own and receives
+// the boundary exclusively through filter.CWD.
+func filterWithinProject(sessions []conversation.Session, projectPath string) []conversation.Session {
+	out := make([]conversation.Session, 0, len(sessions))
+	for _, session := range sessions {
+		if path.WithinProject(session.CWD, projectPath) {
+			out = append(out, session)
+		}
+	}
+	return out
 }

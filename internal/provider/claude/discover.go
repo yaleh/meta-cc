@@ -7,6 +7,7 @@ import (
 	"github.com/yaleh/meta-cc/internal/locator/transcript"
 
 	"github.com/yaleh/meta-cc/internal/locator"
+	"github.com/yaleh/meta-cc/internal/locator/path"
 )
 
 // findSessionFile resolves sessionID to its on-disk path. DIR-032/DIR-033:
@@ -29,24 +30,37 @@ import (
 // The fallback walks the FULL corpus (top-level + subagent transcripts), not
 // just top-level sessions: an id this listing produced must be resolvable by
 // the same code path, and a subagent id is one of those ids.
+//
+// The corpora searched are path.ProjectPaths(projectPath): the project alone
+// under the default exact boundary, plus each linked worktree root when the
+// opt-in worktree attribution is enabled. An id ListSessions just produced
+// under that opt-in must therefore resolve here too.
 func (p *Provider) findSessionFile(sessionID string) (string, error) {
-	if file, err := p.locator.FromSessionIDScoped(sessionID, p.workingDir); err == nil {
-		return file, nil
-	}
-
 	projectPath, err := locator.ResolveWorkingDir(p.workingDir)
 	if err != nil {
 		return "", fmt.Errorf("session %q not found: %w", sessionID, err)
 	}
-	files, listErr := p.locator.AllTranscriptsFromProject(projectPath)
-	if listErr != nil {
-		return "", fmt.Errorf("session %q not found: %w", sessionID, listErr)
-	}
-	for _, candidate := range files {
-		session, sessionErr := p.sessionFromFile(candidate)
-		if sessionErr == nil && session.ID == sessionID {
-			return candidate, nil
+	var firstErr error
+	for _, corpus := range path.ProjectPaths(projectPath) {
+		if file, err := p.locator.FromSessionIDScoped(sessionID, corpus); err == nil {
+			return file, nil
 		}
+		files, listErr := p.locator.AllTranscriptsFromProject(corpus)
+		if listErr != nil {
+			if firstErr == nil {
+				firstErr = listErr
+			}
+			continue
+		}
+		for _, candidate := range files {
+			session, sessionErr := p.sessionFromFile(candidate)
+			if sessionErr == nil && session.ID == sessionID {
+				return candidate, nil
+			}
+		}
+	}
+	if firstErr != nil {
+		return "", fmt.Errorf("session %q not found: %w", sessionID, firstErr)
 	}
 	return "", fmt.Errorf("session %q not found", sessionID)
 }

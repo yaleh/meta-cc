@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/locator/session"
@@ -196,5 +197,80 @@ func TestListSessionsIncludesSubagents(t *testing.T) {
 	}
 	if path, _ := FilePath(parent); path != parentFile {
 		t.Errorf("GetSession(%s) resolved to %q, want %s", parentSessionID, path, parentFile)
+	}
+}
+
+// TestListSessionsWorktreeAttribution covers the shared project-boundary
+// contract (gap-agy-project-boundary-exact-path) on the Claude provider: the
+// store is keyed by each session's CWD hash, so a worktree session lives in a
+// different project-hash directory. By default it stays a different project;
+// with META_CC_PROJECT_WORKTREE_ATTRIBUTION set the worktree's corpus is
+// enumerated too, and GetSession resolves that session's id through the same
+// path.ProjectPaths list.
+func TestListSessionsWorktreeAttribution(t *testing.T) {
+	root := t.TempDir()
+	base := t.TempDir()
+	project := filepath.Join(base, "repo")
+	worktree := filepath.Join(base, "repo-worktrees", "task-a")
+	for _, dir := range []string{project, worktree} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: /elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	resolved := func(p string) string {
+		t.Helper()
+		r, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	hashDir := func(p string) string {
+		dir := filepath.Join(root, strings.NewReplacer("\\", "-", "/", "-", ":", "-").Replace(p))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	resolvedProject, resolvedWorktree := resolved(project), resolved(worktree)
+	projectDir, worktreeDir := hashDir(resolvedProject), hashDir(resolvedWorktree)
+	if err := os.WriteFile(filepath.Join(projectDir, "main.jsonl"), sessionJSONL("main-session", resolvedProject), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktreeDir, "worktree.jsonl"), sessionJSONL("worktree-session", resolvedWorktree), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("META_CC_PROJECTS_ROOT", root)
+	list := func() map[string]bool {
+		t.Helper()
+		p := NewProvider(session.NewSessionLocator(), resolvedProject)
+		sessions, err := p.ListSessions(context.Background())
+		if err != nil {
+			t.Fatalf("ListSessions: %v", err)
+		}
+		ids := make(map[string]bool, len(sessions))
+		for _, s := range sessions {
+			ids[s.ID] = true
+		}
+		return ids
+	}
+
+	t.Setenv("META_CC_PROJECT_WORKTREE_ATTRIBUTION", "")
+	if ids := list(); len(ids) != 1 || !ids["main-session"] {
+		t.Fatalf("default boundary = %v, want only main-session", ids)
+	}
+
+	t.Setenv("META_CC_PROJECT_WORKTREE_ATTRIBUTION", "1")
+	if ids := list(); len(ids) != 2 || !ids["main-session"] || !ids["worktree-session"] {
+		t.Fatalf("opt-in boundary = %v, want main-session + worktree-session", ids)
+	}
+	p := NewProvider(session.NewSessionLocator(), resolvedProject)
+	if _, err := p.GetSession(context.Background(), "worktree-session"); err != nil {
+		t.Fatalf("GetSession for an attributed worktree session: %v", err)
 	}
 }

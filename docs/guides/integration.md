@@ -309,6 +309,48 @@ export CODEX_HOME=/path/to/codex-home           # Codex CLI's own override
 
 The `cwd` in the `threads` table (or in rollout `session_meta`) must match the project path you query with `working_dir`.
 
+## Project Boundary and Worktree Attribution
+
+All three session providers (`claude`, `codex`, `agy`) decide "does this
+session belong to the project?" with one shared predicate,
+`internal/locator/path.WithinProject`:
+
+- **Default — exact physical path.** Both sides are cleaned, made absolute and
+  symlink-resolved (`path.PhysicalPath`), then compared as whole paths. A
+  session started in a subdirectory, in a linked git worktree, or in a
+  prefix-similar sibling such as `meta-cc-other` / `meta-cc2` is a *different*
+  project. This keeps cross-project isolation unchanged.
+- **Unknown workspace is kept.** A session with no recorded `cwd` satisfies the
+  boundary; absence of evidence is not a mismatch. Same for an empty
+  `working_dir` (no boundary requested).
+- **Opt-in worktree attribution.** Set
+  `META_CC_PROJECT_WORKTREE_ATTRIBUTION=1` (also accepts `true`/`yes`/`on`) to
+  attribute sessions whose CWD is anywhere under
+  `<parent>/<project>-worktrees/<worktree>/...` to `<parent>/<project>`. This
+  matches the layout the quay dispatch driver uses for isolated task
+  worktrees.
+
+Per provider under the opt-in:
+
+| provider | how worktree sessions join the listing |
+| --- | --- |
+| `claude` | `path.ProjectPaths` also enumerates each linked worktree root (a directory under `*-worktrees` with a `.git` entry), so its CWD-keyed transcript corpus is included; `GetSession` resolves ids from the same list. |
+| `agy` | the summaries' workspace URI is compared with `WithinProject`, so a worktree CWD (including descendants) passes. |
+| `codex` | an exact-CWD SQL pushdown cannot express "descendant of", so `query_sessions` clears the pushdown and applies `WithinProject` after listing; the rollout fallback uses the same predicate. Expect the unbounded listing path under the opt-in. |
+
+Notes:
+
+- Attribution is deliberately one-way and narrow: only `<parent>/<base>-worktrees/...`
+  is adopted. `repo-worktrees-evil`, `repo-other`, and `repo2` remain separate
+  projects even when the opt-in is on, because matching is component-wise, not
+  a string prefix.
+- Symlinked aliases of a project (for example a `/home/...` link to a
+  `/data/home/...` checkout) match the physical target with or without the
+  opt-in.
+- Do not enable the opt-in when a workspace's worktree directory holds trees
+  from untrusted origins: it intentionally widens what `query_sessions` lists
+  for that project.
+
 ## Google Antigravity (agy) Integration Contract
 
 > **Status: MCP contract verified and the session provider is implemented.**

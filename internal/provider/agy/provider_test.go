@@ -170,6 +170,60 @@ func TestListSessionsFromSummariesAndProjectBoundary(t *testing.T) {
 	}
 }
 
+// TestListSessionsProjectBoundaryWorktreeAttribution covers the shared
+// project-boundary contract (gap-agy-project-boundary-exact-path): by default
+// a session recorded in a sibling *-worktrees tree is a different project, and
+// opting into path.WorktreeAttributionEnv attributes it (including a CWD below
+// the worktree root) while a prefix-similar sibling such as repo-other stays
+// excluded.
+func TestListSessionsProjectBoundaryWorktreeAttribution(t *testing.T) {
+	base := t.TempDir()
+	project := filepath.Join(base, "repo")
+	worktree := filepath.Join(base, "repo-worktrees", "task-a")
+	probe := filepath.Join(worktree, ".probe", "ws1")
+	other := filepath.Join(base, "repo-other")
+	for _, dir := range []string{project, probe, other} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	root := t.TempDir()
+	writeSummaries(t, root, supportedSummariesVersion, []map[string]string{
+		{"id": "conv-main", "title": "Main", "workspaces": `["file://` + project + `"]`, "modified": "2026-12-10 12:00:00+00:00"},
+		{"id": "conv-worktree", "title": "Worktree", "workspaces": `["file://` + probe + `"]`, "modified": "2026-12-10 11:00:00+00:00"},
+		{"id": "conv-other", "title": "Sibling", "workspaces": `["file://` + other + `"]`, "modified": "2026-12-10 10:00:00+00:00"},
+	})
+
+	ids := func() map[string]bool {
+		t.Helper()
+		p := NewProvider(agy.NewAgyLocatorAt(root), project)
+		sessions, err := p.ListSessions(context.Background())
+		if err != nil {
+			t.Fatalf("ListSessions(): %v", err)
+		}
+		got := make(map[string]bool, len(sessions))
+		for _, session := range sessions {
+			got[session.ID] = true
+		}
+		return got
+	}
+
+	t.Setenv("META_CC_PROJECT_WORKTREE_ATTRIBUTION", "")
+	if got := ids(); len(got) != 1 || !got["conv-main"] {
+		t.Fatalf("default boundary = %v, want only conv-main (worktree is a different project by default)", got)
+	}
+
+	t.Setenv("META_CC_PROJECT_WORKTREE_ATTRIBUTION", "1")
+	got := ids()
+	if len(got) != 2 || !got["conv-main"] || !got["conv-worktree"] {
+		t.Fatalf("opt-in boundary = %v, want conv-main + conv-worktree", got)
+	}
+	if got["conv-other"] {
+		t.Fatalf("opt-in boundary = %v, must not attribute the prefix-similar repo-other project", got)
+	}
+}
+
 // TestSummariesMetadataMapping covers AC "query_sessions {provider:\"agy\"}
 // returns a non-empty, distinct status/created_at and maps parent/nesting when
 // the data is there": the documented summaries columns reach the canonical

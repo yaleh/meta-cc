@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
+	locatorpath "github.com/yaleh/meta-cc/internal/locator/path"
 	"github.com/yaleh/meta-cc/internal/parser"
 	"github.com/yaleh/meta-cc/internal/provider/codex/store"
 )
@@ -45,7 +46,7 @@ func DiscoverRolloutSessions(roots []RolloutRoot, filter conversation.SessionFil
 				warnings = append(warnings, fmt.Sprintf("codex rollout fallback: skipped %s: %v", path, err))
 				return nil
 			}
-			if filter.CWD != "" && session.CWD != filter.CWD {
+			if filter.CWD != "" && !locatorpath.WithinProject(session.CWD, filter.CWD) {
 				return nil
 			}
 			sessions = append(sessions, session)
@@ -55,7 +56,14 @@ func DiscoverRolloutSessions(roots []RolloutRoot, filter conversation.SessionFil
 			return nil, warnings, err
 		}
 	}
-	return conversation.ApplyFilter(sessions, filter), warnings, nil
+	// The CWD boundary was already decided per session above with the shared
+	// project-boundary predicate, so the generic backstop must not re-apply
+	// its exact string comparison: under the worktree-attribution opt-in an
+	// attributed session's CWD is the worktree root, not filter.CWD. Every
+	// other filter dimension still applies.
+	backstop := filter
+	backstop.CWD = ""
+	return conversation.ApplyFilter(sessions, backstop), warnings, nil
 }
 
 func rolloutMetadata(path string, archived bool) (conversation.Session, error) {

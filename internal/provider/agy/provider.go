@@ -508,16 +508,19 @@ func parseDriverInt(value string) (int64, error) {
 }
 
 // filterByProject drops sessions whose recorded workspace is a *different*
-// project than the one this provider was built for. Unknown workspaces are
-// kept: absence of boundary evidence must not be read as a mismatch.
+// project than the one this provider was built for. The decision is the
+// shared project-boundary predicate (path.WithinProject), so agy answers
+// "same project?" exactly like the Claude and Codex providers: exact physical
+// path by default, with the optional worktree attribution opt-in. Unknown
+// workspaces are kept: absence of boundary evidence must not be read as a
+// mismatch.
 func (p *Provider) filterByProject(sessions []conversation.Session) []conversation.Session {
 	if p.workingDir == "" {
 		return sessions
 	}
-	boundary := path.PhysicalPath(p.workingDir)
 	out := sessions[:0]
 	for _, session := range sessions {
-		if session.CWD != "" && path.PhysicalPath(session.CWD) != boundary {
+		if !path.WithinProject(session.CWD, p.workingDir) {
 			continue
 		}
 		out = append(out, session)
