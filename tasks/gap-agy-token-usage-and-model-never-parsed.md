@@ -2,7 +2,7 @@
 id: gap-agy-token-usage-and-model-never-parsed
 title: "agy: transcriptRecord 丢弃
   model/input_tokens/cache_read_tokens/output_tokens，tokens 信号恒为 0"
-status: ready
+status: done
 labels:
   - gap
   - agy
