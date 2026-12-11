@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
@@ -34,35 +33,15 @@ type Provider struct {
 	locator    *locator.SessionLocator
 	workingDir string
 
-	// mu guards warnings. A Provider is used concurrently by the registry's
-	// merged-session path, so per-file diagnostics cannot be an unguarded
-	// slice append.
-	mu       sync.Mutex
-	warnings []string
-}
-
-// Warnings returns the per-file diagnostics accumulated by this Provider's
-// corpus-enumerating calls — one entry per session file that was excluded
-// from a listing, in the canonical locator.SessionFileExclusion.Warning()
-// form. Never cleared, so callers see the full history for the instance; the
-// query_sessions handler constructs a fresh Provider per call and folds these
-// into its response warnings (DIR-094).
-//
-// This mirrors the codex Provider's Warnings(), so both providers answer
-// "what did you quietly drop?" the same way. An empty slice means the last
-// listing excluded nothing.
-func (p *Provider) Warnings() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string(nil), p.warnings...)
-}
-
-// recordWarning appends one exclusion diagnostic without aborting the
-// in-flight listing.
-func (p *Provider) recordWarning(warning string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.warnings = append(p.warnings, warning)
+	// WarningRecorder holds the per-file diagnostics accumulated by this
+	// Provider's corpus-enumerating calls — one entry per session file that
+	// was excluded from a listing, in the canonical
+	// locator.SessionFileExclusion.Warning() form. Never cleared, so callers
+	// see the full history for the instance; the query_sessions handler
+	// constructs a fresh Provider per call and folds these into its response
+	// warnings (DIR-094). Shared with the codex and agy providers so all three
+	// answer "what did you quietly drop?" identically.
+	provider.WarningRecorder
 }
 
 func NewProvider(loc *locator.SessionLocator, workingDir string) *Provider {
@@ -110,7 +89,7 @@ func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, er
 		// else — is skipped AND recorded, so the caller can surface it
 		// instead of the listing either aborting or losing data silently.
 		if exclusion := locator.ExclusionFor(file, len(entries), parseErr); exclusion != nil {
-			p.recordWarning(exclusion.Warning())
+			p.Record(exclusion.Warning())
 			continue
 		}
 		sessions = append(sessions, sessionFromEntries(file, entries))

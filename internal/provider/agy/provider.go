@@ -24,7 +24,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -63,8 +62,11 @@ type Provider struct {
 	locator    *locator.AgyLocator
 	workingDir string
 
-	mu       sync.Mutex
-	warnings []string
+	// WarningRecorder holds the per-session diagnostics accumulated by a
+	// listing (a summaries row that could not be scanned, for example). It
+	// mirrors the Claude/Codex providers' Warnings() so every provider answers
+	// "what did you quietly drop?" the same way.
+	provider.WarningRecorder
 }
 
 // NewProvider builds an agy provider rooted at loc. workingDir may be empty,
@@ -81,27 +83,9 @@ func (p *Provider) IsAvailable(context.Context) bool {
 	return p.locator != nil && p.locator.Available()
 }
 
-// Warnings returns the per-session diagnostics accumulated by a listing (a
-// summaries row that could not be scanned, for example). It mirrors the
-// Claude/Codex providers' Warnings() so every provider answers "what did you
-// quietly drop?" the same way.
-func (p *Provider) Warnings() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string(nil), p.warnings...)
-}
-
-func (p *Provider) recordWarning(warning string) {
-	p.mu.Lock()
-	p.warnings = append(p.warnings, warning)
-	p.mu.Unlock()
-}
-
 func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, error) {
 	sessions, warnings, err := p.ListSessionsFiltered(ctx, conversation.SessionFilter{})
-	for _, warning := range warnings {
-		p.recordWarning(warning)
-	}
+	p.Record(warnings...)
 	return sessions, err
 }
 
