@@ -2,7 +2,7 @@
 id: gap-agy-support-acceptance-script
 title: "agy: GOAL-001 的验收脚本 scripts/agy-support-acceptance.sh 从未提交，目标/AC 仍
   active/draft"
-status: todo
+status: ready
 labels:
   - gap
   - agy
