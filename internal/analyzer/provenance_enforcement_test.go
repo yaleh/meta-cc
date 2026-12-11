@@ -376,14 +376,9 @@ func TestEstimatedFieldsPathsExistInRuntimeJSON(t *testing.T) {
 	errors, _ := AnalyzeErrors(nil, calls, 1)
 	errorStats, _ := AnalyzeErrorsStats(nil, calls)
 	work, _ := GetWorkPatterns(nil, nil)
-	editEntries := buildEntries("edit-session", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
-		{"edit-read", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/src.go"}},
-		{"edit-doc", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
+	editEntries := testutil.BuildEntries("edit-session", []testutil.ToolCallSpec{
+		{UUID: "edit-read", Timestamp: "2025-10-02T10:00:00.000Z", Tool: "Read", Input: map[string]interface{}{"file_path": "/src.go"}},
+		{UUID: "edit-doc", Timestamp: "2025-10-02T10:01:00.000Z", Tool: "Read", Input: map[string]interface{}{"file_path": "/SPEC.md"}},
 	})
 	edit := BuildEditSequences(editEntries, nil, false, 10)
 	// The empty result still advertises summary.patternDistribution; the
@@ -401,21 +396,11 @@ func TestEstimatedFieldsPathsExistInRuntimeJSON(t *testing.T) {
 
 func TestEditSequencesEstimatedFieldsMatchConcreteJSONShapes(t *testing.T) {
 	makeResult := func(paths ...string) EditSequencesResult {
-		specs := make([]struct {
-			uuid      string
-			timestamp string
-			tool      string
-			input     map[string]interface{}
-		}, len(paths))
+		specs := make([]testutil.ToolCallSpec, len(paths))
 		for i, path := range paths {
-			specs[i] = struct {
-				uuid      string
-				timestamp string
-				tool      string
-				input     map[string]interface{}
-			}{strconv.Itoa(i), "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": path}}
+			specs[i] = testutil.ToolCallSpec{UUID: strconv.Itoa(i), Timestamp: "2025-10-02T10:00:00.000Z", Tool: "Read", Input: map[string]interface{}{"file_path": path}}
 		}
-		return BuildEditSequences(buildEntries("shape-session", specs), nil, false, 10)
+		return BuildEditSequences(testutil.BuildEntries("shape-session", specs), nil, false, 10)
 	}
 
 	cases := []struct {

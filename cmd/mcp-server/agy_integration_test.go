@@ -20,6 +20,7 @@ import (
 
 	"github.com/yaleh/meta-cc/internal/config"
 	"github.com/yaleh/meta-cc/internal/mcp/executor"
+	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
 const agyMCPFixtureDir = "../../tests/fixtures/agy"
@@ -65,7 +66,7 @@ func setupAgyMCPStore(t *testing.T) agyMCPStore {
 func installAgyMCPFixture(t *testing.T, root, project string, fixture agyMCPFixture) {
 	t.Helper()
 	content := readAgyMCPFixture(t, fixture.file)
-	writeAgyMCPFile(t, filepath.Join(root, "brain", fixture.id, ".system_generated", "logs", "transcript.jsonl"), content)
+	testutil.WriteFile(t, filepath.Join(root, "brain", fixture.id, ".system_generated", "logs", "transcript.jsonl"), content)
 	writeAgyMCPConversationVersion(t, root, fixture.id, 1)
 	insertAgyMCPSummary(t, root, fixture.id, fixture.title, project, fixture.modified)
 }
@@ -80,16 +81,6 @@ func readAgyMCPFixture(t *testing.T, name string) string {
 		t.Fatalf("fixture %s is empty", name)
 	}
 	return string(raw)
-}
-
-func writeAgyMCPFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
-	}
 }
 
 func createAgyMCPSummaries(t *testing.T, root string) {
@@ -331,7 +322,7 @@ func TestAgyMCPDiagnosesDamagedAndUnsupportedSessions(t *testing.T) {
 
 	// A damaged transcript: the record bytes after the valid file are not JSON.
 	damagedID := "agy-fixture-damaged"
-	writeAgyMCPFile(t,
+	testutil.WriteFile(t,
 		filepath.Join(store.root, "brain", damagedID, ".system_generated", "logs", "transcript.jsonl"),
 		readAgyMCPFixture(t, "session-basic.jsonl")+"{not json\n")
 	insertAgyMCPSummary(t, store.root, damagedID, "Damaged fixture", store.project, "2026-12-10 09:20:00+00:00")
@@ -339,7 +330,7 @@ func TestAgyMCPDiagnosesDamagedAndUnsupportedSessions(t *testing.T) {
 	// An unsupported per-conversation version: the transcript is fine, but the
 	// store advertises a version this build was not verified against.
 	unsupportedID := "agy-fixture-unsupported"
-	writeAgyMCPFile(t,
+	testutil.WriteFile(t,
 		filepath.Join(store.root, "brain", unsupportedID, ".system_generated", "logs", "transcript.jsonl"),
 		readAgyMCPFixture(t, "session-tools.jsonl"))
 	writeAgyMCPConversationVersion(t, store.root, unsupportedID, 2)

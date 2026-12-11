@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yaleh/meta-cc/internal/testutil"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -26,7 +27,7 @@ type phaseCall struct {
 func makePhaseEntries(sessionID string, calls []phaseCall) []types.SessionEntry {
 	entries := make([]types.SessionEntry, 0, len(calls))
 	for _, c := range calls {
-		entries = append(entries, makeFileToolUseEntry(c.uuid, sessionID, c.timestamp, c.tool, c.input))
+		entries = append(entries, testutil.MakeFileToolUseEntry(c.uuid, sessionID, c.timestamp, c.tool, c.input))
 	}
 	return entries
 }

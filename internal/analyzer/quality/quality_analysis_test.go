@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/analyzer/provenance"
+	"github.com/yaleh/meta-cc/internal/testutil"
 	"github.com/yaleh/meta-cc/internal/types"
 )
 
@@ -266,7 +267,7 @@ func TestQualityScan_DataSource(t *testing.T) {
 }
 
 func TestQualityScan_AllDimensionsPresent(t *testing.T) {
-	toolCalls := makeToolCalls("Bash", "success", "")
+	toolCalls := testutil.MakeToolCalls("Bash", "success", "")
 
 	result, err := QualityScan(nil, toolCalls)
 	require.NoError(t, err)
@@ -289,7 +290,7 @@ func TestQualityScan_AllDimensionsPresent(t *testing.T) {
 // itself (QualityScan never carries per-item example text, so there is
 // nothing further to omit) -- DIR-042.
 func TestQualityScanStatsOnly_MatchesQualityScan(t *testing.T) {
-	toolCalls := makeToolCalls("Bash", "error", "boom")
+	toolCalls := testutil.MakeToolCalls("Bash", "error", "boom")
 
 	full, err := QualityScan(nil, toolCalls)
 	require.NoError(t, err)

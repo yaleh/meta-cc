@@ -18,6 +18,7 @@ import (
 	"github.com/yaleh/meta-cc/internal/locator"
 	"github.com/yaleh/meta-cc/internal/provider"
 	"github.com/yaleh/meta-cc/internal/provider/selection"
+	"github.com/yaleh/meta-cc/internal/testutil"
 )
 
 // stubProvider is a minimal Provider standing in for the Claude/Codex
@@ -478,23 +479,13 @@ func validTranscript() string {
 func writeTranscript(t *testing.T, root, id, content string) string {
 	t.Helper()
 	path := filepath.Join(root, "brain", id, ".system_generated", "logs", "transcript.jsonl")
-	writeFile(t, path, content)
+	testutil.WriteFile(t, path, content)
 	return path
 }
 
 func writeFullTranscript(t *testing.T, root, id, content string) {
 	t.Helper()
-	writeFile(t, filepath.Join(root, "brain", id, ".system_generated", "logs", "transcript_full.jsonl"), content)
-}
-
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
-	}
+	testutil.WriteFile(t, filepath.Join(root, "brain", id, ".system_generated", "logs", "transcript_full.jsonl"), content)
 }
 
 func writeSummaries(t *testing.T, root string, version int, rows []map[string]string) {

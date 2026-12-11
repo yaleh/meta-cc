@@ -6,8 +6,26 @@ import (
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/analyzer/provenance"
+	"github.com/yaleh/meta-cc/internal/testutil"
 	"github.com/yaleh/meta-cc/internal/types"
 )
+
+// toolCallSpec mirrors testutil.ToolCallSpec so the tables below stay compact
+// positional literals; buildEntries converts them to the shared spec type.
+type toolCallSpec struct {
+	uuid      string
+	timestamp string
+	tool      string
+	input     map[string]interface{}
+}
+
+func buildEntries(sessionID string, calls []toolCallSpec) []types.SessionEntry {
+	specs := make([]testutil.ToolCallSpec, len(calls))
+	for i, c := range calls {
+		specs[i] = testutil.ToolCallSpec{UUID: c.uuid, Timestamp: c.timestamp, Tool: c.tool, Input: c.input}
+	}
+	return testutil.BuildEntries(sessionID, specs)
+}
 
 // ─── Phase A Tests ────────────────────────────────────────────────────────────
 
@@ -110,69 +128,6 @@ func TestFileEditSequenceJSON(t *testing.T) {
 	}
 }
 
-// ─── Helper: build SessionEntry with tool_use + tool_result ──────────────────
-
-func makeFileToolUseEntry(uuid, sessionID, timestamp, tool string, input map[string]interface{}) types.SessionEntry {
-	toolUseID := "tu-" + uuid
-	return types.SessionEntry{
-		Type:      "assistant",
-		UUID:      uuid,
-		SessionID: sessionID,
-		Timestamp: timestamp,
-		Message: &types.Message{
-			Role: "assistant",
-			Content: []types.ContentBlock{
-				{
-					Type: "tool_use",
-					ToolUse: &types.ToolUse{
-						ID:    toolUseID,
-						Name:  tool,
-						Input: input,
-					},
-				},
-			},
-		},
-	}
-}
-
-func makeFileToolResultEntry(uuid, sessionID, timestamp, toolUseID string) types.SessionEntry {
-	return types.SessionEntry{
-		Type:      "user",
-		UUID:      uuid,
-		SessionID: sessionID,
-		Timestamp: timestamp,
-		Message: &types.Message{
-			Role: "user",
-			Content: []types.ContentBlock{
-				{
-					Type: "tool_result",
-					ToolResult: &types.ToolResult{
-						ToolUseID: toolUseID,
-						Content:   "ok",
-					},
-				},
-			},
-		},
-	}
-}
-
-// buildEntries creates assistant entries with tool_use blocks for each tool call.
-// Each call gets a sequential UUID and a paired result entry.
-func buildEntries(sessionID string, calls []struct {
-	uuid      string
-	timestamp string
-	tool      string
-	input     map[string]interface{}
-}) []types.SessionEntry {
-	var entries []types.SessionEntry
-	for _, c := range calls {
-		entries = append(entries, makeFileToolUseEntry(c.uuid, sessionID, c.timestamp, c.tool, c.input))
-		// Add result entry to pair
-		entries = append(entries, makeFileToolResultEntry("res-"+c.uuid, sessionID, c.timestamp, "tu-"+c.uuid))
-	}
-	return entries
-}
-
 // ─── Phase B Tests ────────────────────────────────────────────────────────────
 
 func TestBuildEditSequences_EmptyEntries(t *testing.T) {
@@ -213,12 +168,7 @@ func TestBuildEditSequences_EmptyEntries(t *testing.T) {
 }
 
 func TestBuildEditSequences_SingleFile(t *testing.T) {
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/foo/bar.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/foo/bar.go"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/foo/bar.go", "old_string": "old", "new_string": "new"}},
@@ -252,12 +202,7 @@ func TestBuildEditSequences_SingleFile(t *testing.T) {
 
 func TestBuildEditSequences_PatternA(t *testing.T) {
 	// 4 reads, 1 edit → ratio=4.0 ≥ 3.0
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
@@ -272,12 +217,7 @@ func TestBuildEditSequences_PatternA(t *testing.T) {
 
 func TestBuildEditSequences_PatternB(t *testing.T) {
 	// 2 reads, 5 edits → ratio=0.4 ≤ 0.8 AND edits ≥ 5
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "a", "new_string": "b"}},
@@ -295,12 +235,7 @@ func TestBuildEditSequences_PatternB(t *testing.T) {
 
 func TestBuildEditSequences_PatternC(t *testing.T) {
 	// 3 reads, 2 edits → ratio=1.5, edits<5
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
@@ -316,12 +251,7 @@ func TestBuildEditSequences_PatternC(t *testing.T) {
 
 func TestBuildEditSequences_DocRoleSpec(t *testing.T) {
 	// .md file, ratio ≥ 3.0 → docRole "spec"
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
@@ -340,12 +270,7 @@ func TestBuildEditSequences_DocRoleSpec(t *testing.T) {
 
 func TestBuildEditSequences_DocRoleOutput(t *testing.T) {
 	// .md file, ratio ≤ 0.5 AND edits ≥ 3 → docRole "output"
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/OUT.md"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Edit", map[string]interface{}{"file_path": "/OUT.md", "old_string": "a", "new_string": "b"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/OUT.md", "old_string": "c", "new_string": "d"}},
@@ -364,12 +289,7 @@ func TestBuildEditSequences_DocRoleOutput(t *testing.T) {
 
 func TestBuildEditSequences_DocRoleMixed(t *testing.T) {
 	// .md file, ratio 1.5 → docRole "mixed"
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/MIX.md"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/MIX.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/MIX.md"}},
@@ -388,12 +308,7 @@ func TestBuildEditSequences_DocRoleMixed(t *testing.T) {
 }
 
 func TestBuildEditSequences_FileTypeOnEvents(t *testing.T) {
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 	}
 	entries := buildEntries("session-1", calls)
@@ -408,12 +323,7 @@ func TestBuildEditSequences_FileTypeOnEvents(t *testing.T) {
 }
 
 func TestBuildEditSequences_LimitPerFile(t *testing.T) {
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
@@ -430,12 +340,7 @@ func TestBuildEditSequences_LimitPerFile(t *testing.T) {
 
 func TestCoAccessedDocs_SingleSession(t *testing.T) {
 	// Session touches /src.go and /SPEC.md
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/src.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
@@ -454,23 +359,13 @@ func TestCoAccessedDocs_SingleSession(t *testing.T) {
 func TestCoAccessedDocs_TwoSessions(t *testing.T) {
 	var entries []types.SessionEntry
 	// Session 1: /src.go + /SPEC.md
-	entries = append(entries, buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries = append(entries, buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/src.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/src.go", "old_string": "a", "new_string": "b"}},
 	})...)
 	// Session 2: /src.go + /SPEC.md again
-	entries = append(entries, buildEntries("session-2", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries = append(entries, buildEntries("session-2", []toolCallSpec{
 		{"v1", "2025-10-03T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/src.go"}},
 		{"v2", "2025-10-03T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"v3", "2025-10-03T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/src.go", "old_string": "c", "new_string": "d"}},
@@ -488,12 +383,7 @@ func TestCoAccessedDocs_TwoSessions(t *testing.T) {
 
 func TestCoAccessedDocs_DocOnlySession(t *testing.T) {
 	// Session touches /SPEC.md and /OUT.md (both docs)
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/OUT.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/SPEC.md", "old_string": "a", "new_string": "b"}},
@@ -515,12 +405,7 @@ func TestCoAccessedDocs_DocOnlySession(t *testing.T) {
 
 func TestCoAccessedDocs_ConfigExcluded(t *testing.T) {
 	// Session touches /src.go + config.json → config should NOT appear in coAccessedDocs
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/src.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/config.json"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/src.go", "old_string": "a", "new_string": "b"}},
@@ -538,24 +423,14 @@ func TestCoAccessedDocs_SortedByCoAccessCount(t *testing.T) {
 	// Two docs: /A.md accessed 2 sessions, /B.md accessed 1 session
 	var entries []types.SessionEntry
 	// Session 1: /src.go + /A.md + /B.md
-	entries = append(entries, buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries = append(entries, buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/src.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/A.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/B.md"}},
 		{"u4", "2025-10-02T10:03:00.000Z", "Edit", map[string]interface{}{"file_path": "/src.go", "old_string": "x", "new_string": "y"}},
 	})...)
 	// Session 2: /src.go + /A.md
-	entries = append(entries, buildEntries("session-2", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries = append(entries, buildEntries("session-2", []toolCallSpec{
 		{"v1", "2025-10-03T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/src.go"}},
 		{"v2", "2025-10-03T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/A.md"}},
 		{"v3", "2025-10-03T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/src.go", "old_string": "c", "new_string": "d"}},
@@ -573,12 +448,7 @@ func TestCoAccessedDocs_SortedByCoAccessCount(t *testing.T) {
 func TestDocVoid_True(t *testing.T) {
 	// Pattern B + no co-accessed docs + reads < edits*0.8
 	// 0 reads, 5 edits → ratio=0, pattern B
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "a", "new_string": "b"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "c", "new_string": "d"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "e", "new_string": "f"}},
@@ -596,12 +466,7 @@ func TestDocVoid_True(t *testing.T) {
 
 func TestDocVoid_FalseByReads(t *testing.T) {
 	// Pattern B + reads >= edits*0.8 → DocVoid=false
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
@@ -624,12 +489,7 @@ func TestDocVoid_FalseByReads(t *testing.T) {
 
 func TestDocVoid_FalseByPattern(t *testing.T) {
 	// Pattern A → DocVoid=false (regardless of reads)
-	calls := []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	calls := []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/f.go"}},
@@ -657,12 +517,7 @@ func TestSpecPrecisionGap_True(t *testing.T) {
 			ts = "2025-10-03T"
 		}
 		// Each session: read SPEC.md 2 times + edit /f.go many times
-		entries = append(entries, buildEntries(sessID, []struct {
-			uuid      string
-			timestamp string
-			tool      string
-			input     map[string]interface{}
-		}{
+		entries = append(entries, buildEntries(sessID, []toolCallSpec{
 			{prefix + "1", ts + "10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 			{prefix + "2", ts + "10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 			{prefix + "3", ts + "10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "a", "new_string": "b"}},
@@ -671,21 +526,11 @@ func TestSpecPrecisionGap_True(t *testing.T) {
 		})...)
 	}
 	// Add one more read of SPEC.md in session-1 for totalDocReads=5 ≥ 3
-	entries = append(entries, buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries = append(entries, buildEntries("session-1", []toolCallSpec{
 		{"u6", "2025-10-02T10:05:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 	})...)
 	// Add more edits to make Pattern B (edits ≥ 5, ratio ≤ 0.8)
-	entries = append(entries, buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries = append(entries, buildEntries("session-1", []toolCallSpec{
 		{"u7", "2025-10-02T10:06:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "g", "new_string": "h"}},
 		{"u8", "2025-10-02T10:07:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "i", "new_string": "j"}},
 	})...)
@@ -698,12 +543,7 @@ func TestSpecPrecisionGap_True(t *testing.T) {
 
 func TestSpecPrecisionGap_FalseByThreshold(t *testing.T) {
 	// Pattern B + spec doc but totalDocReads < 3
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "a", "new_string": "b"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "c", "new_string": "d"}},
@@ -720,12 +560,7 @@ func TestSpecPrecisionGap_FalseByThreshold(t *testing.T) {
 
 func TestSpecPrecisionGap_FalseByPattern(t *testing.T) {
 	// Pattern A → SpecPrecisionGap=false regardless
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
@@ -751,12 +586,7 @@ func TestSpecPrecisionGap_FalseByPattern(t *testing.T) {
 func TestCoAccessedDocs_DocRoleBackfill_NotInFilesList(t *testing.T) {
 	// Build entries where /SPEC.md is read-only (never edited) and co-accessed
 	// with /src.go, but only /src.go is in the files filter list.
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 		{"u3", "2025-10-02T10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
@@ -812,12 +642,7 @@ func TestSpecPrecisionGap_TrueWhenDocNotInFilesList(t *testing.T) {
 			sessID = "session-2"
 			ts = "2025-10-03T"
 		}
-		entries = append(entries, buildEntries(sessID, []struct {
-			uuid      string
-			timestamp string
-			tool      string
-			input     map[string]interface{}
-		}{
+		entries = append(entries, buildEntries(sessID, []toolCallSpec{
 			{prefix + "1", ts + "10:00:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 			{prefix + "2", ts + "10:01:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
 			{prefix + "3", ts + "10:02:00.000Z", "Read", map[string]interface{}{"file_path": "/SPEC.md"}},
@@ -827,12 +652,7 @@ func TestSpecPrecisionGap_TrueWhenDocNotInFilesList(t *testing.T) {
 		})...)
 	}
 	// Add extra edits to ensure pattern B (edits>=5, ratio<=0.8)
-	entries = append(entries, buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries = append(entries, buildEntries("session-1", []toolCallSpec{
 		{"u7", "2025-10-02T10:06:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "g", "new_string": "h"}},
 		{"u8", "2025-10-02T10:07:00.000Z", "Edit", map[string]interface{}{"file_path": "/f.go", "old_string": "i", "new_string": "j"}},
 	})...)
@@ -859,12 +679,7 @@ func TestSpecPrecisionGap_TrueWhenDocNotInFilesList(t *testing.T) {
 func TestBuildEditSequences_RelativePathResolved(t *testing.T) {
 	// Absolute path used in session data
 	absPath := "/home/user/project/internal/pkg/file.go"
-	entries := buildEntries("session-1", []struct {
-		uuid      string
-		timestamp string
-		tool      string
-		input     map[string]interface{}
-	}{
+	entries := buildEntries("session-1", []toolCallSpec{
 		{"u1", "2025-10-02T10:00:00.000Z", "Read", map[string]interface{}{"file_path": absPath}},
 		{"u2", "2025-10-02T10:01:00.000Z", "Edit", map[string]interface{}{"file_path": absPath, "old_string": "a", "new_string": "b"}},
 	})
