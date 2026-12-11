@@ -26,14 +26,14 @@ goal_ac: AC-001
 4. 测试：agy status/archived 过滤的返回集与非零断言；错误文案对不支持 provider 的断言。
 
 ## Acceptance Criteria
-- [ ] `query_sessions {provider:"agy", status:"active"}` 不再返回把 agy 误归入 Claude 的错误文案。
-- [ ] 若实现过滤：返回集与 summaries 中的 status 一致，并有非零断言。
-- [ ] 测试覆盖 agy 与至少一个不支持 provider 的分支。
-- [ ] 文档说明 agy 的 status 语义。
+- [x] `query_sessions {provider:"agy", status:"active"}` 不再返回把 agy 误归入 Claude 的错误文案。
+- [x] 若实现过滤：返回集与 summaries 中的 status 一致，并有非零断言。
+- [x] 测试覆盖 agy 与至少一个不支持 provider 的分支。
+- [x] 文档说明 agy 的 status 语义。
 
 ## Definition of Done
-- [ ] 过滤能力与错误文案一致，不再误导调用方模型。
-- [ ] 测试在干净 checkout 可重复。
+- [x] 过滤能力与错误文案一致，不再误导调用方模型。
+- [x] 测试在干净 checkout 可重复。
 
 ## Touches
 - tasks/gap-agy-status-filter-misclassifies-provider.md
@@ -42,3 +42,9 @@ goal_ac: AC-001
 - internal/mcp/executor/querysessions/filter_test.go
 - internal/provider/agy/provider.go
 - docs/reference/agy-history-model.md
+
+## 验证记录
+- `go test -count=1 ./internal/mcp/executor/querysessions/...` → ok：新增 `TestHandleQuerySessions_Agy_StatusFilterMatchesSummaries`（非零断言 2 条 agy 会话，status 由 summaries 的 `CASCADE_RUN_STATUS_IDLE` 映射为 `active`，archived=false；archived=true 为空集且不报错）与 `TestHandleQuerySessions_UnsupportedFilterErrorNamesRequestedProvider`（agy 与 claude 两个不支持 provider 分支，错误文案各自具名）。
+- `go build ./...` → BUILD_OK；`go vet ./internal/mcp/executor/querysessions/...` → VET_OK。
+- agy status/archived 的字段映射与文档已在 develop 的 76a01a0（`gap-agy-summaries-metadata-columns-unread`）落地；本任务补齐 query_sessions 边界上缺失的回归断言，使能力与文案保持一致。
+- 该轴仍暗,理由:本任务只新增 querysessions 回归测试并核验既有 agy 元数据映射，未新增生产模块依赖边，L_D/L_G 没有本任务可测的新读数。
