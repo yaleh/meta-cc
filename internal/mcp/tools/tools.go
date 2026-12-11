@@ -3,15 +3,42 @@ package tools
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/yaleh/meta-cc/internal/mcp/schema"
+	"github.com/yaleh/meta-cc/internal/provider/selection"
 )
 
 // Type aliases so callers don't need to import schema directly.
 type Tool = schema.Tool
 type ToolSchema = schema.ToolSchema
 type Property = schema.Property
+
+// ProviderDescription returns the "provider" parameter description shared by
+// every MCP tool that accepts provider selection. The accepted names are
+// derived from selection.Names() — the canonical provider set — so a newly
+// registered provider is advertised by every tool schema at once instead of
+// being silently omitted by hardcoded copies (gap: the schemas used to say
+// "claude", "codex", or "all" long after agy became a valid provider).
+func ProviderDescription() string {
+	return fmt.Sprintf(`Provider filter: %s. When omitted, defaults to the host that launched this MCP server: claude under Claude Code, codex under Codex, agy under Antigravity, claude for standalone installations (META_CC_HOST). Explicit values always override the host default. Use %q only when your jq filter is compatible with every provider. Responses carry provider provenance so you can verify which corpus was searched.`, providerNameList(), selection.AllName)
+}
+
+// providerNameList renders the accepted provider values as an Oxford-comma
+// list derived from selection.Names(), e.g.
+// `"claude", "codex", "agy", or "all"`.
+func providerNameList() string {
+	quoted := make([]string, 0, len(selection.Names())+1)
+	for _, name := range selection.Names() {
+		quoted = append(quoted, strconv.Quote(name))
+	}
+	quoted = append(quoted, strconv.Quote(selection.AllName))
+	if len(quoted) == 1 {
+		return quoted[0]
+	}
+	return strings.Join(quoted[:len(quoted)-1], ", ") + ", or " + quoted[len(quoted)-1]
+}
 
 // StandardToolParameters returns the standard set of parameters for all MCP tools
 func StandardToolParameters() map[string]Property {
@@ -22,7 +49,7 @@ func StandardToolParameters() map[string]Property {
 		},
 		"provider": {
 			Type:        "string",
-			Description: `Provider filter: "claude", "codex", or "all". When omitted, defaults to the host that launched this MCP server: claude under Claude Code, codex under Codex, claude for standalone installations (META_CC_HOST). Explicit values always override the host default. Use "all" only when your jq filter is compatible with both providers. Responses carry provider provenance so you can verify which corpus was searched.`,
+			Description: ProviderDescription(),
 		},
 		"jq_filter": {
 			Type: "string",

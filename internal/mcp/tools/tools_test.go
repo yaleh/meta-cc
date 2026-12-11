@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/mcp/tools"
+	"github.com/yaleh/meta-cc/internal/provider/selection"
 )
 
 func TestStandardToolParameters(t *testing.T) {
@@ -622,4 +624,128 @@ func TestOldToolsRemovedFromDefinitions(t *testing.T) {
 			t.Errorf("old tool %q should have been removed from definitions in Phase D", name)
 		}
 	}
+}
+
+// canonicalProviderNames returns selection.Names() plus the "all"
+// pseudo-provider, in the order an advertised accepted-value list renders.
+func canonicalProviderNames() []string {
+	return append(append([]string{}, selection.Names()...), selection.AllName)
+}
+
+// expectedProviderList renders the accepted provider values independently of
+// the production helper, so the assertion pins the derivation from
+// selection.Names() rather than copying whatever the helper produces.
+func expectedProviderList() string {
+	quoted := make([]string, len(canonicalProviderNames()))
+	for i, name := range canonicalProviderNames() {
+		quoted[i] = strconv.Quote(name)
+	}
+	return strings.Join(quoted[:len(quoted)-1], ", ") + ", or " + quoted[len(quoted)-1]
+}
+
+// TestProviderDescription_DerivesFromSelectionNames pins the single source of
+// truth: the shared provider description lists exactly the canonical provider
+// set (selection.Names()) plus "all", so registering a provider there updates
+// every tool schema at once.
+func TestProviderDescription_DerivesFromSelectionNames(t *testing.T) {
+	desc := tools.ProviderDescription()
+	if want := expectedProviderList(); !strings.Contains(desc, want) {
+		t.Errorf("ProviderDescription() must contain the canonical provider list %q; got: %q", want, desc)
+	}
+	for _, name := range canonicalProviderNames() {
+		if !strings.Contains(desc, strconv.Quote(name)) {
+			t.Errorf("ProviderDescription() must mention canonical provider %q; got: %q", name, desc)
+		}
+	}
+	if strings.Contains(desc, `"claude", "codex", or "all"`) {
+		t.Error("ProviderDescription() still contains the pre-agy hardcoded provider list")
+	}
+}
+
+// TestProviderParameterDescriptions_AdvertiseEveryCanonicalProvider is the
+// gap-mcp-provider-description-omits-agy regression: every tool schema that
+// advertises the provider filter must list every canonical provider
+// (derived from selection.Names(), not a hardcoded copy), and the pre-agy
+// text `"claude", "codex", or "all"` must be gone. query_turn_cost is the one
+// deliberately provider-restricted tool: it must still name the rejected
+// providers (including agy) instead of going silent about them.
+func TestProviderParameterDescriptions_AdvertiseEveryCanonicalProvider(t *testing.T) {
+	wantList := expectedProviderList()
+	canonical := make(map[string]bool, len(providerToolsExpected))
+	for _, name := range providerToolsExpected {
+		canonical[name] = true
+	}
+
+	providerTools := 0
+	seen := make(map[string]bool, len(providerToolsExpected))
+	for _, def := range tools.GetToolDefinitions() {
+		prop, ok := def.InputSchema.Properties["provider"]
+		if !ok {
+			continue
+		}
+		providerTools++
+		if canonical[def.Name] {
+			seen[def.Name] = true
+			if !strings.Contains(prop.Description, wantList) {
+				t.Errorf("%s provider description must advertise the canonical provider list %q; got: %q",
+					def.Name, wantList, prop.Description)
+			}
+		}
+		if strings.Contains(prop.Description, `"claude", "codex", or "all"`) {
+			t.Errorf("%s provider description still contains the pre-agy hardcoded provider list", def.Name)
+		}
+		if !strings.Contains(prop.Description, strconv.Quote(selection.AllName)) {
+			t.Errorf("%s provider description must mention the %q pseudo-provider; got: %q",
+				def.Name, selection.AllName, prop.Description)
+		}
+		if !strings.Contains(prop.Description, `"agy"`) {
+			t.Errorf("%s provider description must mention agy (accepted or explicitly rejected); got: %q",
+				def.Name, prop.Description)
+		}
+	}
+
+	// AC: the 14 provider-filter tools all hit. Missing names fail loudly.
+	for _, name := range providerToolsExpected {
+		if !seen[name] {
+			t.Errorf("expected tool %q to declare a provider parameter", name)
+		}
+	}
+	if len(seen) != len(providerToolsExpected) {
+		t.Errorf("expected %d provider-filter tools to be present, got %d", len(providerToolsExpected), len(seen))
+	}
+	// query_turn_cost also declares the parameter, but only claude is valid.
+	if want := len(providerToolsExpected) + 1; providerTools != want {
+		t.Errorf("expected %d tools to declare a provider parameter (%d provider-filter + query_turn_cost), got %d",
+			want, len(providerToolsExpected), providerTools)
+	}
+}
+
+// TestQueryTurnCost_ProviderDescriptionStaysClaudeOnly guards the deliberate
+// exception: query_turn_cost names agy only to say it is rejected, and must
+// never advertise the multi-provider filter as accepted.
+func TestQueryTurnCost_ProviderDescriptionStaysClaudeOnly(t *testing.T) {
+	for _, def := range tools.GetToolDefinitions() {
+		if def.Name != "query_turn_cost" {
+			continue
+		}
+		desc := def.InputSchema.Properties["provider"].Description
+		if !strings.Contains(desc, `Only "claude" is supported`) {
+			t.Errorf("query_turn_cost provider description must state claude-only support; got: %q", desc)
+		}
+		if strings.Contains(desc, expectedProviderList()) {
+			t.Errorf("query_turn_cost provider description must not advertise agy/codex/all as accepted; got: %q", desc)
+		}
+		return
+	}
+	t.Fatal("query_turn_cost not found in tool definitions")
+}
+
+// providerToolsExpected documents the 14 tools that advertise the shared
+// provider filter (4 query tools + 6 analysis tools +
+// get_session_directory/get_session_metadata + 2 sequence tools).
+var providerToolsExpected = []string{
+	"query_session_content", "query_session_signals", "query_file_activity", "query_sessions",
+	"analyze_errors", "analyze_bugs", "quality_scan", "get_work_patterns", "get_timeline", "get_tech_debt",
+	"get_session_directory", "get_session_metadata",
+	"query_edit_sequences", "query_tool_sequences",
 }

@@ -1,6 +1,6 @@
 # MCP Server Guide
 
-meta-cc provides a Model Context Protocol (MCP) server for local coding-agent history analysis. It supports Claude Code and Codex through a provider-aware conversation layer, then exposes normalized records to convenience query tools, two-stage jq queries, and higher-level analysis tools.
+meta-cc provides a Model Context Protocol (MCP) server for local coding-agent history analysis. It supports Claude Code, Codex, and Google Antigravity (`agy`) through a provider-aware conversation layer, then exposes normalized records to convenience query tools, two-stage jq queries, and higher-level analysis tools.
 
 ## Provider Support
 
@@ -8,7 +8,12 @@ meta-cc provides a Model Context Protocol (MCP) server for local coding-agent hi
 |----------|--------------|-------|
 | `claude` | `~/.claude/projects/<project-hash>/*.jsonl` | Host default under Claude Code and for standalone installations. |
 | `codex` | Highest-compatible `state_N.sqlite` under the canonical Codex root (`META_CC_CODEX_ROOT` → `CODEX_HOME` → `~/.codex`), plus rollout JSONL paths from the `threads` table; rollout-only fallback when no compatible database exists | Host default under Codex. `~/.codex/history.jsonl` is intentionally excluded. See [Discovery roots](../reference/codex-history-model.md#discovery-roots-and-database-compatibility-dir-069). |
-| `all` | Claude Code and Codex | Returned records include a `provider` field. |
+| `agy` | Antigravity CLI session transcripts under the canonical agy root (`META_CC_AGY_ROOT` override) | Host default under Antigravity (`META_CC_HOST=agy`). Raw transcript JSONL (`USER_INPUT` / `PLANNER_RESPONSE` / `GENERIC` / `ERROR_MESSAGE` steps), not Claude-shaped. |
+| `all` | Claude Code, Codex, and Antigravity | Returned records include a `provider` field. |
+
+The exact accepted provider set is derived from `selection.Names()` in the MCP
+schema, so every tool that declares `provider` advertises the same names, and a
+newly registered provider appears without editing each tool description.
 
 Convenience query and analysis tools accept the standard `provider` parameter:
 
@@ -27,20 +32,20 @@ get_work_patterns({
 ```
 
 If `provider` is omitted, meta-cc resolves it to the host that launched the MCP
-server (DIR-073): `claude` under Claude Code, `codex` under Codex. Explicit
-`provider` values always override this host default. Responses preserve
-provider provenance (a `provider` field on sessions/records) so you can verify
-which corpus was searched.
+server (DIR-073): `claude` under Claude Code, `codex` under Codex, `agy` under
+Antigravity. Explicit `provider` values always override this host default.
+Responses preserve provider provenance (a `provider` field on sessions/records)
+so you can verify which corpus was searched.
 
 ### Default provider for manual/standalone installs (`META_CC_HOST`)
 
 Packaged plugin manifests inject `META_CC_HOST` (`claude` for the Claude Code
-plugin, `codex` for the Codex plugin) into the MCP server environment; this is
-the single source of truth for the omitted-provider default. Manual or
-standalone installations have a deterministic fallback: when `META_CC_HOST` is
-unset the default is `claude` (pre-DIR-073 behavior). To change the default
-without touching query arguments, set it explicitly in your MCP client
-configuration:
+plugin, `codex` for the Codex plugin, `agy` for the Antigravity plugin) into the
+MCP server environment; this is the single source of truth for the
+omitted-provider default. Manual or standalone installations have a
+deterministic fallback: when `META_CC_HOST` is unset the default is `claude`
+(pre-DIR-073 behavior). To change the default without touching query arguments,
+set it explicitly in your MCP client configuration:
 
 ```json
 {
@@ -54,9 +59,9 @@ configuration:
 }
 ```
 
-An invalid `META_CC_HOST` (anything other than `claude` or `codex`) fails
-server startup with an actionable error instead of silently reading the wrong
-history.
+An invalid `META_CC_HOST` (anything other than `claude`, `codex`, or `agy`)
+fails server startup with an actionable error instead of silently reading the
+wrong history.
 
 ## Configuration
 
@@ -231,7 +236,7 @@ Most query and analysis tools accept:
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `scope` | string | `project` (default) or `session` (= most recently modified session) |
-| `provider` | string | `claude`, `codex`, or `all`; omitted resolves to the active host (`META_CC_HOST`, standalone fallback `claude` — see [Default provider](#default-provider-for-manualstandalone-installs-meta_cc_host)) |
+| `provider` | string | `claude`, `codex`, `agy`, or `all`; omitted resolves to the active host (`META_CC_HOST`, standalone fallback `claude` — see [Default provider](#default-provider-for-manualstandalone-installs-meta_cc_host)) |
 | `working_dir` | string | Override project path used for session lookup |
 | `session_id` | string | Exact session ID (query/analysis tools and `query_sessions`). Distinct from `scope="session"` — see [MCP Query Tools Reference](mcp-query-tools.md#scope-vs-exact-session_id-dir-030). |
 | `limit` | number | Maximum results; default is no limit |

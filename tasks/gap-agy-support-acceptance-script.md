@@ -2,7 +2,7 @@
 id: gap-agy-support-acceptance-script
 title: "agy: GOAL-001 的验收脚本 scripts/agy-support-acceptance.sh 从未提交，目标/AC 仍
   active/draft"
-status: ready
+status: done
 labels:
   - gap
   - agy
@@ -27,15 +27,39 @@ goal_ac: AC-001
 5. 实际运行两臂并记录 exit 0 输出；通过 goal ABI 推进 AC-001，再按独立证据裁决 GOAL-001。
 
 ## Acceptance Criteria
-- [ ] 脚本存在、可执行，`bash scripts/agy-support-acceptance.sh` 在干净 checkout 退出 0。
-- [ ] 覆盖 omitted→agy、显式 `provider:"agy"`、`provider:"all"` 含 agy、会话列举+读取、安装/卸载、release 一致性；失败路径非零。
-- [ ] `META_CC_AGY_LIVE_TEST=1 bash scripts/agy-support-acceptance.sh` 退出 0，并输出结构化断言（session id/tool name/status，不打印正文）。
-- [ ] 验收证据写入任务；AC-001 状态按 ABI 更新，GOAL-001 独立裁决。
+- [x] 脚本存在、可执行，`bash scripts/agy-support-acceptance.sh` 在干净 checkout 退出 0。
+- [x] 覆盖 omitted→agy、显式 `provider:"agy"`、`provider:"all"` 含 agy、会话列举+读取、安装/卸载、release 一致性；失败路径非零。
+- [x] `META_CC_AGY_LIVE_TEST=1 bash scripts/agy-support-acceptance.sh` 退出 0，并输出结构化断言（session id/tool name/status，不打印正文）。
+- [x] 验收证据写入任务；AC-001 状态按 ABI 更新，GOAL-001 独立裁决。
 
 ## Definition of Done
-- [ ] 另一位开发者可用一条命令在干净 checkout 复现。
-- [ ] AC-001 不再 draft，GOAL-001 的裁决有可复核证据。
-- [ ] 文档记录脚本入口与 live 开关。
+- [x] 另一位开发者可用一条命令在干净 checkout 复现。
+- [x] AC-001 不再 draft，GOAL-001 的裁决有可复核证据。
+- [x] 文档记录脚本入口与 live 开关。
+
+## 验证记录
+实现提交：`610f454`（worktree `task/gap-agy-support-acceptance-script`，基于 `develop` `cc6e1c1`）。2026-12-11 实测。
+
+- offline：`bash scripts/agy-support-acceptance.sh` → exit 0，4.2s，3/3 断言：
+  - `ok 1 - offline: provider/locator/release/mcp-server Go tests`
+  - `ok 2 - offline: release consistency (agy plugin 3.10.0 == release 3.10.0; MCP config pins META_CC_HOST=agy)`
+  - `ok 3 - offline: installer/verifier tests (agy install tests: pass 46 fail 0 skip 1)`
+- live：`cd /data/home/yale/work/meta-cc && META_CC_AGY_LIVE_TEST=1 bash <worktree>/scripts/agy-support-acceptance.sh` → exit 0，14 断言（agy 1.5.29）：
+  - `OK: agy spawned the configured row with META_CC_HOST=agy at the session cwd`
+  - `OK: agy completed initialize + tools/list`
+  - `OK: omitted provider -> agy (5 record(s), e.g. 8ecd061d-196b-4f50-a6f7-7c1ee22c424e)`
+  - `OK: provider=agy returned 12 agy record(s)`
+  - `OK: provider=all included agy (providers: agy, claude, codex)`
+  - `OK: read session 8ecd061d-196b-4f50-a6f7-7c1ee22c424e: tool_use=run_command tool_result status=success (contents not printed)`
+  - `OK: install preserved unrelated servers and unknown top-level keys`；`OK: uninstall removed only the managed row`
+  - agy 模型回合被限流（exit 3）不影响上述传输/读取断言，e2e 明确记录并容忍。
+- 失败路径非零：`PATH=/usr/bin:/bin bash scripts/agy-support-acceptance.sh` → exit 2（`MISSING: the Go toolchain is required`）；`bash scripts/agy-support-acceptance.sh --live --cwd /nonexistent-boundary` → exit 5（`not ok 4 - live: --cwd is not a directory`）。
+- AC-001（ABI，store 方言）：draft→active（activation 实跑 criterion，pass）→achieved；`node quay.js goal gate AC-001 --timeout 600000 --root <worktree>` → `verdict: "pass"`，GateEvent `244542bf-bd93-4e75-9c95-e980635b0d7f`，treeSha `71e9c0a6f66286a8658fc7fba5088a368e1e6f93`。
+- GOAL-001：按自身 Acceptance 独立裁决为 achieved（只由 AC-001 判定；live 臂同时覆盖 Provider contract 四条）。statusLog reason 记录于 `F692617` 提交。
+- `docs/guides/integration.md` 记录入口、`--cwd/--session`、live 开关与退出码；`pre-release-check.sh` Check 8.6 保证入口文件存在/可执行/可解析。
+
+ADR-007 暗轴：
+- 该轴仍暗,理由:本任务只补齐验收脚本与文档，不产生可数值化的 L_D/L_G 读数
 
 ## Touches
 - tasks/gap-agy-support-acceptance-script.md
