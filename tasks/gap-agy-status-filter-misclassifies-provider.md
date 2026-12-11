@@ -1,7 +1,7 @@
 ---
 id: gap-agy-status-filter-misclassifies-provider
 title: "agy: status/archived 过滤报错文案把 agy 误归入不携带该元数据"
-status: todo
+status: ready
 labels:
   - gap
   - agy
