@@ -5,6 +5,733 @@ All notable changes to the meta-cc project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.10.0] - 2026-12-11
+
+
+### Added
+
+- end-to-end acceptance and release consistency
+- add native MCP installation for Google Antigravity
+- add agy provider, locator and transcript parser
+- add query_turn_cost per-turn cost reading
+- add checkout-local Codex development configuration
+- publish a dist-plugin branch + first-run MCP launcher
+
+### Changed
+
+- Maintenance: bump plugin version to 3.10.0
+- Refactoring: split internal/locator god package into focused leaves
+- Tests: dedupe test fixture helpers into internal/testutil
+- Refactoring: extract shared WarningRecorder
+- Tests: add fixture corpus and provider/MCP integration tests
+- Tests: read startup log from stderr after stdio fix
+- Documentation: clarify installer shell requirement
+- Documentation: verify MCP and session-data contract
+- Refactoring: centralize physical-path normalization in locator.PhysicalPath
+- Refactoring: delete dead RunUserMessagesQuery/RunToolsQuery builder API
+- Refactoring: fold RunQuery/RunQueryWithTimeRange into runQueryCore
+- Refactoring: extract shared withProcess process-lookup prologue
+- Refactoring: share one load+window prologue across analysis tools
+- Refactoring: route all file-path attribution through ToolCall.FilePath()
+- Refactoring: extract corpus resolution from MCP query engine
+- Refactoring: extract shared generateStats and renderResponse
+- Refactoring: extract shared provenance.Envelope for analysis results
+- Refactoring: share one filter loop across element types
+- Refactoring: share estimated_fields JSON path helpers via internal/testutil
+- Refactoring: split app-server wire DTOs into appserver/protocol
+- Refactoring: route ApplyJQFilter through shared stream.Drain
+- Tests: dedupe makeTextEntry into internal/testutil.TextEntry
+- Tests: drop duplicate nested-truncation test from cmd/mcp-server
+- Refactoring: keep one executor registry-union helper
+- Refactoring: replace hand-rolled membership predicates with slices/strings stdlib
+- Refactoring: replace hand-rolled itoa with strconv.Itoa
+- Refactoring: drop duplicate firstNonEmpty, use store.FirstNonEmpty
+- Maintenance: merge main into develop (baseline re-align)
+- Refactoring: unify working_dir fallback in locator.ResolveWorkingDir
+- Maintenance: merge main into develop (baseline re-align)
+- Maintenance: merge main into develop to restore landing baseline
+- Maintenance: reconcile landing baseline (merge main into develop)
+- Tests: ratchet the god-file split with a file budget
+- gofmt provider.go
+- Refactoring: drop now-unused Provider.maxLines field
+- Refactoring: single scope→session-directory resolver in locator
+- Refactoring: split store/appserver backends out of the codex package
+- Refactoring: extract one shared provider-name resolver
+- Refactoring: share one ParseTimestamp across the five session-timestamp parsers
+- Refactoring: share one provider dispatcher and fan-out
+- Refactoring: split god-file args.go into transcript_paths/session_lookup/path_scan
+- Refactoring: export FilterToolCalls and reuse it in AnalyzeTimeSeries
+- Tests: split provider_test.go by concern to hold the 250-line AC
+- Refactoring: extract markWindow for the context-window clamp
+- Refactoring: share entryTimeRange + error scan between AnalyzeErrors and AnalyzeErrorsStats
+- Refactoring: split provider.go into discover/parse/usage files
+- Refactoring: extract shared error→success fix-pair scan
+- Refactoring: one DIR-073 omitted-provider resolver, both call sites delegate
+- Refactoring: split schema, templates, paths, metadata into sibling packages
+- Refactoring: extract mapThreads for appserver thread mapping
+- Refactoring: split god-file into per-concern files
+- Refactoring: use params.GetStringParam, drop byte-identical local copy
+- Refactoring: unify context-window expansion for claude and codex/all
+- Refactoring: share pass/fail/warn reporting helpers
+- Refactoring: delete unreferenced internal/query/shell_helpers jq scripts
+- Refactoring: delete orphan context/projectstate/prompts builder packages
+- Refactoring: share Items->legacy-fields projection
+- Refactoring: move canonical content projection out of provider/projection
+- Refactoring: move MCP arg coercion to neutral internal/params
+- Refactoring: promote internal/query/turnindex to top-level internal/turnindex
+- Refactoring: export ContainsFold and delete querysessions duplicate
+- Refactoring: move rollout parsing into rollout subpackage, split applyLegacy
+- Refactoring: split BuildEditSequences into phase helpers
+- Refactoring: use internal/mcp/params for argument coercion
+- Tests: isolate temp-file fixtures from concurrent test binaries
+- Refactoring: split god package into builder subpackages
+- Refactoring: split god-object service into loader + per-family handlers
+- Refactoring: split GetToolDefinitions into per-family schema files
+- Refactoring: share one JSONL record stream and jq runner across engines
+- Refactoring: collapse ProcessFile/StreamFiles time-range clones
+- Refactoring: split the mcp/query coupling hub into engine/discovery/stage
+- Refactoring: collapse duplicate aggregate pipeline in analysis service
+- Refactoring: extract parseBinaryLevel from parseOr/parseAnd
+- Refactoring: extract JSON-RPC transport and tool dispatch
+- Refactoring: split internal/mcp/response into focused sub-packages
+- Refactoring: collapse session-tool marshal boilerplate into marshalQueryResult
+- Refactoring: collapse duplicated handler preamble into shared dispatcher
+- Refactoring: extract Get*Param family into leaf package internal/mcp/params
+- Refactoring: hoist the shared error-status predicate
+- Refactoring: split mcp executor into tool-family packages
+- Refactoring: make session the single tool-sequence engine
+- Refactoring: delete orphaned internal/output, query/pipeline, query/assistant
+- Refactoring: split god package into domain subpackages
+- Refactoring: single ToolCall.FilePath() shared by analyzer and query
+- Refactoring: centralize system-message prefix predicate in common
+- Tests: assert the emitted-id and project-hash rules directly
+
+### Fixed
+
+- update tool-count surfaces for query_turn_cost
+- share a single RepoRoot helper across test packages
+- delegate filters JSONL loader to query engine
+- state query_sessions' stats_only composition
+- enumerate and recognise workflow-agent transcripts
+- distinguish unreadable query_edit_sequences input from no events
+
+### Other
+
+- tasks: 翻 gap-routine-architecture-analysis-locator-god-package done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-locator-god-package
+- tasks: record locator god-package split outcome (AC/DoD + L_G)
+- tasks: gap-routine-architecture-analysis-locator-god-package task_write by cli:2864263
+- tasks: 翻 gap-routine-architecture-analysis-test-fixture-helper-duplication done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-test-fixture-helper-duplication
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication task_write by cli:2846014
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication task_write by cli:2846014
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication task_write by cli:2846014
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication task_write by cli:2846014
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-test-fixture-helper-duplication
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication task_write by cli:2846014
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication task_write by cli:2846014
+- tasks: 翻 gap-routine-architecture-analysis-provider-warnings-triplication done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-provider-warnings-triplication
+- tasks: gap-routine-architecture-analysis-provider-warnings-triplication task_write by cli:3055005
+- tasks: gap-routine-architecture-analysis-provider-warnings-triplication task_write by cli:3055005
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-provider-warnings-triplication todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-locator-god-package todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-test-fixture-helper-duplication task_write by cli:2439032
+- tasks: gap-routine-architecture-analysis-provider-warnings-triplication task_write by cli:2438090
+- tasks: gap-routine-architecture-analysis-locator-god-package task_write by cli:2437013
+- tasks: 翻 gap-agy-end-to-end-support done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-agy-end-to-end-support
+- tasks: gap-agy-end-to-end-support task_write by cli:2311582
+- tasks: gap-agy-end-to-end-support task_write by cli:2311582
+- tasks: gap-agy-end-to-end-support todo→ready（promotion-driver 机械晋升）
+- tasks: 翻 gap-agy-provider-fixtures-and-tests done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-agy-provider-fixtures-and-tests
+- tasks: gap-agy-provider-fixtures-and-tests task_write by cli:1905616
+- Merge branch 'develop'
+- tasks: gap-agy-native-mcp-installation 清除未落地原因（已落地）
+- tasks: 翻 gap-agy-native-mcp-installation done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-agy-native-mcp-installation
+- tasks: gap-agy-native-mcp-installation task_write by cli:2057746
+- tasks: gap-agy-native-mcp-installation 记录未落地原因（worker exited-not-landed）
+- tasks: gap-agy-native-mcp-installation task_write by cli:1061627
+- tasks: gap-agy-provider-fixtures-and-tests todo→ready（promotion-driver 机械晋升）
+- tasks: gap-agy-provider-fixtures-and-tests task_write by cli:1623576
+- tasks: 翻 gap-agy-provider-locator-parser done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-agy-provider-locator-parser
+- tasks: gap-agy-provider-locator-parser task_write by cli:1052038
+- tasks: gap-agy-provider-locator-parser task_write by cli:1052038
+- tasks: gap-agy-native-mcp-installation todo→ready（promotion-driver 机械晋升）
+- tasks: gap-agy-native-mcp-installation task_write by cli:1025105
+- tasks: gap-agy-provider-locator-parser todo→ready（promotion-driver 机械晋升）
+- tasks: 翻 gap-agy-mcp-and-session-contract done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-agy-mcp-and-session-contract
+- tasks: tick agy contract AC/DoD and declare fixture Touches
+- tasks: gap-agy-mcp-and-session-contract task_write by cli:186516
+- tasks: gap-goal-001-exit-conditions-and-scope task_write by cli:366890
+- tasks: gap-goal-001-exit-conditions-and-scope task_write by cli:366890
+- tasks: gap-agy-end-to-end-support task_write by cli:60318
+- tasks: gap-agy-native-mcp-installation task_write by cli:60318
+- tasks: gap-agy-provider-fixtures-and-tests task_write by cli:60318
+- tasks: gap-agy-mcp-and-session-contract todo→ready（promotion-driver 机械晋升）
+- tasks: gap-agy-provider-locator-parser task_write by cli:60318
+- tasks: gap-agy-mcp-and-session-contract task_write by cli:60318
+- goals: GOAL-001 create by cli:60318
+- goals: AC-001 create by cli:60318
+- tasks: 翻 gap-routine-architecture-analysis-dup-path-physicalization-symlink done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-path-physicalization-symlink
+- tasks: gap-routine-architecture-analysis-dup-path-physicalization-symlink task_write by cli:2656956
+- tasks: 翻 gap-routine-architecture-analysis-dead-query-builder-api done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dead-query-builder-api
+- tasks: 翻 gap-routine-architecture-analysis-dup-query-engine-runquery-timerange done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dead-query-builder-api
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-query-engine-runquery-timerange
+- tasks: gap-routine-architecture-analysis-dead-query-builder-api task_write by cli:2634265
+- tasks: gap-routine-architecture-analysis-dup-query-engine-runquery-timerange task_write by cli:2674713
+- tasks: gap-routine-architecture-analysis-dup-query-engine-runquery-timerange task_write by cli:2674713
+- tasks: gap-routine-architecture-analysis-dup-query-engine-runquery-timerange todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-path-physicalization-symlink todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dead-query-builder-api todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-path-physicalization-symlink task_write by cli:2613940
+- tasks: gap-routine-architecture-analysis-dup-query-engine-runquery-timerange task_write by cli:2613827
+- tasks: gap-routine-architecture-analysis-dead-query-builder-api task_write by cli:2613713
+- Merge branch 'develop'
+- tasks: gap-turn-cost-reading 清除未落地原因（已落地）
+- tasks: 翻 gap-turn-cost-reading done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-turn-cost-reading
+- tasks: gap-turn-cost-reading task_write by cli:3384591
+- tasks: gap-turn-cost-reading 记录未落地原因（worker exited-not-landed）
+- Merge branch 'develop' into task/gap-turn-cost-reading
+- tasks: gap-turn-cost-reading task_write by cli:2837026
+- Merge branch 'develop' into task/gap-turn-cost-reading
+- tasks: gap-turn-cost-reading task_write by cli:2837026
+- tasks: gap-turn-cost-reading todo→ready（promotion-driver 机械晋升）
+- tasks: gap-turn-cost-reading task_write by cli:2604929
+- tasks: 翻 gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted
+- tasks: 翻 gap-routine-architecture-analysis-dup-metrics-process-prologue done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-metrics-process-prologue
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted task_write by cli:1894359
+- tasks: gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted task_write by cli:1894359
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-metrics-process-prologue
+- tasks: 翻 gap-routine-architecture-analysis-dup-file-path-extraction-local-copies done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-dup-metrics-process-prologue task_write by cli:1818989
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-file-path-extraction-local-copies
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-file-path-extraction-local-copies
+- tasks: gap-routine-architecture-analysis-dup-file-path-extraction-local-copies task_write by cli:1809017
+- tasks: gap-routine-architecture-analysis-dup-metrics-process-prologue todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-file-path-extraction-local-copies todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-metrics-process-prologue task_write by cli:1775828
+- tasks: gap-routine-architecture-analysis-dup-file-path-extraction-local-copies task_write by cli:1775714
+- tasks: gap-routine-architecture-analysis-dup-analysis-runaggregate-not-adopted task_write by cli:1775541
+- tasks: 翻 gap-routine-architecture-analysis-god-package-query-engine-corpus-mix done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-query-engine-corpus-mix
+- tasks: record AC/DoD evidence for gap-routine-architecture-analysis-god-package-query-engine-corpus-mix
+- tasks: gap-routine-architecture-analysis-god-package-query-engine-corpus-mix task_write by cli:358462
+- tasks: 翻 gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks
+- tasks: gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks task_write by cli:357106
+- tasks: gap-routine-architecture-analysis-god-package-query-engine-corpus-mix todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-query-engine-corpus-mix task_write by cli:327389
+- tasks: gap-routine-architecture-analysis-dup-pipeline-stats-render-blocks task_write by cli:327327
+- tasks: 翻 gap-routine-architecture-analysis-dup-cross-scope-regex-collect done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-dup-cross-scope-regex-collect task_write by cli:2111170
+- tasks: 翻 gap-routine-architecture-analysis-god-module-serve-view done（driver 机械 fan-in）
+- tasks: 翻 gap-routine-architecture-analysis-god-module-serve-io done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-god-module-serve-io task_write by cli:2123196
+- tasks: gap-routine-architecture-analysis-god-module-serve-view task_write by cli:2115955
+- tasks: gap-routine-architecture-analysis-god-module-serve-view todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-module-serve-io todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-cross-scope-regex-collect todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-module-serve-view task_write by cli:2088988
+- tasks: gap-routine-architecture-analysis-god-module-serve-io task_write by cli:2068405
+- tasks: gap-routine-architecture-analysis-dup-cross-scope-regex-collect task_write by cli:2055195
+- tasks: gap-routine-architecture-analysis-god-module-serve-io task_write by cli:2039857
+- tasks: gap-routine-architecture-analysis-god-module-serve-view task_write by cli:2039762
+- tasks: gap-routine-architecture-analysis-dup-cross-scope-regex-collect task_write by cli:2039695
+- tasks: 翻 gap-routine-architecture-analysis-dup-provenance-result-envelope done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-provenance-result-envelope
+- tasks: gap-routine-architecture-analysis-dup-provenance-result-envelope task_write by cli:2645071
+- tasks: gap-routine-architecture-analysis-dup-provenance-result-envelope task_write by cli:2645071
+- tasks: gap-routine-architecture-analysis-dup-provenance-result-envelope todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-provenance-result-envelope task_write by cli:2634357
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-dup-filter-typed-collection-loops 清除未落地原因（已落地）
+- tasks: 翻 gap-routine-architecture-analysis-dup-filter-typed-collection-loops done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-filter-typed-collection-loops
+- tasks: 翻 gap-routine-architecture-analysis-dup-repo-root-test-helper done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-repo-root-test-helper
+- tasks: gap-routine-architecture-analysis-dup-filter-typed-collection-loops 记录未落地原因（worker exited-not-landed）
+- Merge branch 'develop'
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-filter-typed-collection-loops
+- tasks: gap-routine-architecture-analysis-dup-repo-root-test-helper task_write by cli:1146278
+- tasks: 翻 gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-filter-typed-collection-loops
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages
+- tasks: gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages task_write by cli:1138369
+- tasks: gap-routine-architecture-analysis-dup-filter-typed-collection-loops task_write by cli:1135584
+- tasks: gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages task_write by cli:1138369
+- tasks: gap-routine-architecture-analysis-dup-repo-root-test-helper todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-filter-typed-collection-loops todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-filter-typed-collection-loops task_write by cli:1110466
+- tasks: gap-routine-architecture-analysis-dup-repo-root-test-helper task_write by cli:1110378
+- tasks: gap-routine-architecture-analysis-dup-jsonpath-test-helpers-two-packages task_write by cli:1110234
+- tasks: 翻 gap-routine-architecture-analysis-dup-gojq-run-next-loop done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-gojq-run-next-loop
+- tasks: 翻 gap-routine-architecture-analysis-god-package-codex-appserver done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-codex-appserver
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-gojq-run-next-loop
+- tasks: gap-routine-architecture-analysis-god-package-codex-appserver task_write by cli:1309288
+- tasks: gap-routine-architecture-analysis-dup-gojq-run-next-loop task_write by cli:1416852
+- tasks: gap-routine-architecture-analysis-dup-gojq-run-next-loop task_write by cli:1416852
+- tasks: gap-routine-architecture-analysis-god-package-codex-appserver todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-gojq-run-next-loop todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-codex-appserver task_write by cli:1290411
+- tasks: gap-routine-architecture-analysis-dup-gojq-run-next-loop task_write by cli:1290344
+- tasks: 翻 gap-routine-architecture-analysis-dup-query-make-text-entry done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-query-make-text-entry
+- tasks: 翻 gap-routine-architecture-analysis-dup-truncate-nested-integration-test done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-query-make-text-entry
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-truncate-nested-integration-test
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-dup-truncate-nested-integration-test task_write by cli:2408240
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-query-make-text-entry
+- tasks: gap-routine-architecture-analysis-dup-query-make-text-entry record AC evidence
+- tasks: gap-routine-architecture-analysis-dup-truncate-nested-integration-test task_write by cli:2408240
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-executor-registry-name-helper
+- tasks: 翻 gap-routine-architecture-analysis-dup-executor-registry-name-helper done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-dup-query-make-text-entry task_write by cli:2413630
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-executor-registry-name-helper
+- tasks: gap-routine-architecture-analysis-dup-executor-registry-name-helper task_write by cli:2402265
+- tasks: gap-routine-architecture-analysis-dup-truncate-nested-integration-test todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-query-make-text-entry todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-executor-registry-name-helper todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-executor-registry-name-helper task_write by cli:2386181
+- tasks: gap-routine-architecture-analysis-dup-query-make-text-entry task_write by cli:2386107
+- tasks: gap-routine-architecture-analysis-dup-truncate-nested-integration-test task_write by cli:2386055
+- tasks: 翻 gap-routine-architecture-analysis-dup-stdlib-containment-predicates done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-stdlib-containment-predicates
+- tasks: gap-routine-architecture-analysis-dup-stdlib-containment-predicates task_write by cli:1633536
+- tasks: gap-routine-architecture-analysis-dup-stdlib-containment-predicates task_write by cli:1633536
+- tasks: 翻 gap-routine-architecture-analysis-dup-first-non-empty-helper done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-first-non-empty-helper
+- tasks: 翻 gap-routine-architecture-analysis-dup-hand-rolled-itoa done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-hand-rolled-itoa
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-first-non-empty-helper
+- tasks: gap-routine-architecture-analysis-dup-first-non-empty-helper task_write by cli:1538386
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-hand-rolled-itoa
+- tasks: gap-routine-architecture-analysis-dup-hand-rolled-itoa task_write by cli:1544505
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-first-non-empty-helper
+- tasks: gap-routine-architecture-analysis-dup-first-non-empty-helper task_write by cli:1538386
+- tasks: gap-routine-architecture-analysis-dup-hand-rolled-itoa task_write by cli:1544505
+- tasks: gap-routine-architecture-analysis-dup-stdlib-containment-predicates todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-hand-rolled-itoa todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-first-non-empty-helper todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-hand-rolled-itoa task_write by cli:1526512
+- tasks: gap-routine-architecture-analysis-dup-stdlib-containment-predicates task_write by cli:1526458
+- tasks: gap-routine-architecture-analysis-dup-first-non-empty-helper task_write by cli:1526394
+- tasks: DIR-093 task_write by cli:3054574
+- tasks: 翻 gap-codex-dev-checkout-local-mcp done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-codex-dev-checkout-local-mcp
+- tasks: gap-codex-dev-checkout-local-mcp task_write by cli:2627838
+- tasks: gap-codex-dev-checkout-local-mcp todo→ready（promotion-driver 机械晋升）
+- tasks: gap-codex-dev-checkout-local-mcp task_write by cli:1131662
+- tasks: gap-codex-dev-checkout-local-mcp task_write by cli:1131662
+- Merge branch 'develop' into main
+- tasks: gap-routine-architecture-analysis-arch-dup-working-dir-resolution 清除未落地原因（已落地）
+- tasks: 翻 gap-routine-architecture-analysis-arch-dup-working-dir-resolution done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-working-dir-resolution
+- tasks: gap-routine-architecture-analysis-arch-dup-working-dir-resolution 记录未落地原因（worker exited-not-landed）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-working-dir-resolution
+- tasks: gap-routine-architecture-analysis-arch-dup-working-dir-resolution tick AC/DoD + Touches via ABI
+- tasks: gap-routine-architecture-analysis-arch-dup-working-dir-resolution task_write by cli:3806602
+- tasks: 翻 gap-routine-architecture-analysis-arch-god-package-codex-backends done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-arch-god-package-codex-backends 清除未落地原因（已落地）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-package-codex-backends
+- tasks: 翻 gap-routine-architecture-analysis-dup-directory-scope-resolver done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-dup-directory-scope-resolver 清除未落地原因（已落地）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-directory-scope-resolver
+- tasks: 翻 gap-routine-architecture-analysis-arch-god-file-query-discovery done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-package-codex-backends
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-directory-scope-resolver
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-query-discovery
+- tasks: gap-routine-architecture-analysis-arch-god-file-query-discovery record disposition and tick AC/DoD
+- tasks: gap-routine-architecture-analysis-arch-god-file-query-discovery task_write by cli:3613003
+- tasks: gap-routine-architecture-analysis-arch-god-package-codex-backends 记录未落地原因（worker exited-not-landed）
+- tasks: gap-routine-architecture-analysis-dup-directory-scope-resolver 记录未落地原因（worker exited-not-landed）
+- tasks: gap-routine-architecture-analysis-arch-god-package-codex-backends 记录未落地原因（worker exited-not-landed）
+- tasks: tick AC/DoD and align Touches for gap-routine-architecture-analysis-dup-directory-scope-resolver
+- tasks: gap-routine-architecture-analysis-dup-directory-scope-resolver task_write by cli:3483092
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-package-codex-backends
+- tasks: record codex god-package split evidence and AC state
+- tasks: gap-routine-architecture-analysis-arch-god-package-codex-backends task_write by cli:3423212
+- tasks: 翻 gap-routine-architecture-analysis-dup-provider-dispatch-and-validation done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-provider-dispatch-and-validation
+- tasks: 翻 gap-meta-cc-plugin-dist-branch-mcp-binary done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-provider-dispatch-and-validation
+- Merge branch 'develop' into task/gap-meta-cc-plugin-dist-branch-mcp-binary
+- tasks: gap-routine-architecture-analysis-dup-provider-dispatch-and-validation task_write by cli:3228580
+- Merge branch 'develop' into task/gap-meta-cc-plugin-dist-branch-mcp-binary
+- tasks: annotate gap-meta-cc-plugin-dist-branch-mcp-binary DoD3 with its reading
+- tasks: gap-meta-cc-plugin-dist-branch-mcp-binary task_write by cli:3389149
+- tasks: tick gap-meta-cc-plugin-dist-branch-mcp-binary ACs + attach evidence
+- tasks: gap-meta-cc-plugin-dist-branch-mcp-binary task_write by cli:2542634
+- tasks: 翻 gap-routine-architecture-analysis-arch-dup-timestamp-format-policy done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-timestamp-format-policy
+- tasks: record AC/DoD evidence and Touches for gap-routine-architecture-analysis-arch-dup-timestamp-format-policy
+- tasks: gap-routine-architecture-analysis-arch-dup-timestamp-format-policy task_write by cli:3275725
+- tasks: 翻 gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch
+- Merge branch 'develop' into task/gap-meta-cc-plugin-dist-branch-mcp-binary
+- tasks: 翻 gap-routine-architecture-analysis-arch-god-file-locator-args done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-locator-args
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch
+- tasks: gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch record AC/DoD evidence and Touches via task_write
+- tasks: gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch task_write by cli:3030942
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-locator-args
+- tasks: gap-routine-architecture-analysis-arch-god-file-locator-args task_write by cli:3049872
+- tasks: gap-routine-architecture-analysis-arch-god-file-locator-args task_write by cli:3049872
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-locator-args
+- tasks: gap-routine-architecture-analysis-arch-god-file-locator-args task_write by cli:3049872
+- tasks: gap-routine-architecture-analysis-arch-god-file-locator-args task_write by cli:3049872
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-arch-dup-errors-stats-timerange 清除未落地原因（已落地）
+- tasks: 翻 gap-routine-architecture-analysis-arch-dup-errors-stats-timerange done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-errors-stats-timerange
+- tasks: 翻 gap-routine-architecture-analysis-arch-dup-query-expression-filter done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-errors-stats-timerange
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-query-expression-filter
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-turn-window-expansion
+- tasks: 翻 gap-routine-architecture-analysis-dup-turn-window-expansion done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-arch-dup-query-expression-filter task_write by cli:3003192
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-query-expression-filter
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-turn-window-expansion
+- tasks: gap-routine-architecture-analysis-arch-dup-query-expression-filter task_write by cli:3003192
+- tasks: 翻 gap-routine-architecture-analysis-arch-god-file-claude-provider done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-claude-provider
+- tasks: gap-routine-architecture-analysis-arch-dup-errors-stats-timerange 记录未落地原因（worker exited-not-landed）
+- tasks: gap-routine-architecture-analysis-arch-god-file-claude-provider task_write by cli:2829895
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-claude-provider
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-turn-window-expansion
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-errors-stats-timerange
+- tasks: gap-routine-architecture-analysis-dup-turn-window-expansion task_write by cli:2862123
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-arch-god-file-claude-provider task_write by cli:2829895
+- tasks: gap-routine-architecture-analysis-arch-dup-errors-stats-timerange task_write by cli:2850803
+- tasks: 翻 gap-routine-architecture-analysis-arch-dup-bugs-stats-scan done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-bugs-stats-scan
+- tasks: gap-routine-architecture-analysis-arch-dup-bugs-stats-scan task_write by cli:2878859
+- tasks: 翻 gap-routine-architecture-analysis-dup-provider-param-resolver done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-provider-param-resolver
+- tasks: 翻 gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-provider-param-resolver
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping
+- tasks: 翻 gap-routine-architecture-analysis-arch-god-file-techdebt-single done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-techdebt-single
+- tasks: gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping task_write by cli:2677637
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-provider-param-resolver
+- tasks: 翻 gap-routine-architecture-analysis-god-package-discovery-multiresponsibility done（driver 机械 fan-in）
+- tasks: record AC/DoD + Touches + ADR-007 L_G reading for dup-provider-param-resolver
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-discovery-multiresponsibility
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-arch-god-file-techdebt-single
+- tasks: gap-routine-architecture-analysis-dup-provider-param-resolver task_write by cli:2569308
+- tasks: record AC/DoD + Touches for techdebt god-file split
+- tasks: gap-routine-architecture-analysis-arch-god-file-techdebt-single task_write by cli:2720016
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-discovery-multiresponsibility
+- tasks: gap-routine-architecture-analysis-god-package-discovery-multiresponsibility task_write by cli:2587727
+- tasks: 翻 gap-routine-architecture-analysis-dup-getstringparam-serialize done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-getstringparam-serialize
+- tasks: gap-routine-architecture-analysis-dup-getstringparam-serialize task_write by cli:2573706
+- tasks: gap-routine-architecture-analysis-dup-getstringparam-serialize task_write by cli:2573706
+- tasks: gap-routine-architecture-analysis-god-package-discovery-multiresponsibility todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-turn-window-expansion todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-provider-param-resolver todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-provider-dispatch-and-validation todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-getstringparam-serialize todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-directory-scope-resolver todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-god-package-codex-backends todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-god-file-techdebt-single todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-god-file-query-discovery todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-god-file-locator-args todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-god-file-claude-provider todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-dup-working-dir-resolution todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-dup-timestamp-format-policy todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-dup-query-expression-filter todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-dup-errors-stats-timerange todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-dup-bugs-stats-scan todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping todo→ready（promotion-driver 机械晋升）
+- tasks: gap-meta-cc-plugin-dist-branch-mcp-binary todo→ready（promotion-driver 机械晋升）
+- Merge branch 'develop' into main
+- tasks: gap-routine-architecture-analysis-god-package-discovery-multiresponsibility task_write by cli:1155236
+- tasks: gap-routine-architecture-analysis-dup-provider-dispatch-and-validation task_write by cli:1155124
+- tasks: gap-meta-cc-plugin-dist-branch-mcp-binary task_write by cli:923590
+- tasks: gap-meta-cc-plugin-dist-branch-mcp-binary task_write by cli:923590
+- tasks: gap-routine-architecture-analysis-dup-turn-window-expansion task_write by cli:2767304
+- tasks: gap-routine-architecture-analysis-arch-dup-working-dir-resolution task_write by cli:2470991
+- tasks: gap-routine-architecture-analysis-arch-dup-appserver-thread-mapping task_write by cli:2470797
+- tasks: gap-routine-architecture-analysis-arch-dup-query-expression-filter task_write by cli:2470706
+- tasks: gap-routine-architecture-analysis-arch-god-file-claude-provider task_write by cli:968804
+- tasks: gap-routine-architecture-analysis-arch-god-file-techdebt-single task_write by cli:968493
+- tasks: gap-routine-architecture-analysis-arch-god-file-locator-args task_write by cli:968308
+- tasks: gap-routine-architecture-analysis-arch-god-file-query-discovery task_write by cli:1643806
+- tasks: gap-routine-architecture-analysis-arch-god-package-codex-backends task_write by cli:1643722
+- tasks: gap-routine-architecture-analysis-arch-dup-discovery-provider-dispatch task_write by cli:1643567
+- tasks: gap-routine-architecture-analysis-arch-dup-timestamp-format-policy task_write by cli:95704
+- tasks: gap-routine-architecture-analysis-arch-dup-errors-stats-timerange task_write by cli:95495
+- tasks: gap-routine-architecture-analysis-arch-dup-bugs-stats-scan task_write by cli:95380
+- tasks: gap-routine-architecture-analysis-dup-getstringparam-serialize task_write by cli:2037831
+- tasks: gap-routine-architecture-analysis-dup-provider-param-resolver task_write by cli:2037463
+- tasks: gap-routine-architecture-analysis-dup-directory-scope-resolver task_write by cli:2037025
+- tasks: 翻 gap-routine-architecture-analysis-dup-context-expansion-window done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-context-expansion-window
+- tasks: gap-routine-architecture-analysis-dup-context-expansion-window task_write by cli:116194
+- tasks: gap-routine-architecture-analysis-dup-context-expansion-window task_write by cli:116194
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-shell-check-helpers
+- tasks: 翻 gap-routine-architecture-analysis-dup-shell-check-helpers done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-shell-check-helpers
+- tasks: gap-routine-architecture-analysis-dup-shell-check-helpers task_write by cli:643547
+- tasks: 翻 gap-routine-architecture-analysis-dup-shell-query-helpers done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-shell-query-helpers
+- tasks: gap-routine-architecture-analysis-dup-shell-query-helpers task_write by cli:4172830
+- tasks: gap-routine-architecture-analysis-dup-shell-query-helpers task_write by cli:4172830
+- tasks: gap-routine-architecture-analysis-dup-shell-query-helpers todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-shell-check-helpers todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-context-expansion-window todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-shell-check-helpers task_write by cli:3932207
+- tasks: gap-routine-architecture-analysis-dup-shell-query-helpers task_write by cli:3931306
+- tasks: gap-routine-architecture-analysis-dup-context-expansion-window task_write by cli:3930303
+- tasks: 翻 gap-routine-architecture-analysis-dup-project-legacy-fields done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-project-legacy-fields
+- tasks: 翻 gap-routine-architecture-analysis-orphan-query-builder-subpackages done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-orphan-query-builder-subpackages
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-project-legacy-fields
+- tasks: gap-routine-architecture-analysis-orphan-query-builder-subpackages AC/DoD + Touches + L_D reading
+- tasks: gap-routine-architecture-analysis-dup-project-legacy-fields task_write by cli:752988
+- tasks: gap-routine-architecture-analysis-orphan-query-builder-subpackages task_write by cli:921014
+- tasks: 翻 gap-routine-architecture-analysis-cycle-ftsindex-provider done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-cycle-ftsindex-provider
+- tasks: gap-routine-architecture-analysis-cycle-ftsindex-provider task_write by cli:965910
+- tasks: gap-routine-architecture-analysis-orphan-query-builder-subpackages todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-project-legacy-fields todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-cycle-ftsindex-provider todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-project-legacy-fields task_write by cli:57832
+- tasks: gap-routine-architecture-analysis-orphan-query-builder-subpackages task_write by cli:57201
+- tasks: gap-routine-architecture-analysis-cycle-ftsindex-provider task_write by cli:55867
+- tasks: 翻 gap-routine-architecture-analysis-subsystem-cycle-analysis-mcp-params done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-subsystem-cycle-analysis-mcp-params
+- Merge branch 'develop'
+- tasks: record AC/DoD and disposition for gap-routine-architecture-analysis-subsystem-cycle-analysis-mcp-params
+- tasks: gap-routine-architecture-analysis-subsystem-cycle-analysis-mcp-params task_write by cli:3463733
+- tasks: 翻 gap-routine-architecture-analysis-subsystem-cycle-analyzer-query-turnindex done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-subsystem-cycle-analyzer-query-turnindex
+- tasks: gap-routine-architecture-analysis-subsystem-cycle-analyzer-query-turnindex task_write by cli:3411374
+- tasks: 翻 gap-routine-architecture-analysis-dup-contains-fold done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-contains-fold
+- tasks: gap-routine-architecture-analysis-dup-contains-fold task_write by cli:3293055
+- tasks: gap-routine-architecture-analysis-subsystem-cycle-analyzer-query-turnindex todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-subsystem-cycle-analysis-mcp-params todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-contains-fold todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-contains-fold task_write by cli:3040192
+- tasks: gap-routine-architecture-analysis-subsystem-cycle-analyzer-query-turnindex task_write by cli:3039529
+- tasks: gap-routine-architecture-analysis-subsystem-cycle-analysis-mcp-params task_write by cli:3038605
+- tasks: 翻 gap-routine-architecture-analysis-god-module-codex-rollout done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-module-codex-rollout
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-god-module-codex-rollout task_write by cli:2842628
+- tasks: 翻 gap-routine-architecture-analysis-god-fn-build-edit-sequences done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-fn-build-edit-sequences
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-god-fn-build-edit-sequences task_write by cli:2789381
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-fn-build-edit-sequences
+- tasks: gap-routine-architecture-analysis-god-fn-build-edit-sequences task_write by cli:2789381
+- tasks: 翻 gap-routine-architecture-analysis-dup-arg-coercion done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-arg-coercion
+- tasks: gap-routine-architecture-analysis-dup-arg-coercion task_write by cli:2936661
+- tasks: gap-routine-architecture-analysis-god-module-codex-rollout todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-fn-build-edit-sequences todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-arg-coercion todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-arg-coercion task_write by cli:2684336
+- tasks: gap-routine-architecture-analysis-god-module-codex-rollout task_write by cli:2683865
+- tasks: gap-routine-architecture-analysis-god-fn-build-edit-sequences task_write by cli:2683228
+- tasks: 翻 gap-routine-architecture-analysis-god-package-plugin-scripts-flat-namespace done（driver 机械 fan-in）
+- tasks: 翻 gap-routine-architecture-analysis-god-package-quay-src-root-fan-hub done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-god-package-plugin-scripts-flat-namespace task_write by cli:1544465
+- tasks: gap-routine-architecture-analysis-god-package-quay-src-root-fan-hub task_write by cli:1486401
+- tasks: 翻 gap-routine-architecture-analysis-god-module-worker-driver-resident-loop done（driver 机械 fan-in）
+- tasks: gap-routine-architecture-analysis-god-module-worker-driver-resident-loop task_write by cli:1388044
+- tasks: gap-routine-architecture-analysis-god-package-quay-src-root-fan-hub todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-plugin-scripts-flat-namespace todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-module-worker-driver-resident-loop todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-quay-src-root-fan-hub task_write by cli:1093975
+- tasks: gap-routine-architecture-analysis-god-package-plugin-scripts-flat-namespace task_write by cli:713849
+- tasks: gap-routine-architecture-analysis-god-module-worker-driver-resident-loop task_write by cli:4006941
+- tasks: gap-routine-architecture-analysis-god-package-quay-src-root-fan-hub task_write by cli:3696984
+- tasks: gap-routine-architecture-analysis-god-module-worker-driver-resident-loop task_write by cli:3696336
+- tasks: gap-routine-architecture-analysis-god-package-plugin-scripts-flat-namespace task_write by cli:3694904
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-god-function-get-tool-definitions 清除未落地原因（已落地）
+- tasks: 翻 gap-routine-architecture-analysis-god-function-get-tool-definitions done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-function-get-tool-definitions
+- tasks: gap-routine-architecture-analysis-god-function-get-tool-definitions task_write by cli:2438285
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-function-get-tool-definitions
+- tasks: 翻 gap-routine-architecture-analysis-god-package-internal-query done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-internal-query
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-god-package-internal-query task_write by cli:2096845
+- tasks: gap-routine-architecture-analysis-god-package-internal-query task_write by cli:2096845
+- tasks: gap-routine-architecture-analysis-god-package-internal-query task_write by cli:2096845
+- tasks: gap-routine-architecture-analysis-god-package-internal-query task_write by cli:2096845
+- tasks: 翻 gap-routine-architecture-analysis-god-object-analysis-service done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-object-analysis-service
+- tasks: gap-routine-architecture-analysis-god-object-analysis-service task_write by cli:1717211
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-internal-query
+- tasks: gap-routine-architecture-analysis-god-function-get-tool-definitions 记录未落地原因（worker exited-not-landed）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-function-get-tool-definitions
+- tasks: gap-routine-architecture-analysis-god-function-get-tool-definitions task_write by cli:1669577
+- tasks: gap-routine-architecture-analysis-god-function-get-tool-definitions task_write by cli:1669577
+- tasks: gap-routine-architecture-analysis-god-package-internal-query todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-object-analysis-service todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-function-get-tool-definitions todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-function-get-tool-definitions task_write by cli:1573785
+- tasks: gap-routine-architecture-analysis-god-object-analysis-service task_write by cli:1573586
+- tasks: gap-routine-architecture-analysis-god-package-internal-query task_write by cli:1573271
+- tasks: 翻 gap-routine-architecture-analysis-dup-jsonl-gojq-engines done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-jsonl-gojq-engines
+- tasks: gap-routine-architecture-analysis-dup-jsonl-gojq-engines task_write by cli:360353
+- tasks: 翻 gap-routine-architecture-analysis-dup-filters-file-loaders done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-filters-file-loaders
+- tasks: gap-routine-architecture-analysis-dup-filters-file-loaders task_write by cli:4011522
+- tasks: 翻 gap-routine-architecture-analysis-dup-processfile-timerange-clone done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-processfile-timerange-clone
+- tasks: gap-routine-architecture-analysis-dup-processfile-timerange-clone task_write by cli:3841445
+- tasks: gap-routine-architecture-analysis-dup-processfile-timerange-clone todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-jsonl-gojq-engines todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-filters-file-loaders todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-filters-file-loaders task_write by cli:3750853
+- tasks: gap-routine-architecture-analysis-dup-processfile-timerange-clone task_write by cli:3750392
+- tasks: gap-routine-architecture-analysis-dup-jsonl-gojq-engines task_write by cli:3749919
+- tasks: 翻 gap-routine-architecture-analysis-coupling-hub-internal-mcp-query done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-coupling-hub-internal-mcp-query
+- tasks: gap-routine-architecture-analysis-coupling-hub-internal-mcp-query task_write by cli:590126
+- tasks: 翻 gap-routine-architecture-analysis-dup-session-analysis-pipeline done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-session-analysis-pipeline
+- Merge branch 'develop'
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-session-analysis-pipeline
+- tasks: gap-routine-architecture-analysis-dup-session-analysis-pipeline task_write by cli:3775096
+- tasks: gap-routine-architecture-analysis-dup-session-analysis-pipeline task_write by cli:3775096
+- tasks: 翻 gap-routine-architecture-analysis-dup-parser-binary-precedence done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-parser-binary-precedence
+- tasks: gap-routine-architecture-analysis-dup-parser-binary-precedence task_write by cli:3639078
+- tasks: gap-routine-architecture-analysis-dup-session-analysis-pipeline todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-parser-binary-precedence todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-coupling-hub-internal-mcp-query todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-session-analysis-pipeline task_write by cli:3590897
+- tasks: gap-routine-architecture-analysis-dup-parser-binary-precedence task_write by cli:3590554
+- tasks: gap-routine-architecture-analysis-coupling-hub-internal-mcp-query task_write by cli:3590074
+- tasks: 翻 gap-routine-architecture-analysis-god-package-internal-mcp-response done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-internal-mcp-response
+- tasks: 翻 gap-routine-architecture-analysis-god-package-cmd-mcp-server done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-internal-mcp-response
+- tasks: gap-routine-architecture-analysis-god-package-internal-mcp-response task_write by cli:3275602
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-cmd-mcp-server
+- tasks: gap-routine-architecture-analysis-god-package-cmd-mcp-server task_write by cli:3280519
+- tasks: gap-routine-architecture-analysis-god-package-internal-mcp-response task_write by cli:3275602
+- tasks: gap-routine-architecture-analysis-god-package-cmd-mcp-server task_write by cli:3280519
+- tasks: 翻 gap-routine-architecture-analysis-dup-json-marshal-handler-wrappers done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-json-marshal-handler-wrappers
+- tasks: gap-routine-architecture-analysis-dup-json-marshal-handler-wrappers task_write by cli:2896533
+- tasks: gap-routine-architecture-analysis-god-package-internal-mcp-response todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-cmd-mcp-server todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-json-marshal-handler-wrappers todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-json-marshal-handler-wrappers task_write by cli:2705929
+- tasks: gap-routine-architecture-analysis-god-package-cmd-mcp-server task_write by cli:2705310
+- tasks: gap-routine-architecture-analysis-god-package-internal-mcp-response task_write by cli:2704940
+- tasks: 翻 gap-routine-architecture-analysis-dup-signal-handler-preamble done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-signal-handler-preamble
+- tasks: 翻 gap-routine-architecture-analysis-dup-codex-status-classifier done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-signal-handler-preamble
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-codex-status-classifier
+- tasks: 翻 gap-routine-architecture-analysis-dup-int-param-coercion done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-int-param-coercion
+- tasks: gap-routine-architecture-analysis-dup-signal-handler-preamble task_write by cli:1243646
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-codex-status-classifier
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-int-param-coercion
+- tasks: gap-routine-architecture-analysis-dup-int-param-coercion task_write by cli:1377146
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-codex-status-classifier
+- tasks: gap-routine-architecture-analysis-dup-codex-status-classifier task_write by cli:1359471
+- tasks: gap-routine-architecture-analysis-dup-codex-status-classifier task_write by cli:1359471
+- tasks: gap-routine-architecture-analysis-dup-signal-handler-preamble todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-int-param-coercion todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-codex-status-classifier todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-int-param-coercion task_write by cli:1114807
+- tasks: gap-routine-architecture-analysis-dup-codex-status-classifier task_write by cli:1114615
+- tasks: gap-routine-architecture-analysis-dup-signal-handler-preamble task_write by cli:1114466
+- tasks: 翻 gap-routine-architecture-analysis-god-package-mcp-executor done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-mcp-executor
+- Merge branch 'develop'
+- tasks: gap-routine-architecture-analysis-god-package-mcp-executor task_write by cli:443371
+- tasks: gap-routine-architecture-analysis-god-package-mcp-executor task_write by cli:443371
+- tasks: 翻 gap-routine-architecture-analysis-dup-tool-sequence-engine done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-mcp-executor
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-tool-sequence-engine
+- tasks: gap-routine-architecture-analysis-dup-tool-sequence-engine task_write by cli:435811
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-tool-sequence-engine
+- tasks: 翻 gap-routine-architecture-analysis-orphan-query-and-output-packages done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-orphan-query-and-output-packages
+- tasks: gap-routine-architecture-analysis-orphan-query-and-output-packages task_write by cli:535495
+- tasks: gap-routine-architecture-analysis-orphan-query-and-output-packages task_write by cli:535495
+- tasks: gap-routine-architecture-analysis-orphan-query-and-output-packages todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-mcp-executor todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-tool-sequence-engine todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-mcp-executor task_write by cli:317172
+- tasks: gap-routine-architecture-analysis-dup-tool-sequence-engine task_write by cli:316942
+- tasks: gap-routine-architecture-analysis-orphan-query-and-output-packages task_write by cli:316705
+- tasks: 翻 gap-routine-architecture-analysis-god-package-analyzer done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-god-package-analyzer
+- tasks: gap-routine-architecture-analysis-god-package-analyzer task_write by cli:339106
+- tasks: gap-routine-architecture-analysis-god-package-analyzer task_write by cli:339106
+- tasks: 翻 gap-routine-architecture-analysis-dup-extract-file-from-toolcall done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-extract-file-from-toolcall
+- tasks: 翻 gap-routine-architecture-analysis-dup-system-prefix-predicate done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-extract-file-from-toolcall
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-system-prefix-predicate
+- tasks: gap-routine-architecture-analysis-dup-extract-file-from-toolcall task_write by cli:328929
+- tasks: gap-routine-architecture-analysis-dup-extract-file-from-toolcall task_write by cli:328929
+- Merge branch 'develop' into task/gap-routine-architecture-analysis-dup-system-prefix-predicate
+- tasks: gap-routine-architecture-analysis-dup-system-prefix-predicate task_write by cli:409725
+- tasks: gap-routine-architecture-analysis-god-package-analyzer todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-system-prefix-predicate todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-dup-extract-file-from-toolcall todo→ready（promotion-driver 机械晋升）
+- tasks: gap-routine-architecture-analysis-god-package-analyzer task_write by cli:228488
+- tasks: gap-routine-architecture-analysis-dup-extract-file-from-toolcall task_write by cli:228010
+- tasks: gap-routine-architecture-analysis-dup-system-prefix-predicate task_write by cli:227568
+- tasks: 翻 gap-query-sessions-count-composition-unreported done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-query-sessions-count-composition-unreported
+- tasks: 翻 gap-workflow-subagent-transcripts-unenumerated-and-unrecognized done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-workflow-subagent-transcripts-unenumerated-and-unrecognized
+- Merge branch 'develop' into task/gap-query-sessions-count-composition-unreported
+- tasks: gap-query-sessions-count-composition-unreported task_write by cli:3485267
+- tasks: gap-workflow-subagent-transcripts-unenumerated-and-unrecognized task_write by cli:3447220
+- tasks: 翻 gap-edit-sequences-unreadable-input-indistinguishable-from-empty done（driver 机械 fan-in）
+- Merge branch 'develop' into task/gap-edit-sequences-unreadable-input-indistinguishable-from-empty
+- tasks: gap-edit-sequences-unreadable-input-indistinguishable-from-empty ac-tick
+- tasks: gap-edit-sequences-unreadable-input-indistinguishable-from-empty task_write by cli:3437980
+- tasks: gap-workflow-subagent-transcripts-unenumerated-and-unrecognized todo→ready（promotion-driver 机械晋升）
+- tasks: gap-query-sessions-count-composition-unreported todo→ready（promotion-driver 机械晋升）
+- tasks: gap-edit-sequences-unreadable-input-indistinguishable-from-empty todo→ready（promotion-driver 机械晋升）
+- tasks: gap-workflow-subagent-transcripts-unenumerated-and-unrecognized fix touches (self-touch + narrow)
+- tasks: gap-query-sessions-count-composition-unreported fix touches (self-touch + narrow)
+- tasks: gap-edit-sequences-unreadable-input-indistinguishable-from-empty fix touches (self-touch + narrow)
+- tasks: gap-include-subagents-dropped-on-session-id-path task_write by cli:2424441
+- tasks: gap-query-sessions-count-composition-unreported task_write by cli:2413545
+- tasks: gap-edit-sequences-unreadable-input-indistinguishable-from-empty task_write by cli:2413269
+
 ## [Unreleased]
 
 ### Changed
