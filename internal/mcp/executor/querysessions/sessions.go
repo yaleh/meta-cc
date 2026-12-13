@@ -91,9 +91,30 @@ var agyProviderFactory = func(loc *agy.AgyLocator, workingDir string) agySession
 	return agyprovider.NewProvider(loc, workingDir)
 }
 
+// sessionListing carries the per-call inputs the per-provider listing helpers
+// share. HandleQuerySessions resolves them once (argument normalization) so
+// each provider arm only encodes its own listing policy.
+type sessionListing struct {
+	ctx                context.Context
+	providerName       string
+	scope              string
+	limit              int
+	filter             conversation.SessionFilter // as parsed; SessionID intact for exact lookups
+	providerFilter     conversation.SessionFilter // boundary-adjusted; pushed down to provider listings
+	boundaryCWD        string
+	scopeBoundary      string
+	attributeWorktrees bool
+	codexFactory       func() *codexprovider.Provider
+}
+
 // HandleQuerySessions implements query_sessions. newCodexProvider is an
 // optional factory override used by the executor's test hook; nil means use the
 // production Codex provider.
+//
+// It owns only argument normalization (provider enumeration, unsupported-filter
+// rejection, filter/boundary resolution), the per-provider dispatch loop, and
+// the merge/sort/limit tail; each provider's listing policy lives in its own
+// list*Sessions helper below.
 func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]interface{}, newCodexProvider func() *codexprovider.Provider) (mcquery.QueryResult, error) {
 	providerName := dispatch.ProviderParam(args)
 	workingDir := dispatch.GetStringParam(args, "working_dir", "")
@@ -103,206 +124,54 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
-
-	var unsupported []string
-	switch providerName {
-	case "claude":
-		unsupported = claudeUnsupportedFilterArgs
-	case "agy":
-		unsupported = agyUnsupportedFilterArgs
-	}
-	for _, argName := range unsupported {
-		if _, set := args[argName]; set {
-			// The "provider=\"codex\" or provider=\"all\"" clause is what the
-			// sibling Claude-arm tests pin; the trailing parenthetical names the
-			// provider that was actually requested so an agy caller is not told
-			// about Claude metadata.
-			return mcquery.QueryResult{}, fmt.Errorf(
-				"filter %q is only supported for provider=\"codex\" or provider=\"all\" (%s sessions don't carry this metadata); "+
-					"pass provider explicitly or drop the filter", argName, providerName)
-		}
+	if err := rejectUnsupportedFilters(providerName, args); err != nil {
+		return mcquery.QueryResult{}, err
 	}
 
 	filter, err := buildSessionFilterFromArgs(args)
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
-
-	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	boundaryCWD, err := resolveBoundary(&filter, workingDir)
 	if err != nil {
 		return mcquery.QueryResult{}, err
 	}
-	projectPath = path.PhysicalPath(projectPath)
-	// The project/cwd boundary: an explicit "cwd" filter narrows further,
-	// but scope always stays bounded to projectPath — query_sessions never
-	// lists sessions across every project on disk (matching every other
-	// query/analysis tool's default project scope).
-	boundaryCWD := projectPath
-	if filter.CWD != "" {
-		// An explicit cwd is a comparison input too, so it gets the SAME
-		// physical-path normalization as projectPath: without it, a symlinked
-		// alias cwd (the explicit-parameter arm of this defect) would match no
-		// session's physical CWD and return a silently empty listing.
-		filter.CWD = path.PhysicalPath(filter.CWD)
-		boundaryCWD = filter.CWD
-	} else {
-		filter.CWD = projectPath
-	}
-
-	// The shared project-boundary policy. Default (exact physical path) is
-	// pushed down as filter.CWD exactly as before. Under the opt-in
-	// worktree attribution, an exact-CWD pushdown would exclude the very
-	// sessions the policy means to include (their CWD is a worktree root,
-	// not projectPath) and a descendant predicate cannot be pushed into the
-	// Codex SQL WHERE clause — so the boundary is enforced after listing
-	// with path.WithinProject, the same predicate every provider uses.
-	attributeWorktrees := path.WorktreeAttributionEnabled()
-	providerFilter := filter
-	scopeBoundary := boundaryCWD
-	if attributeWorktrees {
-		providerFilter.CWD = ""
-		scopeBoundary = "" // already enforced above; don't re-apply exact CWD
-	}
 
 	ctx := context.Background()
-
 	if ancestorsOf := dispatch.GetStringParam(args, "ancestors_of", ""); ancestorsOf != "" {
 		return handleAncestorsOf(ctx, boundaryCWD, ancestorsOf, factory)
 	}
+
+	listing := buildSessionListing(ctx, providerName, scope, dispatch.GetIntParam(args, "limit", 0), filter, boundaryCWD, factory)
+
 	var (
 		merged   []conversation.Session
 		warnings []string
 	)
-
-	limit := dispatch.GetIntParam(args, "limit", 0)
-
 	for _, pid := range providers {
+		var (
+			sessions         []conversation.Session
+			providerWarnings []string
+			providerErr      error
+		)
 		switch pid {
 		case conversation.ProviderCodex:
-			p := factory()
-			if !p.IsAvailable(ctx) {
-				warnings = append(warnings, "provider codex unavailable")
-				continue
-			}
-			var sessions []conversation.Session
-			var err error
-			// DIR-034: use the DIR-032 cursor-based ListSessionsPage (via
-			// FetchSessionsBounded) instead of a full-corpus
-			// ListSessionsFiltered crawl, but only when it's actually safe
-			// to bound: providerName=="codex" alone (not merged with other
-			// providers' unbounded results), a real limit was requested, no
-			// exact session_id lookup is in play (already O(1) via
-			// ListSessionsFiltered), scope != "session" (that scope needs
-			// the true most-recently-modified session across the WHOLE
-			// corpus, which a partial fetch cannot guarantee), and
-			// filter.Archived is already resolved to a single boolean
-			// (ListSessionsPage fetches one archived-state pass per call —
-			// see FetchSessionsBounded's doc). Anything else keeps the
-			// existing unbounded behavior unchanged. Worktree attribution
-			// also keeps the unbounded path: its descendant boundary cannot
-			// be pushed down, so a bounded page could be exhausted by
-			// other projects' sessions before the boundary filter runs.
-			if providerName == "codex" && limit > 0 && scope != "session" &&
-				providerFilter.SessionID == "" && providerFilter.Archived != nil &&
-				!attributeWorktrees {
-				sessions, err = p.FetchSessionsBounded(ctx, providerFilter, limit)
-			} else {
-				sessions, err = p.ListSessionsFiltered(ctx, providerFilter)
-			}
-			if err != nil {
-				warnings = append(warnings, fmt.Sprintf("provider codex: %v", err))
-				continue
-			}
-			warnings = append(warnings, p.Warnings()...)
-			if attributeWorktrees {
-				sessions = filterWithinProject(sessions, boundaryCWD)
-			}
-			sessions = reduceForScope(sessions, scope, scopeBoundary, conversation.ProviderCodex)
-			merged = append(merged, sessions...)
-
+			sessions, providerWarnings = listCodexSessions(listing)
 		case conversation.ProviderAgy:
-			// The provider is scoped to the same boundary as the Claude
-			// provider, so a provider="all" listing over one project never
-			// picks up agy sessions recorded for a different workspace.
-			p := agyProviderFactory(agy.NewAgyLocator(), boundaryCWD)
-			if !p.IsAvailable(ctx) {
-				warnings = append(warnings, "provider agy unavailable")
-				continue
-			}
-			var sessions []conversation.Session
-			if filter.SessionID != "" {
-				session, err := p.GetSession(ctx, filter.SessionID)
-				if err != nil {
-					warnings = append(warnings, fmt.Sprintf("provider agy: session %s not found: %v", filter.SessionID, err))
-					continue
-				}
-				sessions = []conversation.Session{session}
-			} else if providerName == "agy" && limit > 0 && scope != "session" {
-				// DIR-034 parity with Codex: a provider="agy" request with a
-				// real limit, no exact session_id lookup, and a scope that
-				// doesn't need the whole corpus' most-recent session gets the
-				// bounded keyset path instead of a full ListSessionsFiltered
-				// crawl. Anything else keeps the existing unbounded behavior.
-				bounded, err := p.FetchSessionsBounded(ctx, providerFilter, limit)
-				if err != nil {
-					warnings = append(warnings, fmt.Sprintf("provider agy: %v", err))
-					continue
-				}
-				sessions = bounded
-				warnings = append(warnings, p.Warnings()...)
-			} else {
-				listed, listWarnings, err := p.ListSessionsFiltered(ctx, providerFilter)
-				warnings = append(warnings, listWarnings...)
-				if err != nil {
-					warnings = append(warnings, fmt.Sprintf("provider agy: %v", err))
-					continue
-				}
-				sessions = listed
-			}
-			agyFilter := providerFilter
-			agyFilter.SessionID = "" // already resolved via GetSession above
-			sessions = conversation.ApplyFilter(sessions, agyFilter)
-			sessions = reduceForScope(sessions, scope, scopeBoundary, conversation.ProviderAgy)
-			merged = append(merged, sessions...)
-
+			sessions, providerWarnings = listAgySessions(listing)
 		case conversation.ProviderClaude:
-			p := claudeprovider.NewProvider(session.NewSessionLocator(), boundaryCWD)
-			if !p.IsAvailable(ctx) {
-				warnings = append(warnings, "provider claude unavailable")
-				continue
-			}
-			var sessions []conversation.Session
-			if filter.SessionID != "" {
-				session, err := p.GetSession(ctx, filter.SessionID)
-				if err != nil {
-					warnings = append(warnings, fmt.Sprintf("provider claude: session %s not found: %v", filter.SessionID, err))
-					continue
-				}
-				sessions = []conversation.Session{session}
-			} else {
-				sessions, err = p.ListSessions(ctx)
-				if err != nil {
-					// Only a whole-corpus failure (e.g. the project directory
-					// cannot be enumerated at all) reaches here: ListSessions
-					// skips and records per-file problems itself. A single bad
-					// session file must never produce this error (DIR-094).
-					return mcquery.QueryResult{}, fmt.Errorf("provider claude: %w", err)
-				}
-				// DIR-094: fold the listing's per-file skips into the response
-				// warnings, so a session file excluded from the listing is
-				// always named rather than silently missing from the results.
-				warnings = append(warnings, p.Warnings()...)
-			}
-			claudeFilter := providerFilter
-			claudeFilter.SessionID = "" // already resolved via GetSession above
-			sessions = conversation.ApplyFilter(sessions, claudeFilter)
-			sessions = reduceForScope(sessions, scope, scopeBoundary, conversation.ProviderClaude)
-			merged = append(merged, sessions...)
+			sessions, providerWarnings, providerErr = listClaudeSessions(listing)
 		}
+		if providerErr != nil {
+			return mcquery.QueryResult{}, providerErr
+		}
+		warnings = append(warnings, providerWarnings...)
+		merged = append(merged, sessions...)
 	}
 
 	conversation.SortSessionsDeterministic(merged)
 
+	limit := listing.limit
 	if limit > 0 && len(merged) > limit {
 		merged = merged[:limit]
 	}
@@ -317,6 +186,230 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 		Warnings:    warnings,
 		Composition: sessionCountComposition(merged, filter.IncludeSubagents),
 	}, nil
+}
+
+// buildSessionListing resolves the shared per-call inputs (including the
+// worktree-attribution boundary pushdown decision) once for the provider
+// listing helpers.
+func buildSessionListing(ctx context.Context, providerName, scope string, limit int, filter conversation.SessionFilter, boundaryCWD string, codexFactory func() *codexprovider.Provider) sessionListing {
+	attributeWorktrees := path.WorktreeAttributionEnabled()
+	listing := sessionListing{
+		ctx:                ctx,
+		providerName:       providerName,
+		scope:              scope,
+		limit:              limit,
+		filter:             filter,
+		boundaryCWD:        boundaryCWD,
+		attributeWorktrees: attributeWorktrees,
+		codexFactory:       codexFactory,
+	}
+	listing.providerFilter, listing.scopeBoundary = pushdownBoundary(filter, boundaryCWD, attributeWorktrees)
+	return listing
+}
+
+// rejectUnsupportedFilters fails closed when the caller passes a filter the
+// requested provider can never satisfy (see claudeUnsupportedFilterArgs and
+// agyUnsupportedFilterArgs).
+func rejectUnsupportedFilters(providerName string, args map[string]interface{}) error {
+	var unsupported []string
+	switch providerName {
+	case "claude":
+		unsupported = claudeUnsupportedFilterArgs
+	case "agy":
+		unsupported = agyUnsupportedFilterArgs
+	}
+	for _, argName := range unsupported {
+		if _, set := args[argName]; set {
+			// The "provider=\"codex\" or provider=\"all\"" clause is what the
+			// sibling Claude-arm tests pin; the trailing parenthetical names the
+			// provider that was actually requested so an agy caller is not told
+			// about Claude metadata.
+			return fmt.Errorf(
+				"filter %q is only supported for provider=\"codex\" or provider=\"all\" (%s sessions don't carry this metadata); "+
+					"pass provider explicitly or drop the filter", argName, providerName)
+		}
+	}
+	return nil
+}
+
+// resolveBoundary normalizes the project boundary every provider listing is
+// scoped to: projectPath and an explicit cwd filter both get the same
+// physical-path normalization (a symlinked alias would otherwise match no
+// session's physical CWD and silently return an empty listing), and the
+// resolved boundary is returned as boundaryCWD.
+func resolveBoundary(filter *conversation.SessionFilter, workingDir string) (string, error) {
+	projectPath, err := locator.ResolveWorkingDir(workingDir)
+	if err != nil {
+		return "", err
+	}
+	projectPath = path.PhysicalPath(projectPath)
+	// The project/cwd boundary: an explicit "cwd" filter narrows further,
+	// but scope always stays bounded to projectPath — query_sessions never
+	// lists sessions across every project on disk (matching every other
+	// query/analysis tool's default project scope).
+	boundaryCWD := projectPath
+	if filter.CWD != "" {
+		filter.CWD = path.PhysicalPath(filter.CWD)
+		boundaryCWD = filter.CWD
+	} else {
+		filter.CWD = projectPath
+	}
+	return boundaryCWD, nil
+}
+
+// pushdownBoundary applies the shared project-boundary policy to the filter
+// handed to the providers. Default (exact physical path) is pushed down as
+// filter.CWD exactly as before. Under the opt-in worktree attribution, an
+// exact-CWD pushdown would exclude the very sessions the policy means to
+// include (their CWD is a worktree root, not projectPath) and a descendant
+// predicate cannot be pushed into the Codex SQL WHERE clause — so the boundary
+// is enforced after listing with path.WithinProject, the same predicate every
+// provider uses. scopeBoundary is cleared in that case because the boundary is
+// already enforced by the listing.
+func pushdownBoundary(filter conversation.SessionFilter, boundaryCWD string, attributeWorktrees bool) (providerFilter conversation.SessionFilter, scopeBoundary string) {
+	providerFilter = filter
+	scopeBoundary = boundaryCWD
+	if attributeWorktrees {
+		providerFilter.CWD = ""
+		scopeBoundary = ""
+	}
+	return providerFilter, scopeBoundary
+}
+
+// listCodexSessions lists Codex sessions for one provider arm of
+// query_sessions. Provider failures and warnings are returned as warnings (the
+// caller keeps the other providers' results) — never as a hard error.
+func listCodexSessions(l sessionListing) ([]conversation.Session, []string) {
+	p := l.codexFactory()
+	if !p.IsAvailable(l.ctx) {
+		return nil, []string{"provider codex unavailable"}
+	}
+	var (
+		sessions []conversation.Session
+		err      error
+	)
+	// DIR-034: use the DIR-032 cursor-based ListSessionsPage (via
+	// FetchSessionsBounded) instead of a full-corpus
+	// ListSessionsFiltered crawl, but only when it's actually safe
+	// to bound: providerName=="codex" alone (not merged with other
+	// providers' unbounded results), a real limit was requested, no
+	// exact session_id lookup is in play (already O(1) via
+	// ListSessionsFiltered), scope != "session" (that scope needs
+	// the true most-recently-modified session across the WHOLE
+	// corpus, which a partial fetch cannot guarantee), and
+	// filter.Archived is already resolved to a single boolean
+	// (ListSessionsPage fetches one archived-state pass per call —
+	// see FetchSessionsBounded's doc). Anything else keeps the
+	// existing unbounded behavior unchanged. Worktree attribution
+	// also keeps the unbounded path: its descendant boundary cannot
+	// be pushed down, so a bounded page could be exhausted by
+	// other projects' sessions before the boundary filter runs.
+	if l.providerName == "codex" && l.limit > 0 && l.scope != "session" &&
+		l.providerFilter.SessionID == "" && l.providerFilter.Archived != nil &&
+		!l.attributeWorktrees {
+		sessions, err = p.FetchSessionsBounded(l.ctx, l.providerFilter, l.limit)
+	} else {
+		sessions, err = p.ListSessionsFiltered(l.ctx, l.providerFilter)
+	}
+	if err != nil {
+		return nil, []string{fmt.Sprintf("provider codex: %v", err)}
+	}
+	warnings := append([]string{}, p.Warnings()...)
+	if l.attributeWorktrees {
+		sessions = filterWithinProject(sessions, l.boundaryCWD)
+	}
+	sessions = reduceForScope(sessions, l.scope, l.scopeBoundary, conversation.ProviderCodex)
+	return sessions, warnings
+}
+
+// listAgySessions lists agy sessions for one provider arm of query_sessions.
+// Provider failures and warnings are returned as warnings — never as a hard
+// error.
+func listAgySessions(l sessionListing) ([]conversation.Session, []string) {
+	// The provider is scoped to the same boundary as the Claude provider, so a
+	// provider="all" listing over one project never picks up agy sessions
+	// recorded for a different workspace.
+	p := agyProviderFactory(agy.NewAgyLocator(), l.boundaryCWD)
+	if !p.IsAvailable(l.ctx) {
+		return nil, []string{"provider agy unavailable"}
+	}
+	var (
+		sessions []conversation.Session
+		warnings []string
+	)
+	switch {
+	case l.filter.SessionID != "":
+		session, err := p.GetSession(l.ctx, l.filter.SessionID)
+		if err != nil {
+			return nil, []string{fmt.Sprintf("provider agy: session %s not found: %v", l.filter.SessionID, err)}
+		}
+		sessions = []conversation.Session{session}
+	case l.providerName == "agy" && l.limit > 0 && l.scope != "session":
+		// DIR-034 parity with Codex: a provider="agy" request with a real
+		// limit, no exact session_id lookup, and a scope that doesn't need
+		// the whole corpus' most-recent session gets the bounded keyset path
+		// instead of a full ListSessionsFiltered crawl. Anything else keeps
+		// the existing unbounded behavior.
+		bounded, err := p.FetchSessionsBounded(l.ctx, l.providerFilter, l.limit)
+		if err != nil {
+			return nil, []string{fmt.Sprintf("provider agy: %v", err)}
+		}
+		sessions = bounded
+		warnings = append(warnings, p.Warnings()...)
+	default:
+		listed, listWarnings, err := p.ListSessionsFiltered(l.ctx, l.providerFilter)
+		warnings = append(warnings, listWarnings...)
+		if err != nil {
+			return nil, append(warnings, fmt.Sprintf("provider agy: %v", err))
+		}
+		sessions = listed
+	}
+	agyFilter := l.providerFilter
+	agyFilter.SessionID = "" // already resolved via GetSession above
+	sessions = conversation.ApplyFilter(sessions, agyFilter)
+	sessions = reduceForScope(sessions, l.scope, l.scopeBoundary, conversation.ProviderAgy)
+	return sessions, warnings
+}
+
+// listClaudeSessions lists Claude sessions for one provider arm of
+// query_sessions. Unlike the Codex/agy arms, a whole-corpus listing failure is
+// returned as an error: Claude cannot degrade to a partial listing the way the
+// other providers can, so the caller must fail the call.
+func listClaudeSessions(l sessionListing) ([]conversation.Session, []string, error) {
+	p := claudeprovider.NewProvider(session.NewSessionLocator(), l.boundaryCWD)
+	if !p.IsAvailable(l.ctx) {
+		return nil, []string{"provider claude unavailable"}, nil
+	}
+	var (
+		sessions []conversation.Session
+		warnings []string
+	)
+	if l.filter.SessionID != "" {
+		session, err := p.GetSession(l.ctx, l.filter.SessionID)
+		if err != nil {
+			return nil, []string{fmt.Sprintf("provider claude: session %s not found: %v", l.filter.SessionID, err)}, nil
+		}
+		sessions = []conversation.Session{session}
+	} else {
+		listed, err := p.ListSessions(l.ctx)
+		if err != nil {
+			// Only a whole-corpus failure (e.g. the project directory
+			// cannot be enumerated at all) reaches here: ListSessions
+			// skips and records per-file problems itself. A single bad
+			// session file must never produce this error (DIR-094).
+			return nil, nil, fmt.Errorf("provider claude: %w", err)
+		}
+		sessions = listed
+		// DIR-094: fold the listing's per-file skips into the response
+		// warnings, so a session file excluded from the listing is
+		// always named rather than silently missing from the results.
+		warnings = append(warnings, p.Warnings()...)
+	}
+	claudeFilter := l.providerFilter
+	claudeFilter.SessionID = "" // already resolved via GetSession above
+	sessions = conversation.ApplyFilter(sessions, claudeFilter)
+	sessions = reduceForScope(sessions, l.scope, l.scopeBoundary, conversation.ProviderClaude)
+	return sessions, warnings, nil
 }
 
 // sessionCountComposition describes what a query_sessions listing is made of,
