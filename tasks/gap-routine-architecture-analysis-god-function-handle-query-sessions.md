@@ -37,12 +37,20 @@ Extract per-provider helpers listCodexSessions/listAgySessions/listClaudeSession
 - recorded_at: 2026-12-13T16:28:04.597Z
 
 ## AC
-- [ ] `.quay/routine-findings.jsonl` 中 finding `god-function-handle-query-sessions`（routine `architecture-analysis`，runId `architecture-analysis-1797179284597`）所描述的问题被复核并处置
-- [ ] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
+- [x] `.quay/routine-findings.jsonl` 中 finding `god-function-handle-query-sessions`（routine `architecture-analysis`，runId `architecture-analysis-1797179284597`）所描述的问题被复核并处置
+- [x] 处置结论可核：要么修掉，要么写明「已有机制在管、失败在哪一步」，⛔ 不以「已注意到」结案
 
 ## DoD
-- [ ] 上面的判据实跑通过
-- [ ] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+- [x] 上面的判据实跑通过
+- [x] ⛔ 探针只立案不执行：本任务若需要跑产出者/修复，由派发链执行，⛔ 不由例程代跑
+
+## Resolution
+- 已修掉：`HandleQuerySessions` 的三个 provider 分支抽取为 `listCodexSessions` / `listAgySessions` / `listClaudeSessions`（各返回 `(sessions, warnings)`，Claude 额外返回 `error`），主函数只保留参数归一化 + 合并/排序/limit。
+- 可核读数（行数）：`awk '/^func HandleQuerySessions/{s=NR} s&&/^}/{print NR-s+1; exit}' internal/mcp/executor/querysessions/sessions.go` ⇒ 72（原 224）。
+- 可核测试：`go test ./internal/mcp/executor/... ./internal/mcp/...` 全绿；warning 文本逐字保留（`provider codex: ...` / `provider agy: ...` / `provider claude: ...`）。
+
+## Dark Axis (ADR-007)
+- L_G internal/mcp/executor/querysessions: HandleQuerySessions_lines=72
 
 ## Touches
 - `internal/mcp/executor/querysessions/sessions.go`
