@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-function-handle-query-sessions
 title: "architecture-analysis: HandleQuerySessions spans 224 lines (97-320) and
   inlines three provider arms — codex:158-211, agy:216-270, claude:272-312 —
   each repeating availability check"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
