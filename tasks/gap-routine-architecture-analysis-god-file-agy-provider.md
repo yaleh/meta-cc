@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-file-agy-provider
 title: "architecture-analysis: internal/provider/agy/provider.go is a single
   product file of 1,550 lines (1,154 non-comment) with 49 function declarations,
   mixing four unrelated concerns: "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
