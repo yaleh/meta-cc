@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-002
 title: "codebuddy: provider identity + locator + JSONL parser/provider 核心"
-status: todo
+status: ready
 labels:
   - codebuddy
   - provider
