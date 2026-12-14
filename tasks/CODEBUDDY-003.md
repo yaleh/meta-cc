@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-003
 title: "codebuddy: 解析 token/model 与会话元数据，tokens 信号 provider 化"
-status: todo
+status: ready
 labels:
   - codebuddy
   - provider
