@@ -12,6 +12,7 @@ extra:
 depends_on:
   - CODEBUDDY-004
   - CODEBUDDY-005
+goal_ac: AC-002
 ---
 ## Finding
 指南第 14 节要求为宿主提供原生 MCP 接入。CodeBuddy 实测使用 `~/.codebuddy/.mcp.json` 的 `mcpServers`（`type: "stdio"`），无已知 host env → 必须在注册行显式钉 `META_CC_HOST=codebuddy`；否则 omitted-provider 回落到 claude。其插件格式（`~/.codebuddy/plugins/known_marketplaces.json`）与 agy 不同，指南无先例，未确认前不得伪造清单。诊断必须写 stderr（严格 stdio client 会因非 JSON stdout 丢弃 server，agy 曾有此 bug）。
