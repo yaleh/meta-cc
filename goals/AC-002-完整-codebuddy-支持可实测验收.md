@@ -1,7 +1,7 @@
 ---
 id: AC-002
 title: 完整 CodeBuddy 支持可实测验收
-status: active
+status: achieved
 kind: criterion
 goal: GOAL-002
 criterion: bash scripts/codebuddy-support-acceptance.sh
@@ -17,6 +17,11 @@ statusLog:
     to: active
     actor: goal-driver
     reason: "triage: activate"
+  - at: 2026-12-14T17:07:02.756Z
+    from: active
+    to: achieved
+    actor: goal-driver
+    reason: "I2: criterion pass"
 fidelity:
   verdict: faithful
   reason: "fidelity judge: faithful"
