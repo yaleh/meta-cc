@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-god-file-codebuddy-provider
 title: "architecture-analysis: 846 lines (641 non-comment), 29 funcs, 18 types
   in the package's only non-test file — the largest non-test Go file in the repo
   (next: 545) and 2.2x the 290 n"
-status: ready
+status: done
 labels:
   - gap
   - routine-filed
