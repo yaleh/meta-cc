@@ -339,8 +339,9 @@ No `id`, no `sessionId`. The payload is a snapshot pointer only.
 
 ### Recommended canonical mapping
 
-This is the mapping the provider task (`CODEBUDDY-003`) should implement; the
-raw field names above are the measurement, the mapping is a decision:
+This is the mapping the provider implements (`internal/provider/codebuddy`,
+CODEBUDDY-003); the raw field names above are the measurement, the mapping is
+a decision:
 
 | Raw field | Canonical `TokenUsage` |
 |---|---|
@@ -367,6 +368,46 @@ usage **once per `providerData.messageId`** (equivalently, per `stepSeq` within 
 turn); summing every record that carries a `rawUsage`/`usage` field multiplies
 the total. The same caution applies to `model-usage` records, which may repeat
 an inlined step's usage.
+
+### Provider implementation (CODEBUDDY-003)
+
+The provider materializes the mapping above as follows:
+
+- **Per-turn usage** — each deduped step is added to the open turn's
+  `Turn.TokenUsage` (the turn opened by the preceding `message` with
+  `role: "user"`). A usage-bearing record that arrives with no turn open is
+  still counted at the session level; no turn is invented for it.
+- **Session usage** — `Session.TokenUsage` is the same deduped sum over the
+  whole transcript, so `query_sessions` and the `tokens` signal report the
+  cumulative total without re-summing records.
+- **Aggregate provenance** — `AggregateSource` names the surface the opaque
+  total came from: `codebuddy:providerData.rawUsage.total_tokens` when
+  `rawUsage` was used, `codebuddy:providerData.usage.totalTokens` or
+  `codebuddy:message.usage.total_tokens` for the fallbacks. The aggregate is
+  session/turn metadata; `providerrecords.Normalize` deliberately does not
+  re-emit it as a per-turn input/output count.
+- **Model** — `Session.Model` is the first non-empty `providerData.model`
+  (fixture: `hy4-flash-free`).
+- **Title** — the first non-empty value in the documented priority
+  `ai-title.aiTitle` → `summary.summary` →
+  `session-meta.meta["codebuddy.ai/sessionTitle"][].aiTitle`.
+- **Fail-closed** — a non-numeric usage value (for example
+  `"prompt_tokens": "1200"`) is never coerced to zero: the transcript parse
+  fails with the transcript path, the offending field name, and the physical
+  line number. The listing path records that diagnostic on the shared
+  `provider.WarningRecorder` and skips only the corrupt session.
+
+### Token signal projection
+
+`query_session_signals(type="tokens", provider="codebuddy")` needs **no
+CodeBuddy-specific jq branch**. The handler's filter
+`select(.type == "assistant" and has("message")) | select(.message | has("usage"))`
+runs over the shared canonical records produced by
+`providerrecords.Normalize`, which builds `message.usage` from
+`Turn.TokenUsage` and `message.model` from `Session.Model` — the same path
+Codex and agy use. The fixture's two turns therefore return two assistant
+records carrying `input_tokens` / `output_tokens` / `cache_tokens` /
+`reasoning_output_tokens` per turn (session totals 3700/260/1792/76).
 
 ## Session metadata (derived, since there is no DB)
 

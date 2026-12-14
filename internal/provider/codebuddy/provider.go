@@ -21,6 +21,12 @@
 //   - The project boundary is path.WithinProject, an exact physical-path
 //     comparison, so a sibling/worktree directory that merely shares a name
 //     is not admitted.
+//   - Model identity, session title, and token usage are parsed from the
+//     documented providerData/ai-title/summary surfaces (CODEBUDDY-003) and
+//     projected onto the canonical Session/Turn fields, so the shared
+//     query_session_signals(type="tokens") normalization path works for
+//     CodeBuddy. A non-numeric token value fails closed with the transcript
+//     path, field name, and line number rather than being coerced to zero.
 package codebuddy
 
 import (
@@ -115,11 +121,14 @@ func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, er
 				continue
 			}
 			session := conversation.Session{
-				ID:        id,
-				Provider:  conversation.ProviderCodebuddy,
-				CWD:       data.cwd,
-				CreatedAt: data.createdAt,
-				UpdatedAt: data.updatedAt,
+				ID:         id,
+				Provider:   conversation.ProviderCodebuddy,
+				Title:      data.title,
+				CWD:        data.cwd,
+				Model:      data.model,
+				CreatedAt:  data.createdAt,
+				UpdatedAt:  data.updatedAt,
+				TokenUsage: data.tokenUsage,
 			}
 			sessions = append(sessions, session)
 		}
@@ -139,11 +148,14 @@ func (p *Provider) GetSession(ctx context.Context, sessionID string) (conversati
 		return conversation.Session{}, err
 	}
 	session := conversation.Session{
-		ID:        sessionID,
-		Provider:  conversation.ProviderCodebuddy,
-		CWD:       data.cwd,
-		CreatedAt: data.createdAt,
-		UpdatedAt: data.updatedAt,
+		ID:         sessionID,
+		Provider:   conversation.ProviderCodebuddy,
+		Title:      data.title,
+		CWD:        data.cwd,
+		Model:      data.model,
+		CreatedAt:  data.createdAt,
+		UpdatedAt:  data.updatedAt,
+		TokenUsage: data.tokenUsage,
 	}
 	if !projpath.WithinProject(session.CWD, p.workingDir) {
 		return conversation.Session{}, fmt.Errorf("%w: %q is outside project %s", ErrSessionNotFound, sessionID, p.workingDir)
@@ -205,6 +217,18 @@ type record struct {
 	Arguments json.RawMessage `json:"arguments"`
 	Output    *outputBlock    `json:"output"`
 
+	// Session metadata records (CODEBUDDY-003). ai-title carries the
+	// generated title, summary the initial-user-message summary, and
+	// session-meta an embedded title event; the title priority is
+	// ai-title > summary > embedded (history model "Session metadata").
+	AITitle string       `json:"aiTitle"`
+	Summary string       `json:"summary"`
+	Meta    *sessionMeta `json:"meta"`
+
+	// Message is the compact usage envelope on function_call records
+	// (message.usage); it is the last-resort usage fallback.
+	Message *messageEnvelope `json:"message"`
+
 	ProviderData providerData `json:"providerData"`
 }
 
@@ -218,8 +242,70 @@ type outputBlock struct {
 	Text string `json:"text"`
 }
 
+type sessionMeta struct {
+	SessionTitle []titleEvent `json:"codebuddy.ai/sessionTitle"`
+}
+
+type titleEvent struct {
+	AITitle string `json:"aiTitle"`
+}
+
+type messageEnvelope struct {
+	Usage *messageUsage `json:"usage"`
+}
+
+// providerData is the model/usage envelope every content record may carry.
 type providerData struct {
-	Model string `json:"model"`
+	Model     string         `json:"model"`
+	MessageID string         `json:"messageId"`
+	RawUsage  *rawUsage      `json:"rawUsage"`
+	Usage     *providerUsage `json:"usage"`
+}
+
+// rawUsage is the preferred usage surface (providerData.rawUsage). Every
+// count is a pointer so an absent field stays at the zero value while a
+// non-numeric value fails closed in readRecords with its field name and line
+// number (history model "Model and token usage").
+type rawUsage struct {
+	PromptTokens             *int64             `json:"prompt_tokens"`
+	CompletionTokens         *int64             `json:"completion_tokens"`
+	TotalTokens              *int64             `json:"total_tokens"`
+	PromptTokensDetails      *promptDetails     `json:"prompt_tokens_details"`
+	CompletionTokensDetails  *completionDetails `json:"completion_tokens_details"`
+	PromptCacheHitTokens     *int64             `json:"prompt_cache_hit_tokens"`
+	CompletionThinkingTokens *int64             `json:"completion_thinking_tokens"`
+}
+
+type promptDetails struct {
+	CachedTokens *int64 `json:"cached_tokens"`
+}
+
+type completionDetails struct {
+	ReasoningTokens *int64 `json:"reasoning_tokens"`
+}
+
+// providerUsage is the alternate rendering of the same model call
+// (providerData.usage). It is consulted only when rawUsage is absent; the
+// two must never be summed.
+type providerUsage struct {
+	InputTokens         *int64        `json:"inputTokens"`
+	OutputTokens        *int64        `json:"outputTokens"`
+	TotalTokens         *int64        `json:"totalTokens"`
+	InputTokensDetails  []tokenDetail `json:"inputTokensDetails"`
+	OutputTokensDetails []tokenDetail `json:"outputTokensDetails"`
+}
+
+type tokenDetail struct {
+	CachedTokens    *int64 `json:"cached_tokens"`
+	ReasoningTokens *int64 `json:"reasoning_tokens"`
+}
+
+// messageUsage is the compact {input_tokens, output_tokens, total_tokens}
+// surface on function_call.message.usage.
+type messageUsage struct {
+	InputTokens  *int64 `json:"input_tokens"`
+	OutputTokens *int64 `json:"output_tokens"`
+	TotalTokens  *int64 `json:"total_tokens"`
 }
 
 // rawRecord is one non-blank transcript line with its physical line number.
@@ -232,19 +318,24 @@ type rawRecord struct {
 // sessionData is everything one transcript yields: turns, the listing
 // metadata derivable without a metadata DB, and non-fatal diagnostics.
 type sessionData struct {
-	turns     []conversation.Turn
-	cwd       string
-	createdAt time.Time
-	updatedAt time.Time
-	warnings  []string
+	turns      []conversation.Turn
+	cwd        string
+	title      string
+	model      string
+	createdAt  time.Time
+	updatedAt  time.Time
+	tokenUsage conversation.TokenUsage
+	warnings   []string
 }
 
 // parseTranscript reads the JSONL transcript at path and materializes turns.
 //
 // Listing metadata is derived here too (CODEBUDDY-001 "Session metadata"):
-// CWD is the first non-empty cwd on a content record, CreatedAt the first
-// record timestamp, UpdatedAt the last. Title/Model/TokenUsage are projection
-// concerns of a later slice and are left at their zero values here.
+// CWD is the first non-empty cwd on a content record, Title the highest
+// priority non-empty ai-title/summary/embedded title, Model the first
+// non-empty providerData.model, CreatedAt the first record timestamp,
+// UpdatedAt the last, and TokenUsage the sum of every model step's usage
+// (deduped by providerData.messageId, CODEBUDDY-003).
 func parseTranscript(path string) (sessionData, error) {
 	records, err := readRecords(path)
 	if err != nil {
@@ -257,14 +348,20 @@ func parseTranscript(path string) (sessionData, error) {
 		if err := b.apply(rr); err != nil {
 			return sessionData{}, err
 		}
+		// Usage is observed after apply so a content record that opens a
+		// turn (a user message) has that turn available for attribution.
+		b.observeUsage(rr)
 	}
 	b.finish()
 	return sessionData{
-		turns:     b.turns,
-		cwd:       b.cwd,
-		createdAt: b.createdAt,
-		updatedAt: b.updatedAt,
-		warnings:  b.warnings,
+		turns:      b.turns,
+		cwd:        b.cwd,
+		title:      b.title(),
+		model:      b.model,
+		createdAt:  b.createdAt,
+		updatedAt:  b.updatedAt,
+		tokenUsage: b.tokenUsage,
+		warnings:   b.warnings,
 	}, nil
 }
 
@@ -331,10 +428,34 @@ type builder struct {
 	createdAt time.Time
 	updatedAt time.Time
 	warnings  []string
+
+	// Session metadata and token accounting (CODEBUDDY-003).
+	aiTitle       string
+	summaryTitle  string
+	embeddedTitle string
+	model         string
+	tokenUsage    conversation.TokenUsage
+	// steps records the providerData.messageId of every model step whose
+	// usage has already been counted, so the same call's usage is never
+	// summed twice (history model "Usage is shared across all records of
+	// one model step").
+	steps map[string]bool
 }
 
 func newBuilder(path string) *builder {
-	return &builder{path: path, cur: -1, calls: make(map[string]*callRef)}
+	return &builder{path: path, cur: -1, calls: make(map[string]*callRef), steps: make(map[string]bool)}
+}
+
+// title resolves the documented title priority: ai-title > summary >
+// session-meta embedded title. An absent title stays empty rather than being
+// invented.
+func (b *builder) title() string {
+	for _, candidate := range []string{b.aiTitle, b.summaryTitle, b.embeddedTitle} {
+		if candidate != "" {
+			return candidate
+		}
+	}
+	return ""
 }
 
 func timestamp(ms int64) time.Time {
@@ -344,11 +465,149 @@ func timestamp(ms int64) time.Time {
 	return time.UnixMilli(ms).UTC()
 }
 
-func (b *builder) observeMetadata(rr rawRecord) {
-	if b.cwd == "" && rr.rec.CWD != "" {
-		b.cwd = rr.rec.CWD
+// usage returns the record's model-call token reading.
+//
+// The history model documents three usage surfaces — providerData.rawUsage
+// (preferred), providerData.usage and function_call.message.usage — as
+// renderings of the SAME call, so exactly one is selected and they are never
+// summed. Missing fields stay at the zero value; a non-numeric field never
+// reaches this method because readRecords fails closed first.
+func (rr rawRecord) usage() (conversation.TokenUsage, bool) {
+	pd := rr.rec.ProviderData
+	if u := pd.RawUsage; u != nil {
+		usage := conversation.TokenUsage{
+			InputTokens:           intValue(u.PromptTokens),
+			OutputTokens:          intValue(u.CompletionTokens),
+			CacheTokens:           firstIntValue(cachedTokensOf(u.PromptTokensDetails), u.PromptCacheHitTokens),
+			ReasoningOutputTokens: firstIntValue(reasoningTokensOf(u.CompletionTokensDetails), u.CompletionThinkingTokens),
+		}
+		if u.TotalTokens != nil {
+			usage.AggregateTokens = int(*u.TotalTokens)
+			usage.AggregateSource = "codebuddy:providerData.rawUsage.total_tokens"
+		}
+		return usage, true
 	}
-	ts := timestamp(rr.rec.Timestamp)
+	if u := pd.Usage; u != nil {
+		usage := conversation.TokenUsage{
+			InputTokens:           intValue(u.InputTokens),
+			OutputTokens:          intValue(u.OutputTokens),
+			CacheTokens:           sumCachedTokens(u.InputTokensDetails),
+			ReasoningOutputTokens: sumReasoningTokens(u.OutputTokensDetails),
+		}
+		if u.TotalTokens != nil {
+			usage.AggregateTokens = int(*u.TotalTokens)
+			usage.AggregateSource = "codebuddy:providerData.usage.totalTokens"
+		}
+		return usage, true
+	}
+	if rr.rec.Message != nil && rr.rec.Message.Usage != nil {
+		u := rr.rec.Message.Usage
+		usage := conversation.TokenUsage{
+			InputTokens:  intValue(u.InputTokens),
+			OutputTokens: intValue(u.OutputTokens),
+		}
+		if u.TotalTokens != nil {
+			usage.AggregateTokens = int(*u.TotalTokens)
+			usage.AggregateSource = "codebuddy:message.usage.total_tokens"
+		}
+		return usage, true
+	}
+	return conversation.TokenUsage{}, false
+}
+
+// addUsage returns dst+src, preserving the first non-empty aggregate
+// provenance. Aggregate totals are the provider's opaque sum across model
+// calls, so they add within a session even though their composition is not
+// reinterpreted as input usage.
+func addUsage(dst, src conversation.TokenUsage) conversation.TokenUsage {
+	dst.InputTokens += src.InputTokens
+	dst.OutputTokens += src.OutputTokens
+	dst.CacheTokens += src.CacheTokens
+	dst.ReasoningOutputTokens += src.ReasoningOutputTokens
+	dst.AggregateTokens += src.AggregateTokens
+	if dst.AggregateSource == "" {
+		dst.AggregateSource = src.AggregateSource
+	}
+	return dst
+}
+
+func intValue(v *int64) int {
+	if v == nil {
+		return 0
+	}
+	return int(*v)
+}
+
+// firstIntValue returns the first present count, or 0 when none is present.
+func firstIntValue(values ...*int64) int {
+	for _, v := range values {
+		if v != nil {
+			return int(*v)
+		}
+	}
+	return 0
+}
+
+func cachedTokensOf(details *promptDetails) *int64 {
+	if details == nil {
+		return nil
+	}
+	return details.CachedTokens
+}
+
+func reasoningTokensOf(details *completionDetails) *int64 {
+	if details == nil {
+		return nil
+	}
+	return details.ReasoningTokens
+}
+
+func sumCachedTokens(details []tokenDetail) int {
+	total := 0
+	for _, d := range details {
+		if d.CachedTokens != nil {
+			total += int(*d.CachedTokens)
+		}
+	}
+	return total
+}
+
+func sumReasoningTokens(details []tokenDetail) int {
+	total := 0
+	for _, d := range details {
+		if d.ReasoningTokens != nil {
+			total += int(*d.ReasoningTokens)
+		}
+	}
+	return total
+}
+
+func (b *builder) observeMetadata(rr rawRecord) {
+	rec := rr.rec
+	if b.cwd == "" && rec.CWD != "" {
+		b.cwd = rec.CWD
+	}
+	if b.model == "" && rec.ProviderData.Model != "" {
+		b.model = rec.ProviderData.Model
+	}
+	// Each title surface keeps its first non-empty value; title() then
+	// applies the documented priority so a later summary cannot displace an
+	// earlier generated title.
+	if b.aiTitle == "" && rec.AITitle != "" {
+		b.aiTitle = rec.AITitle
+	}
+	if b.summaryTitle == "" && rec.Summary != "" {
+		b.summaryTitle = rec.Summary
+	}
+	if b.embeddedTitle == "" && rec.Meta != nil {
+		for _, event := range rec.Meta.SessionTitle {
+			if event.AITitle != "" {
+				b.embeddedTitle = event.AITitle
+				break
+			}
+		}
+	}
+	ts := timestamp(rec.Timestamp)
 	if ts.IsZero() {
 		return
 	}
@@ -357,6 +616,25 @@ func (b *builder) observeMetadata(rr rawRecord) {
 	}
 	if b.updatedAt.IsZero() || ts.After(b.updatedAt) {
 		b.updatedAt = ts
+	}
+}
+
+// observeUsage attributes one record's model-call usage to its turn (when one
+// is open) and to the session total, deduped by providerData.messageId.
+func (b *builder) observeUsage(rr rawRecord) {
+	usage, ok := rr.usage()
+	if !ok {
+		return
+	}
+	if id := rr.rec.ProviderData.MessageID; id != "" {
+		if b.steps[id] {
+			return
+		}
+		b.steps[id] = true
+	}
+	b.tokenUsage = addUsage(b.tokenUsage, usage)
+	if b.cur >= 0 {
+		b.turns[b.cur].TokenUsage = addUsage(b.turns[b.cur].TokenUsage, usage)
 	}
 }
 

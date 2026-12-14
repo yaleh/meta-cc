@@ -396,3 +396,313 @@ func TestListSessionsWarnsOnMalformedSession(t *testing.T) {
 		t.Errorf("warnings = %q, want the malformed session named with its line", warnings)
 	}
 }
+
+// --- CODEBUDDY-003: model, title, and token usage -------------------------
+
+const rawUsageSource = "codebuddy:providerData.rawUsage.total_tokens"
+
+// TestFixtureSessionMetadata covers the Session-level half of AC1/AC3: the
+// title, model, CreatedAt≠UpdatedAt, and cumulative token totals are
+// materialized from the fixture.
+func TestFixtureSessionMetadata(t *testing.T) {
+	loc, _ := installFixture(t)
+	p := NewProvider(loc, fixtureCWD)
+
+	for _, tc := range []struct {
+		name    string
+		session conversation.Session
+	}{
+		{"ListSessions", func() conversation.Session {
+			sessions, err := p.ListSessions(t.Context())
+			if err != nil {
+				t.Fatalf("ListSessions: %v", err)
+			}
+			if len(sessions) != 1 {
+				t.Fatalf("ListSessions returned %d sessions, want 1", len(sessions))
+			}
+			return sessions[0]
+		}()},
+		{"GetSession", func() conversation.Session {
+			session, err := p.GetSession(t.Context(), fixtureSessionID)
+			if err != nil {
+				t.Fatalf("GetSession: %v", err)
+			}
+			return session
+		}()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.session.Title != "Fixture: multi-turn tool call" {
+				t.Errorf("Title = %q, want the ai-title value", tc.session.Title)
+			}
+			if tc.session.Model != "hy4-flash-free" {
+				t.Errorf("Model = %q, want the first non-empty providerData.model", tc.session.Model)
+			}
+			if tc.session.CreatedAt.IsZero() || !tc.session.UpdatedAt.After(tc.session.CreatedAt) {
+				t.Errorf("created/updated = %v / %v, want distinct timestamps", tc.session.CreatedAt, tc.session.UpdatedAt)
+			}
+			want := conversation.TokenUsage{
+				InputTokens:           3700,
+				OutputTokens:          260,
+				CacheTokens:           1792,
+				ReasoningOutputTokens: 76,
+				AggregateTokens:       3960,
+				AggregateSource:       rawUsageSource,
+			}
+			if tc.session.TokenUsage != want {
+				t.Errorf("Session.TokenUsage = %+v, want %+v", tc.session.TokenUsage, want)
+			}
+		})
+	}
+}
+
+// TestFixtureTurnTokenUsage covers the Turn-level half of AC1: each model
+// step's usage is attributed to its turn, deduped by messageId so the
+// function_call.message.usage and model-usage duplicates of steps M1/M2 are
+// not summed twice.
+func TestFixtureTurnTokenUsage(t *testing.T) {
+	loc, _ := installFixture(t)
+	p := NewProvider(loc, fixtureCWD)
+
+	turns, err := p.LoadTurns(t.Context(), fixtureSessionID)
+	if err != nil {
+		t.Fatalf("LoadTurns: %v", err)
+	}
+	if len(turns) != 2 {
+		t.Fatalf("LoadTurns returned %d turns, want 2", len(turns))
+	}
+	want := []conversation.TokenUsage{
+		{InputTokens: 2800, OutputTokens: 200, CacheTokens: 1536, ReasoningOutputTokens: 64, AggregateTokens: 3000, AggregateSource: rawUsageSource},
+		{InputTokens: 900, OutputTokens: 60, CacheTokens: 256, ReasoningOutputTokens: 12, AggregateTokens: 960, AggregateSource: rawUsageSource},
+	}
+	for i, w := range want {
+		if turns[i].TokenUsage != w {
+			t.Errorf("turn %d TokenUsage = %+v, want %+v", i, turns[i].TokenUsage, w)
+		}
+	}
+}
+
+// TestMissingUsageIsZero covers the AC3 "缺失 usage 为零值" arm.
+func TestMissingUsageIsZero(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "abc-123", "/work/example-project", []string{
+		`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+		`{"type":"message","role":"assistant","id":"a1","timestamp":2000,"cwd":"/work/example-project","content":[{"type":"output_text","text":"ok"}],"providerData":{"messageId":"m1","model":"hy4"}}`,
+	})
+	p := NewProvider(cb.NewLocatorAt(root), "")
+	turns, err := p.LoadTurns(t.Context(), "abc-123")
+	if err != nil {
+		t.Fatalf("LoadTurns: %v", err)
+	}
+	if len(turns) != 1 {
+		t.Fatalf("LoadTurns returned %d turns, want 1", len(turns))
+	}
+	if turns[0].TokenUsage.HasAny() {
+		t.Errorf("TokenUsage = %+v, want the zero value when no usage surface exists", turns[0].TokenUsage)
+	}
+	session, err := p.GetSession(t.Context(), "abc-123")
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if session.TokenUsage.HasAny() {
+		t.Errorf("Session.TokenUsage = %+v, want the zero value", session.TokenUsage)
+	}
+}
+
+// TestNonNumericTokenFailsClosedWithLine covers the AC3 "非数值 fail-closed
+// 并带行号" arm for every documented usage surface.
+func TestNonNumericTokenFailsClosedWithLine(t *testing.T) {
+	cases := []struct {
+		name   string
+		record string
+		field  string
+	}{
+		{
+			name:   "rawUsage",
+			field:  "prompt_tokens",
+			record: `{"type":"message","role":"assistant","id":"a1","timestamp":2000,"cwd":"/work/example-project","content":[{"type":"output_text","text":"ok"}],"providerData":{"messageId":"m1","model":"hy4","rawUsage":{"prompt_tokens":"1200","completion_tokens":80}}}`,
+		},
+		{
+			name:   "providerData.usage",
+			field:  "inputTokens",
+			record: `{"type":"message","role":"assistant","id":"a1","timestamp":2000,"cwd":"/work/example-project","content":[{"type":"output_text","text":"ok"}],"providerData":{"messageId":"m1","model":"hy4","usage":{"inputTokens":"ten","outputTokens":3}}}`,
+		},
+		{
+			name:   "function_call.message.usage",
+			field:  "input_tokens",
+			record: `{"type":"function_call","id":"f1","callId":"c1","name":"Read","arguments":"{\"file_path\":\"a\"}","timestamp":2000,"cwd":"/work/example-project","message":{"usage":{"input_tokens":"ten","output_tokens":3}},"providerData":{"messageId":"m1","model":"hy4"}}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTranscript(t, root, "abc-123", "/work/example-project", []string{
+				`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+				tc.record,
+			})
+			p := NewProvider(cb.NewLocatorAt(root), "")
+			_, err := p.LoadTurns(t.Context(), "abc-123")
+			if err == nil {
+				t.Fatal("LoadTurns accepted a non-numeric token value")
+			}
+			if !strings.Contains(err.Error(), "line 2") || !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("error = %v, want line 2 and %q", err, tc.field)
+			}
+		})
+	}
+}
+
+// TestListSessionsWarnsOnCorruptToken proves the listing path never silently
+// drops a session whose usage value is damaged: it is skipped with a
+// line-numbered diagnostic on the shared WarningRecorder.
+func TestListSessionsWarnsOnCorruptToken(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "aaaaaaaa-0000-4000-8000-000000000001", "/work/example-project", []string{
+		`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+	})
+	writeTranscript(t, root, "aaaaaaaa-0000-4000-8000-000000000002", "/work/example-project", []string{
+		`{"type":"message","role":"user","id":"u2","timestamp":2000,"cwd":"/work/example-project"}`,
+		`{"type":"message","role":"assistant","id":"a1","timestamp":3000,"cwd":"/work/example-project","content":[{"type":"output_text","text":"ok"}],"providerData":{"messageId":"m1","model":"hy4","rawUsage":{"prompt_tokens":"1200"}}}`,
+	})
+	p := NewProvider(cb.NewLocatorAt(root), "")
+	sessions, err := p.ListSessions(t.Context())
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(sessions) != 1 {
+		t.Fatalf("ListSessions returned %d sessions, want the one healthy session", len(sessions))
+	}
+	warnings := strings.Join(p.Warnings(), "\n")
+	if !strings.Contains(warnings, "aaaaaaaa-0000-4000-8000-000000000002") ||
+		!strings.Contains(warnings, "line 2") ||
+		!strings.Contains(warnings, "prompt_tokens") {
+		t.Errorf("warnings = %q, want the corrupt session named with line 2 and prompt_tokens", warnings)
+	}
+}
+
+// TestUsageSurfaceFallbacks covers the documented "prefer rawUsage; fall back
+// to usage; never sum both" rule for the two fallback surfaces.
+func TestUsageSurfaceFallbacks(t *testing.T) {
+	cases := []struct {
+		name   string
+		record string
+		want   conversation.TokenUsage
+	}{
+		{
+			name:   "providerData.usage",
+			record: `{"type":"message","role":"assistant","id":"a1","timestamp":2000,"cwd":"/work/example-project","content":[{"type":"output_text","text":"ok"}],"providerData":{"messageId":"m1","model":"hy4","usage":{"inputTokens":10,"outputTokens":3,"totalTokens":13,"inputTokensDetails":[{"cached_tokens":4}],"outputTokensDetails":[{"reasoning_tokens":2}]}}}`,
+			want: conversation.TokenUsage{
+				InputTokens: 10, OutputTokens: 3, CacheTokens: 4, ReasoningOutputTokens: 2,
+				AggregateTokens: 13, AggregateSource: "codebuddy:providerData.usage.totalTokens",
+			},
+		},
+		{
+			name:   "function_call.message.usage",
+			record: `{"type":"function_call","id":"f1","callId":"c1","name":"Read","arguments":"{\"file_path\":\"a\"}","timestamp":2000,"cwd":"/work/example-project","message":{"usage":{"input_tokens":7,"output_tokens":2,"total_tokens":9}},"providerData":{"messageId":"m1","model":"hy4"}}`,
+			want: conversation.TokenUsage{
+				InputTokens: 7, OutputTokens: 2, AggregateTokens: 9,
+				AggregateSource: "codebuddy:message.usage.total_tokens",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTranscript(t, root, "abc-123", "/work/example-project", []string{
+				`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+				tc.record,
+			})
+			p := NewProvider(cb.NewLocatorAt(root), "")
+			turns, err := p.LoadTurns(t.Context(), "abc-123")
+			if err != nil {
+				t.Fatalf("LoadTurns: %v", err)
+			}
+			if len(turns) != 1 {
+				t.Fatalf("LoadTurns returned %d turns, want 1", len(turns))
+			}
+			if turns[0].TokenUsage != tc.want {
+				t.Errorf("TokenUsage = %+v, want %+v", turns[0].TokenUsage, tc.want)
+			}
+		})
+	}
+}
+
+// TestUsageDedupedByMessageID pins the anti-double-count rule directly: two
+// records of one model step that both carry usage (rawUsage on the assistant
+// message, message.usage on the tool call) count once.
+func TestUsageDedupedByMessageID(t *testing.T) {
+	root := t.TempDir()
+	writeTranscript(t, root, "abc-123", "/work/example-project", []string{
+		`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+		`{"type":"message","role":"assistant","id":"a1","timestamp":2000,"cwd":"/work/example-project","content":[{"type":"output_text","text":"ok"}],"providerData":{"messageId":"m1","model":"hy4","rawUsage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110}}}`,
+		`{"type":"function_call","id":"f1","callId":"c1","name":"Read","arguments":"{\"file_path\":\"a\"}","timestamp":3000,"cwd":"/work/example-project","message":{"usage":{"input_tokens":100,"output_tokens":10,"total_tokens":110}},"providerData":{"messageId":"m1","model":"hy4"}}`,
+	})
+	p := NewProvider(cb.NewLocatorAt(root), "")
+	turns, err := p.LoadTurns(t.Context(), "abc-123")
+	if err != nil {
+		t.Fatalf("LoadTurns: %v", err)
+	}
+	want := conversation.TokenUsage{
+		InputTokens: 100, OutputTokens: 10, AggregateTokens: 110, AggregateSource: rawUsageSource,
+	}
+	if turns[0].TokenUsage != want {
+		t.Errorf("TokenUsage = %+v, want the step counted once (%+v)", turns[0].TokenUsage, want)
+	}
+}
+
+// TestTitlePriority pins ai-title > summary > embedded session-meta title.
+func TestTitlePriority(t *testing.T) {
+	cases := []struct {
+		name  string
+		lines []string
+		want  string
+	}{
+		{
+			name: "ai-title wins over summary and embedded",
+			lines: []string{
+				`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+				`{"type":"summary","id":"s1","timestamp":2000,"summary":"summary title"}`,
+				`{"type":"session-meta","id":"m1","timestamp":3000,"meta":{"codebuddy.ai/sessionTitle":[{"type":"ai-title","id":"t0","timestamp":3000,"aiTitle":"embedded title"}]}}`,
+				`{"type":"ai-title","id":"t1","timestamp":4000,"aiTitle":"generated title"}`,
+			},
+			want: "generated title",
+		},
+		{
+			name: "summary wins over embedded",
+			lines: []string{
+				`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+				`{"type":"summary","id":"s1","timestamp":2000,"summary":"summary title"}`,
+				`{"type":"session-meta","id":"m1","timestamp":3000,"meta":{"codebuddy.ai/sessionTitle":[{"type":"ai-title","id":"t0","timestamp":3000,"aiTitle":"embedded title"}]}}`,
+			},
+			want: "summary title",
+		},
+		{
+			name: "embedded title last",
+			lines: []string{
+				`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+				`{"type":"session-meta","id":"m1","timestamp":3000,"meta":{"codebuddy.ai/sessionTitle":[{"type":"ai-title","id":"t0","timestamp":3000,"aiTitle":"embedded title"}]}}`,
+			},
+			want: "embedded title",
+		},
+		{
+			name: "no title stays empty",
+			lines: []string{
+				`{"type":"message","role":"user","id":"u1","timestamp":1000,"cwd":"/work/example-project"}`,
+			},
+			want: "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTranscript(t, root, "abc-123", "/work/example-project", tc.lines)
+			p := NewProvider(cb.NewLocatorAt(root), "")
+			session, err := p.GetSession(t.Context(), "abc-123")
+			if err != nil {
+				t.Fatalf("GetSession: %v", err)
+			}
+			if session.Title != tc.want {
+				t.Errorf("Title = %q, want %q", session.Title, tc.want)
+			}
+		})
+	}
+}
