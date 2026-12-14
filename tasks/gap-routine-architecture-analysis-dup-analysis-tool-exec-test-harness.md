@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-analysis-tool-exec-test-harness
 title: "architecture-analysis: Normalized go/ast body hash is identical for all
   three (185 tokens, 17 statements): the same test.jsonl abs-path/stat setup,
   setupAnalysisTestProjectDir, ana"
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
