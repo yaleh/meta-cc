@@ -33,17 +33,37 @@ goal_ac: AC-001
 6. 若文档涉及列类型，更新 `docs/reference/agy-history-model.md`。
 
 ## Acceptance Criteria
-- [ ] 真实 store 上 `query_sessions {provider:"agy", cwd:<project>, limit:3}` 返回 3 条且无 `unexpected driver value time.Time` warning；`limit=12/13` 返回 12 条。
-- [ ] `selectList` 对每个非数值列使用 `CAST(<col> AS TEXT)`，数值列保持数值。
-- [ ] 新增测试 store 将 `last_modified_time`（及 `last_user_input_time`）声明为 `DATETIME`，覆盖首页、cursor 续页、耗尽、同时间戳 tie-break。
-- [ ] cursor 与存储时间戳文本逐字节一致（断言相等，而非仅顺序）。
-- [ ] 既有 TEXT store 测试、无界列举、`provider:"all"`、status/archived 过滤保持绿色。
-- [ ] scoped `go test` 全绿，`bash scripts/agy-support-acceptance.sh --offline` exit 0；证据写入任务。
+- [x] 真实 store 上 `query_sessions {provider:"agy", cwd:<project>, limit:3}` 返回 3 条且无 `unexpected driver value time.Time` warning；`limit=12/13` 返回 12 条。
+- [x] `selectList` 对每个非数值列使用 `CAST(<col> AS TEXT)`，数值列保持数值。
+- [x] 新增测试 store 将 `last_modified_time`（及 `last_user_input_time`）声明为 `DATETIME`，覆盖首页、cursor 续页、耗尽、同时间戳 tie-break。
+- [x] cursor 与存储时间戳文本逐字节一致（断言相等，而非仅顺序）。
+- [x] 既有 TEXT store 测试、无界列举、`provider:"all"`、status/archived 过滤保持绿色。
+- [x] scoped `go test` 全绿，`bash scripts/agy-support-acceptance.sh --offline` exit 0；证据写入任务。
 
 ## Definition of Done
-- [ ] 真实 store 的 limit 查询已用命令与输出验证并记录。
-- [ ] 测试可在干净 checkout 复跑，且在修复前代码上会失败。
-- [ ] 无界/`all` 路径行为无变化。
+- [x] 真实 store 的 limit 查询已用命令与输出验证并记录。
+- [x] 测试可在干净 checkout 复跑，且在修复前代码上会失败。
+- [x] 无界/`all` 路径行为无变化。
+
+## Evidence
+
+真实 store 验证（2026-12-14；worktree 构建的 MCP server `./cmd/mcp-server` 经 stdio 调用；store `~/.gemini/antigravity-cli/conversation_summaries.db`；`cwd=/data/home/yale/work/meta-cc`）：
+
+- `query_sessions {provider:"agy", limit:3}` → `returned_records=3`，`warnings=[]`（修复前为 0 条并附 `unexpected driver value time.Time`）。
+- `query_sessions {provider:"agy", limit:12}` → `returned_records=12`，`warnings=[]`。
+- `query_sessions {provider:"agy", limit:13}` → `returned_records=12`，`warnings=[]`。
+- `query_sessions {provider:"agy"}`（无 limit）→ `records=12`，`warnings=[]`（无界路径不变）。
+- `query_sessions {provider:"all", limit=200}` → `records=200`，其中 `agy=12`、`claude=175`、`codex=13`，`warnings=[]`（`all` 的 agy 臂不变）。
+
+测试（worktree 内执行）：
+- `go test ./internal/provider/agy/` → `ok`（1.3s）。
+- `go test ./internal/mcp/executor/ ./internal/mcp/executor/querysessions/` → `ok`。
+- `bash scripts/agy-support-acceptance.sh --offline` → `PASS: agy support acceptance (offline arm(s), 3 assertion(s))`，exit 0。
+- 红先行：把 `selectList` 临时还原为裸列名后，三条新测试全部失败于 `column "last_modified_time": unexpected driver value time.Time for a text column`；恢复修复后全绿。
+
+新增测试覆盖：`DATETIME` 声明的 `last_modified_time`/`last_user_input_time` store；首页、cursor 续页、耗尽、同时间戳 id tie-break；cursor 的 `Created` 与存储文本逐字节相等（两条期望值 `2026-12-10 11:00:00.000000001+00:00` 与 `2026-12-10 10:15:00.000000001+00:00`）。
+
+- 该轴仍暗,理由:本任务仅修正 agy 有界分页的列取值投影，未产生架构读数。
 
 ## Touches
 - tasks/gap-agy-bounded-pagination-datetime-scan.md
