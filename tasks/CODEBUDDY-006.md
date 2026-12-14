@@ -11,6 +11,7 @@ extra:
   scope.owner_repo: meta-cc
 depends_on:
   - CODEBUDDY-003
+goal_ac: AC-002
 ---
 ## Finding
 指南第 10–13 节的四个 agy parity gap 对 codebuddy 同样适用且更突出：无 summaries DB → `ListSessionsFiltered` 天然是全量扫描；`internal/ftsindex/source_meta.go:14-31` 只认 `Extensions.path`（Claude）/`rollout_path`（Codex），缺失时退化为 `UpdatedAt`；项目边界必须走 `path.PhysicalPath` 精确匹配（agy 曾因 LIKE `%meta-cc%` 误纳 worktree 会话）。
