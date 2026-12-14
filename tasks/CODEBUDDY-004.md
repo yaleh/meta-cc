@@ -30,7 +30,8 @@ goal_ac: AC-002
 - [ ] 所有 provider 描述由 `selection.Names()` 派生，测试断言含 claude/codex/agy/codebuddy。
 
 ## Definition of Done
-- [ ] 工具 schema 不再硬编码 provider 列表；无硬编码漂移。
+- [ ] 工具 schema 不再硬编码 provider 列表；无硬编码漂移（`rg '"claude", "codex", or "all"' internal/` 无命中）。
+- [ ] `make test-scoped PKGS="./internal/provider/... ./internal/config/... ./internal/mcp/tools/..."` 全绿。
 
 ## Touches
 - internal/provider/selection/selection.go
@@ -39,3 +40,4 @@ goal_ac: AC-002
 - internal/config/provider_test.go
 - internal/mcp/tools/tools.go
 - internal/mcp/tools/tooldefs_files.go
+- tasks/CODEBUDDY-004.md
