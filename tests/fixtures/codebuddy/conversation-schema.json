@@ -1,0 +1,292 @@
+{
+  "fixture": "codebuddy-session-store-contract",
+  "formatVersion": "2026-12-14",
+  "measuredWith": {
+    "binary": "codebuddy",
+    "version": "2.191.1",
+    "date": "2026-12-14",
+    "platform": "linux/x64"
+  },
+  "evidence": {
+    "method": "structural inspection of ~/.codebuddy/projects/**/*.jsonl; no real content copied",
+    "recordsSampled": "4420+ across 300+ sessions",
+    "fixtureFile": "session-basic.jsonl"
+  },
+  "root": {
+    "envOverride": "META_CC_CODEBUDDY_ROOT",
+    "default": "$HOME/.codebuddy",
+    "note": "META_CC_CODEBUDDY_ROOT is a meta-cc convention, not a CodeBuddy feature."
+  },
+  "pathEncoding": {
+    "projectDirPattern": "projects/<encoded-cwd>/<sessionId>.jsonl",
+    "rule": [
+      "replace '/' and '\\\\' separators with '-'",
+      "replace ':' (Windows drive) with '-'",
+      "strip the leading '-'"
+    ],
+    "pathToHashNote": "internal/locator/path.PathToHash keeps the leading '-'; CodeBuddy = strings.TrimPrefix(PathToHash(cwd), \"-\").",
+    "examples": {
+      "/work/example-project": "work-example-project",
+      "/tmp": "tmp"
+    },
+    "sessionIdPattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    "sessionIdValidation": "reject separators, '..', and absolute paths lexically before joining"
+  },
+  "storage": {
+    "metadataDatabase": null,
+    "metadataDatabaseEvidence": "no *.db, *.sqlite, or *.db-wal found under ~/.codebuddy (depth 3, plus projects/ tree)",
+    "surfaces": {
+      "projects/<encoded-cwd>/<sessionId>.jsonl": "primary history (JSONL)",
+      "sessions/<pid>.json": "live-process registry; not history (also carries host version)",
+      "traces/<pid>/trace_<id>.jsonl": "auxiliary agent trace; separate format; unmodeled",
+      "file-history/<sessionId>/<blobId>@v<N>": "file snapshots; separate format; unmodeled",
+      "local_storage/entry_<hash>.info": "UI state; unmodeled",
+      "history.jsonl": "{display,pastedContents,timestamp,project} prompt log; intentionally unused",
+      "logs/<date>/*.log": "diagnostics; not history",
+      "plugins/known_marketplaces.json": "zip marketplace metadata; plugin manifest format unconfirmed"
+    }
+  },
+  "transcript": {
+    "format": "JSONL (one UTF-8 JSON object per line)",
+    "schemaVersion": null,
+    "schemaVersionNote": "no record carries a schema/version marker; host binary version 2.191.1 is not a transcript schema version",
+    "commonFields": {
+      "type": "string discriminator",
+      "id": "UUID record id; absent on file-history-snapshot",
+      "parentId": "UUID of a preceding record in the common case; optional/absent on some user messages and metadata records",
+      "timestamp": "integer unix epoch milliseconds",
+      "sessionId": "UUID; absent on some derived records",
+      "cwd": "absolute path; present on content records, absent on session-meta",
+      "_meta": "tracing only (traceparent, baggage); ignore"
+    },
+    "parentChain": {
+      "observed": "141 of 147 parented records pointed at the immediately preceding record id",
+      "rule": "do not assume strict adjacency; metadata records may interleave and some records are unparented"
+    },
+    "recordTypes": {
+      "session-meta": {
+        "variants": [
+          ["type", "id", "sessionId", "timestamp", "meta"],
+          ["type", "id", "sessionId", "timestamp", "contextWindow"],
+          ["type", "id", "sessionId", "storeId", "timestamp", "contextWindow"]
+        ],
+        "metaKeysObserved": [
+          "codebuddy.ai/hostKind",
+          "codebuddy.ai/sessionTitle",
+          "codebuddy.ai/mainAgent",
+          "codebuddy.ai/toolMode",
+          "activeGoal",
+          "forkedFrom"
+        ],
+        "metaValuesObserved": {
+          "codebuddy.ai/hostKind": ["unopted"],
+          "codebuddy.ai/mainAgent": ["general-purpose"],
+          "codebuddy.ai/toolMode": ["cli"],
+          "activeGoal": [null]
+        },
+        "contextWindowShape": "object with id, messageId (32 hex), optional previousId",
+        "storeIdShape": "agent-<uuid>",
+        "note": "session-meta has no cwd; take cwd from content records"
+      },
+      "message": {
+        "user": {
+          "fields": ["id", "timestamp", "type", "role", "content", "providerData", "__codebuddyLocal", "sessionId", "cwd", "_meta"],
+          "role": "user",
+          "contentItemTypes": ["input_text"],
+          "providerDataKeys": ["startsNewUserRequest", "agent", "conversationRequestId"],
+          "parentId": "optional (observed both with and without)"
+        },
+        "assistant": {
+          "fields": ["id", "parentId", "timestamp", "type", "role", "status", "content", "providerData", "sessionId", "cwd", "_meta"],
+          "role": "assistant",
+          "statusObserved": ["completed", "incomplete"],
+          "contentItemTypes": ["output_text"],
+          "providerDataKeys": ["conversationRequestId", "messageId", "stepSeq", "model", "requestModelId", "requestModelName", "traceId", "rawUsage", "agent", "usage"],
+          "usageOptional": "rawUsage/usage present on only some assistant messages"
+        }
+      },
+      "reasoning": {
+        "fields": ["id", "parentId", "timestamp", "type", "providerData", "content", "rawContent", "sessionId", "cwd", "_meta"],
+        "content": "empty array",
+        "rawContentItemTypes": ["reasoning_text"],
+        "providerDataKeys": ["conversationRequestId", "messageId", "stepSeq", "model", "requestModelId", "requestModelName", "traceId", "agent"]
+      },
+      "function_call": {
+        "fields": ["id", "parentId", "timestamp", "type", "providerData", "callId", "name", "arguments", "sessionId", "message", "cwd", "_meta"],
+        "namesObserved": ["Bash", "Read", "Grep", "Write", "DeferExecuteTool", "ToolSearch"],
+        "arguments": "JSON-encoded string (decode once)",
+        "callIdShape": "chatcmpl-tool-<32hex>",
+        "providerDataKeys": ["conversationRequestId", "messageId", "stepSeq", "reasoning", "model", "requestModelId", "requestModelName", "traceId", "rawUsage", "agent", "codebuddy.ai/toolMode", "argumentsDisplayText", "usage"],
+        "messageUsageShape": ["input_tokens", "output_tokens", "total_tokens"]
+      },
+      "function_call_result": {
+        "fields": ["id", "parentId", "timestamp", "type", "name", "callId", "status", "output", "providerData", "sessionId", "cwd", "_meta"],
+        "statusObserved": ["completed", "incomplete"],
+        "output": {"type": "text (only value observed)", "text": "non-empty string"},
+        "providerDataKeys": ["conversationRequestId", "messageId", "stepSeq", "toolResult", "model", "requestModelId", "requestModelName", "traceId", "agent", "contextStatusApplied"],
+        "toolResultShape": ["title", "context", "rawResponse", "renderer", "content"]
+      },
+      "summary": {
+        "fields": ["id", "timestamp", "type", "summary", "providerData", "_meta"],
+        "providerDataSourceObserved": ["initial-user-message"]
+      },
+      "ai-title": {
+        "fields": ["id", "timestamp", "type", "aiTitle", "sessionId", "cwd", "_meta"]
+      },
+      "context-usage": {
+        "fields": ["id", "parentId", "timestamp", "type", "contextTokens", "usageByCategory", "cwd"],
+        "usageByCategoryKeys": ["systemPrompt", "conversation", "tools", "mcp", "skills", "version"],
+        "note": "contextTokens is context-window occupancy, not a per-call bill; no sessionId"
+      },
+      "file-history-snapshot": {
+        "fields": ["timestamp", "type", "messageId", "isSnapshotUpdate", "snapshot", "cwd", "_meta"],
+        "snapshotShape": ["messageId", "trackedFileBackups"],
+        "note": "no id and no sessionId"
+      },
+      "model-usage": {
+        "fields": ["id", "parentId", "timestamp", "type", "providerData", "cwd", "_meta"],
+        "providerDataKeys": ["conversationRequestId", "messageId", "stepSeq", "model", "requestModelId", "requestModelName", "traceId", "agent", "agentPurpose", "rawUsage", "usage"],
+        "note": "may duplicate an inlined step's usage; dedupe by providerData.messageId"
+      },
+      "turn-metrics": {
+        "fields": ["id", "timestamp", "type", "durationMs", "tokenDelta", "cwd", "_meta"],
+        "note": "no sessionId"
+      }
+    },
+    "toolPairing": {
+      "key": "function_call.callId == function_call_result.callId",
+      "batching": "results may follow several calls; never pair by adjacency",
+      "unpaired": "preserve and report through WarningRecorder; unmatched calls and orphan results are not dropped",
+      "nameMismatch": "warn; do not discard"
+    },
+    "usage": {
+      "surfaces": {
+        "message.providerData.rawUsage": ["prompt_tokens", "completion_tokens", "total_tokens", "prompt_tokens_details.cached_tokens", "completion_tokens_details.reasoning_tokens", "prompt_cache_hit_tokens", "prompt_cache_miss_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "prompt_cache_write_tokens", "completion_thinking_tokens", "credit", "original_credit", "quota", "model_calls"],
+        "message.providerData.usage": ["requests", "inputTokens", "outputTokens", "totalTokens", "inputTokensDetails[].cached_tokens", "outputTokensDetails[].reasoning_tokens"],
+        "function_call.providerData.rawUsage": "same as message",
+        "function_call.providerData.usage": "same as message",
+        "function_call.message.usage": ["input_tokens", "output_tokens", "total_tokens"],
+        "model-usage.providerData.rawUsage": "same as message",
+        "model-usage.providerData.usage": "same as message",
+        "context-usage.contextTokens": "context occupancy only; not a token bill"
+      },
+      "dedupeKey": "providerData.messageId (equivalently stepSeq within a turn)",
+      "dedupeNote": "every record of one model call shares messageId/stepSeq and usage may appear on only one record; never sum rawUsage and usage together or sum per record",
+      "canonicalMapping": {
+        "prompt_tokens": "TokenUsage.InputTokens",
+        "completion_tokens": "TokenUsage.OutputTokens",
+        "prompt_tokens_details.cached_tokens (or prompt_cache_hit_tokens)": "TokenUsage.CacheTokens",
+        "completion_tokens_details.reasoning_tokens (or completion_thinking_tokens)": "TokenUsage.ReasoningOutputTokens",
+        "total_tokens": "TokenUsage.AggregateTokens with AggregateSource=codebuddy:providerData.rawUsage.total_tokens"
+      },
+      "mappingNotes": [
+        "cached_tokens is a subset of prompt_tokens; do not add it to InputTokens",
+        "total_tokens is an opaque provider total; do not reinterpret as input",
+        "prefer rawUsage; fall back to usage; never sum both",
+        "missing usage stays at zero; non-numeric usage fails closed with a line number"
+      ],
+      "modelFields": {
+        "providerData.model": "effective model id; observed hy4, hy4-flash-free, hy4flash-free, hy4std",
+        "providerData.requestModelId": "requested model id",
+        "providerData.requestModelName": "display name",
+        "sessionModelRule": "Session.Model = first non-empty providerData.model"
+      }
+    },
+    "sessionMetadata": {
+      "ID": "sessionId from the file name; lexical validation",
+      "CWD": "first non-empty cwd on a content record",
+      "Title": "ai-title.aiTitle -> summary.summary -> session-meta.meta['codebuddy.ai/sessionTitle'][].aiTitle",
+      "Model": "first non-empty providerData.model",
+      "CreatedAt": "first record timestamp (epoch ms)",
+      "UpdatedAt": "last record timestamp (epoch ms); never equate with CreatedAt",
+      "TokenUsage": "sum of per-step usage, deduped by messageId",
+      "Status": "unknown; no field observed",
+      "Archived": "unknown; no field observed",
+      "SourceKind": "unknown; no field observed",
+      "ModelProvider": "unknown; no field observed",
+      "ParentThreadID": "unknown; forkedFrom is raw metadata only",
+      "Lineage": "unknown",
+      "IsSubagent": "unknown"
+    },
+    "projectBoundary": {
+      "rule": "exact physical-path comparison of session cwd to the provider working directory",
+      "mustNot": "substring/LIKE matching; it admits unrelated worktree sessions",
+      "unknownCwd": "keep as unknown rather than guess"
+    }
+  },
+  "hostRegistration": {
+    "path": "$HOME/.codebuddy/.mcp.json",
+    "shape": {
+      "mcpServers": {
+        "<name>": {
+          "type": "stdio",
+          "command": "node",
+          "args": ["/abs/path/to/meta-cc-mcp"],
+          "env": {"META_CC_HOST": "codebuddy"}
+        }
+      },
+      "disabledMcpServers": []
+    },
+    "observedFlags": ["print"],
+    "hostEnvObserved": null,
+    "requiredEnv": "META_CC_HOST=codebuddy must be pinned in the registration; no CodeBuddy-set host env was observed",
+    "diagnostics": "write to stderr only; strict stdio clients discard servers that emit non-JSON on stdout",
+    "pluginBoundary": "plugins/known_marketplaces.json is zip-based; no CodeBuddy plugin manifest format confirmed — do not fabricate one"
+  },
+  "unknowns": [
+    {"item": "transcript schema version", "reason": "no marker exists in any record", "handling": "treat as unknown; fail closed on shape violations with line numbers"},
+    {"item": "status/archived semantics", "reason": "no field observed", "handling": "leave zero; do not misclassify CodeBuddy as carrying metadata"},
+    {"item": "source_kind/model_provider", "reason": "no field exists", "handling": "leave zero; do not map from agent"},
+    {"item": "parent/lineage/nesting/subagent model", "reason": "only rare forkedFrom; no nesting depth", "handling": "leave lineage zero/unknown"},
+    {"item": "forkedFrom semantics", "reason": "one occurrence; relation unverified", "handling": "preserve raw only; do not project as ParentThreadID"},
+    {"item": "storeId semantics", "reason": "one variant; opaque agent-<uuid>", "handling": "not projected"},
+    {"item": "contextWindow/contextTokens semantics", "reason": "occupancy, not a bill; lifecycle unverified", "handling": "not folded into TokenUsage"},
+    {"item": "_meta.traceparent/baggage", "reason": "OpenTelemetry tracing", "handling": "ignored by history parsing"},
+    {"item": "__codebuddyLocal", "reason": "local UI state", "handling": "ignored"},
+    {"item": "model_calls/quota/credit/original_credit", "reason": "billing/retry details; units unverified", "handling": "not projected"},
+    {"item": "file-history/traces/local_storage formats", "reason": "separate stores, not transcript", "handling": "unmodeled"},
+    {"item": "history.jsonl", "reason": "prompt log only, no session/turn linkage", "handling": "intentionally unused"},
+    {"item": "message.usage vs providerData.rawUsage divergence", "reason": "both observed; may disagree across versions", "handling": "prefer rawUsage; never sum"},
+    {"item": "truncated/error variants", "reason": "only status=incomplete observed; no error field", "handling": "preserve result text and status; do not invent an error payload"},
+    {"item": "plugin manifest format", "reason": "zip marketplaces only; no manifest precedent", "handling": "do not fabricate"}
+  ],
+  "fixtureProvenance": {
+    "synthetic": true,
+    "realBytesCopied": false,
+    "sourceCategory": "authored in this task from measured key/type shapes",
+    "redaction": "no real session content was copied, so nothing needed masking; all values are fictional",
+    "placeholders": {"cwd": "/workspace/example-project", "sessionId": "fictional UUID", "timestampBase": 1797000000000},
+    "hygiene": "contains no host paths, credentials, emails, or real session identifiers",
+    "syntheticUnknownRecord": "type 'synthetic-unknown-record' is explicitly fabricated to exercise ItemKindUnknown handling; it is not presented as measured"
+  },
+  "expectedFixtureReadings": {
+    "sessionId": "0b7c9d10-2e3f-4a5b-8c6d-7e8f90123456",
+    "cwd": "/workspace/example-project",
+    "title": "Fixture: multi-turn tool call",
+    "model": "hy4-flash-free",
+    "turns": 2,
+    "userMessages": 2,
+    "assistantMessages": 3,
+    "reasoningRecords": 4,
+    "toolCalls": 4,
+    "toolResults": 3,
+    "unmatchedCalls": ["chatcmpl-tool-00000000000000000000000000000003"],
+    "incompleteResults": 1,
+    "unknownRecords": 1,
+    "createdBeforeUpdated": true,
+    "tokenTotalsDedupedByMessageId": {
+      "input_tokens": 3700,
+      "output_tokens": 260,
+      "cache_tokens": 1792,
+      "reasoning_output_tokens": 76,
+      "aggregate_tokens": 3960
+    },
+    "perStepTokens": [
+      {"messageId": "0b7c9d10a1b2c3d4e5f60718293a4b5c", "input": 1200, "output": 80, "cache": 512, "reasoning": 24, "aggregate": 1280},
+      {"messageId": "0b7c9d102233445566778899aabbccdd", "input": 1600, "output": 120, "cache": 1024, "reasoning": 40, "aggregate": 1720},
+      {"messageId": "0b7c9d10deadbeef0011223344556677", "input": 0, "output": 0, "cache": 0, "reasoning": 0, "aggregate": 0},
+      {"messageId": "0b7c9d10beefdead7766554433221100", "input": 900, "output": 60, "cache": 256, "reasoning": 12, "aggregate": 960}
+    ],
+    "note": "model-usage repeats the M2 step (messageId 0b7c9d102233445566778899aabbccdd); counting it again is a dedupe regression"
+  }
+}
