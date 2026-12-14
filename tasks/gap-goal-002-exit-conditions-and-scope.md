@@ -1,7 +1,7 @@
 ---
 id: gap-goal-002-exit-conditions-and-scope
 title: 补齐 GOAL-002 退出条件与范围文本（充分性 insufficient）
-status: todo
+status: ready
 labels:
   - gap
 parent: null
