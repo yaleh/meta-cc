@@ -125,8 +125,10 @@ func TestHandleQuerySessions_Agy_StatusFilterMatchesSummaries(t *testing.T) {
 
 // TestHandleQuerySessions_UnsupportedFilterErrorNamesRequestedProvider is
 // AC1+AC3's negative arm: a filter a provider truly cannot carry still fails
-// closed, but the message names the requested provider instead of always
-// claiming Claude. One unsupported branch is exercised per provider.
+// closed, but the message is derived from the provider capability matrix — it
+// names the requested provider, states that provider's actual limitation, and
+// lists the providers that CAN answer the dimension. No caller is described
+// with another provider's limitation.
 func TestHandleQuerySessions_UnsupportedFilterErrorNamesRequestedProvider(t *testing.T) {
 	t.Run("agy", func(t *testing.T) {
 		// source_kind is validated against the Codex enum, so an agy caller
@@ -137,21 +139,60 @@ func TestHandleQuerySessions_UnsupportedFilterErrorNamesRequestedProvider(t *tes
 			"source_kind": []interface{}{"USER_EXPLICIT"},
 		}, nil)
 		require.Error(t, err)
-		require.Contains(t, err.Error(), `(agy sessions don't carry this metadata)`,
+		require.Contains(t, err.Error(), `provider="agy"`,
 			"the error must name agy as the requested provider")
+		require.Contains(t, err.Error(), "validated against the Codex vocabulary",
+			"agy's source column must not be denied as if it did not exist")
 		require.NotContains(t, err.Error(), "Claude",
 			"agy must never be described as a Claude session")
 	})
 
 	t.Run("claude", func(t *testing.T) {
-		// Claude populates none of the session metadata columns.
+		// Claude populates none of the session metadata columns. The error
+		// must also advertise agy, which does support status/archived
+		// (gap-agy-status-filter-misclassifies-provider): the old text claimed
+		// only codex/all could answer and so misclassified agy.
 		_, err := HandleQuerySessions(nil, "project", map[string]interface{}{
 			"provider":    "claude",
 			"working_dir": t.TempDir(),
 			"status":      "active",
 		}, nil)
 		require.Error(t, err)
-		require.Contains(t, err.Error(), `(claude sessions don't carry this metadata)`,
+		require.Contains(t, err.Error(), `provider="claude"`,
 			"the error must name claude as the requested provider")
+		require.Contains(t, err.Error(), "Claude sessions record no session status",
+			"the reason must be Claude's own limitation")
+		require.Contains(t, err.Error(), `provider="agy"`,
+			"agy supports status/archived and must be advertised as a supporting provider")
+		require.NotContains(t, err.Error(), "don't carry this metadata",
+			"the generic no-metadata wording is the misclassification this matrix replaced")
+	})
+
+	t.Run("codebuddy status", func(t *testing.T) {
+		// CodeBuddy has no summaries database and no status/archive field; the
+		// error must say exactly that, not claim CodeBuddy carries no session
+		// metadata (it derives cwd/title/model/tokens from the transcript).
+		_, err := HandleQuerySessions(nil, "project", map[string]interface{}{
+			"provider":    "codebuddy",
+			"working_dir": t.TempDir(),
+			"status":      "active",
+		}, nil)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), `provider="codebuddy"`)
+		require.Contains(t, err.Error(), "CodeBuddy transcripts record no session status field")
+		require.Contains(t, err.Error(), `provider="codex"`)
+		require.Contains(t, err.Error(), `provider="agy"`)
+		require.NotContains(t, err.Error(), "don't carry this metadata")
+	})
+
+	t.Run("codebuddy archived", func(t *testing.T) {
+		_, err := HandleQuerySessions(nil, "project", map[string]interface{}{
+			"provider":    "codebuddy",
+			"working_dir": t.TempDir(),
+			"archived":    true,
+		}, nil)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), `provider="codebuddy"`)
+		require.Contains(t, err.Error(), "CodeBuddy transcripts record no archive field")
 	})
 }

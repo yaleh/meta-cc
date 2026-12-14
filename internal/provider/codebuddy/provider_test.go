@@ -1,9 +1,13 @@
 package codebuddy
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -704,5 +708,231 @@ func TestTitlePriority(t *testing.T) {
 				t.Errorf("Title = %q, want %q", session.Title, tc.want)
 			}
 		})
+	}
+}
+
+// ── CODEBUDDY-006: fingerprint, bounded pagination, physical boundary ───────
+
+// writeSession writes a minimal transcript carrying the creation timestamp,
+// an ai-title, and a message with the recorded cwd, so listing tests can
+// control both the parsed metadata and the file's mtime (write order).
+func writeSession(t *testing.T, root, id, cwd string, ts int64, title string) {
+	t.Helper()
+	writeTranscript(t, root, id, cwd, []string{
+		fmt.Sprintf(`{"type":"session-meta","id":"meta-%s","timestamp":%d}`, id, ts),
+		fmt.Sprintf(`{"id":"title-%s","type":"ai-title","aiTitle":%q,"timestamp":%d}`, id, title, ts),
+		fmt.Sprintf(`{"id":"msg-%s","type":"message","role":"user","content":[{"type":"input_text","text":"hello"}],"timestamp":%d,"cwd":%q}`, id, ts, cwd),
+	})
+}
+
+func listedIDs(sessions []conversation.Session) []string {
+	ids := make([]string, 0, len(sessions))
+	for _, session := range sessions {
+		ids = append(ids, session.ID)
+	}
+	return ids
+}
+
+func sortedIDs(sessions []conversation.Session) string {
+	ids := listedIDs(sessions)
+	sort.Strings(ids)
+	return strings.Join(ids, ",")
+}
+
+// TestListSessionsRecordsTranscriptFingerprint covers AC3's FTS half: both
+// listing paths record the absolute transcript path in Extensions so
+// ftsindex.DefaultSourceMeta can fingerprint the file's size/mtime instead of
+// degrading to Session.UpdatedAt.
+func TestListSessionsRecordsTranscriptFingerprint(t *testing.T) {
+	loc, transcript := installFixture(t)
+	p := NewProvider(loc, fixtureCWD)
+
+	for _, tc := range []struct {
+		name    string
+		session func() (conversation.Session, error)
+	}{
+		{
+			name: "ListSessions",
+			session: func() (conversation.Session, error) {
+				sessions, err := p.ListSessions(t.Context())
+				if err != nil {
+					return conversation.Session{}, err
+				}
+				return sessions[0], nil
+			},
+		},
+		{
+			name: "GetSession",
+			session: func() (conversation.Session, error) {
+				return p.GetSession(t.Context(), fixtureSessionID)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, err := tc.session()
+			if err != nil {
+				t.Fatalf("session lookup: %v", err)
+			}
+			var ext map[string]string
+			if err := json.Unmarshal(session.Extensions, &ext); err != nil {
+				t.Fatalf("Extensions is not a JSON object: %v (%s)", err, session.Extensions)
+			}
+			if got := ext[transcriptPathExtensionKey]; got != transcript {
+				t.Errorf("Extensions[%q] = %q, want the transcript path %q", transcriptPathExtensionKey, got, transcript)
+			}
+		})
+	}
+}
+
+// TestListSessionsPagePaginatesDeterministically covers AC2: paging with a
+// small page size visits every session exactly once (mtime-ordered inventory,
+// canonical order within a page) and the same cursor sequence repeats.
+func TestListSessionsPagePaginatesDeterministically(t *testing.T) {
+	root := t.TempDir()
+	cwd := "/work/example-project"
+	for i := 1; i <= 5; i++ {
+		writeSession(t, root, fmt.Sprintf("page-%d", i), cwd, int64(i)*1000, fmt.Sprintf("title-%d", i))
+	}
+	p := NewProvider(cb.NewLocatorAt(root), cwd)
+
+	full, err := p.ListSessions(t.Context())
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(full) != 5 {
+		t.Fatalf("ListSessions returned %d sessions, want 5", len(full))
+	}
+
+	collect := func() []conversation.Session {
+		var all []conversation.Session
+		cursor := ""
+		for pages := 0; ; pages++ {
+			if pages > 10 {
+				t.Fatal("pagination did not terminate")
+			}
+			page, err := p.listSessionsPage(t.Context(), conversation.SessionFilter{}, cursor, 2)
+			if err != nil {
+				t.Fatalf("listSessionsPage: %v", err)
+			}
+			if len(page.Sessions) > 2 {
+				t.Fatalf("page returned %d sessions, want <= 2", len(page.Sessions))
+			}
+			all = append(all, page.Sessions...)
+			if page.NextCursor == "" {
+				return all
+			}
+			cursor = page.NextCursor
+		}
+	}
+
+	first := collect()
+	second := collect()
+	if got, want := sortedIDs(first), sortedIDs(full); got != want {
+		t.Errorf("paged IDs = %s, want the full listing IDs %s", got, want)
+	}
+	if got, want := sortedIDs(second), sortedIDs(first); got != want {
+		t.Errorf("second pass IDs = %s, want the stable first pass %s", got, want)
+	}
+}
+
+// TestFetchSessionsBoundedMatchesFullListingTopN covers AC2's bounded result:
+// for a corpus that fits in one page, the bounded entry point is exactly the
+// full listing's canonical top-N.
+func TestFetchSessionsBoundedMatchesFullListingTopN(t *testing.T) {
+	root := t.TempDir()
+	cwd := "/work/example-project"
+	for i := 1; i <= 4; i++ {
+		writeSession(t, root, fmt.Sprintf("bounded-%d", i), cwd, int64(i)*1000, fmt.Sprintf("title-%d", i))
+	}
+	p := NewProvider(cb.NewLocatorAt(root), cwd)
+
+	full, err := p.ListSessions(t.Context())
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	bounded, err := p.FetchSessionsBounded(t.Context(), conversation.SessionFilter{}, 2)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded: %v", err)
+	}
+	if got, want := listedIDs(bounded), listedIDs(full[:2]); !reflect.DeepEqual(got, want) {
+		t.Errorf("bounded IDs = %v, want the canonical top 2 %v", got, want)
+	}
+}
+
+// TestFetchSessionsBoundedContinuesPastFilteredPage covers AC2's filtered-page
+// case: a match that first appears on a later page forces the bounded loop to
+// follow the cursor instead of stopping at the first (non-matching) page.
+func TestFetchSessionsBoundedContinuesPastFilteredPage(t *testing.T) {
+	root := t.TempDir()
+	cwd := "/work/example-project"
+	// Written first => oldest transcript mtime => last page in inventory order.
+	writeSession(t, root, "keep-late", cwd, 1000, "keep this one")
+	for i := 1; i <= 3; i++ {
+		writeSession(t, root, fmt.Sprintf("other-%d", i), cwd, int64(1000+i*1000), fmt.Sprintf("other-%d", i))
+	}
+	p := NewProvider(cb.NewLocatorAt(root), cwd)
+
+	got, err := p.fetchSessionsBounded(t.Context(), conversation.SessionFilter{TitleContains: "keep"}, 1, 2)
+	if err != nil {
+		t.Fatalf("fetchSessionsBounded: %v", err)
+	}
+	if ids := listedIDs(got); len(ids) != 1 || ids[0] != "keep-late" {
+		t.Fatalf("bounded IDs = %v, want [keep-late] from the later page", ids)
+	}
+
+	empty, err := p.fetchSessionsBounded(t.Context(), conversation.SessionFilter{TitleContains: "no-such-title"}, 1, 2)
+	if err != nil {
+		t.Fatalf("fetchSessionsBounded(no match): %v", err)
+	}
+	if len(empty) != 0 {
+		t.Errorf("bounded(no match) = %v, want empty", listedIDs(empty))
+	}
+}
+
+// TestListSessionsPageRejectsInvalidCursor pins the diagnostic-cursor
+// contract: a malformed cursor is an error, never a silently restarted page.
+func TestListSessionsPageRejectsInvalidCursor(t *testing.T) {
+	root := t.TempDir()
+	writeSession(t, root, "cursor-1", "/work/example-project", 1000, "one")
+	p := NewProvider(cb.NewLocatorAt(root), "/work/example-project")
+
+	for _, cursor := range []string{"not-base64!!", "bm90LWpzb24"} { // second is "not-json"
+		if _, err := p.ListSessionsPage(t.Context(), conversation.SessionFilter{}, cursor); err == nil {
+			t.Errorf("ListSessionsPage accepted invalid cursor %q", cursor)
+		}
+	}
+}
+
+// TestProjectBoundaryResolvesSymlinkedAlias covers AC3's boundary half: the
+// boundary comparison is the shared exact *physical*-path predicate, so a
+// transcript recorded under a symlinked spelling of the project is attributed
+// to it (while the sibling/prefix isolation stays — see
+// TestProjectBoundaryExactPhysicalPath).
+func TestProjectBoundaryResolvesSymlinkedAlias(t *testing.T) {
+	t.Setenv(projpath.WorktreeAttributionEnv, "")
+
+	parent := t.TempDir()
+	project := filepath.Join(parent, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(parent, "alias")
+	if err := os.Symlink(project, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	root := t.TempDir()
+	writeSession(t, root, "alias-session", alias, 1000, "through the alias")
+
+	p := NewProvider(cb.NewLocatorAt(root), project)
+	sessions, err := p.ListSessions(t.Context())
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(sessions) != 1 || sessions[0].ID != "alias-session" {
+		t.Fatalf("ListSessions(project) = %v, want the alias-recorded session", listedIDs(sessions))
+	}
+	if _, err := p.GetSession(t.Context(), "alias-session"); err != nil {
+		t.Errorf("GetSession(alias-recorded session) = %v, want the physical match", err)
 	}
 }
