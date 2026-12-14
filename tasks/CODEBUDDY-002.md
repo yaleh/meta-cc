@@ -11,6 +11,7 @@ extra:
   scope.owner_repo: meta-cc
 depends_on:
   - CODEBUDDY-001
+goal_ac: AC-002
 ---
 ## Finding
 `internal/provider/interface.go:9` 的 Provider 是 4 方法契约（ID/IsAvailable/ListSessions/GetSession/LoadTurns）。`internal/conversation/provider.go` 已有 ProviderAgy 单文件先例；`internal/locator/agy/agy.go` 的 `validateRootAndID` 与 root override 模式可复用。CodeBuddy 的 encoded-cwd 与 `path.PathToHash` 同规则，但须去前导 `-`；无 summaries DB，ListSessions 只能扫 `.jsonl`。
