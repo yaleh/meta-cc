@@ -28,24 +28,6 @@ import (
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
 )
 
-// claudeUnsupportedFilterArgs names the query_sessions arguments that Claude
-// sessions can never satisfy: the Claude provider populates none of this
-// metadata. Using one of these with an explicit/default provider="claude" can
-// never match anything, so it fails closed with an actionable error instead of
-// silently returning zero results (which would look identical to "no sessions
-// matched", masking the real mistake).
-var claudeUnsupportedFilterArgs = []string{"source_kind", "model_provider", "parent_thread_id", "archived", "status", "ancestors_of"}
-
-// agyUnsupportedFilterArgs names the arguments agy sessions still cannot
-// carry after the summaries-metadata mapping (internal/provider/agy): the
-// store documents no model-provider column, ancestors_of traverses the Codex
-// provider's lineage only, and source_kind values are validated against the
-// Codex enum (agy's own vocabulary, e.g. USER_EXPLICIT, would be rejected
-// before it reached the provider). The remaining metadata filters
-// (parent_thread_id, archived, status) compare agy's mapped Session fields
-// and are therefore allowed.
-var agyUnsupportedFilterArgs = []string{"source_kind", "model_provider", "ancestors_of"}
-
 // MaxLineageDepth bounds ancestor-chain traversal (see HandleAncestorsOf):
 // a pathological/cyclical parent_thread_id chain must terminate rather than
 // looping or recursing without limit.
@@ -91,6 +73,27 @@ type agySessionProvider interface {
 // scoped to the same project boundary as the Claude provider.
 var agyProviderFactory = func(loc *agy.AgyLocator, workingDir string) agySessionProvider {
 	return agyprovider.NewProvider(loc, workingDir)
+}
+
+// codebuddySessionProvider is the subset of the CodeBuddy provider
+// query_sessions uses. Like agySessionProvider it exists so this package's
+// tests can substitute an instrumented provider and assert WHICH listing path
+// was taken — the bounded FetchSessionsBounded path or the full ListSessions
+// crawl — without needing a store large enough to page through.
+type codebuddySessionProvider interface {
+	IsAvailable(context.Context) bool
+	GetSession(context.Context, string) (conversation.Session, error)
+	ListSessions(context.Context) ([]conversation.Session, error)
+	FetchSessionsBounded(context.Context, conversation.SessionFilter, int) ([]conversation.Session, error)
+	Warnings() []string
+}
+
+// codebuddyProviderFactory constructs the provider used for CodeBuddy
+// listings. It is a package-level variable so tests can swap in an instrumented
+// implementation; production builds a real provider scoped to the same project
+// boundary as the Claude/agy providers.
+var codebuddyProviderFactory = func(loc *cb.Locator, workingDir string) codebuddySessionProvider {
+	return codebuddyprovider.NewProvider(loc, workingDir)
 }
 
 // sessionListing carries the per-call inputs the per-provider listing helpers
@@ -211,30 +214,8 @@ func buildSessionListing(ctx context.Context, providerName, scope string, limit 
 	return listing
 }
 
-// rejectUnsupportedFilters fails closed when the caller passes a filter the
-// requested provider can never satisfy (see claudeUnsupportedFilterArgs and
-// agyUnsupportedFilterArgs).
-func rejectUnsupportedFilters(providerName string, args map[string]interface{}) error {
-	var unsupported []string
-	switch providerName {
-	case "claude":
-		unsupported = claudeUnsupportedFilterArgs
-	case "agy":
-		unsupported = agyUnsupportedFilterArgs
-	}
-	for _, argName := range unsupported {
-		if _, set := args[argName]; set {
-			// The "provider=\"codex\" or provider=\"all\"" clause is what the
-			// sibling Claude-arm tests pin; the trailing parenthetical names the
-			// provider that was actually requested so an agy caller is not told
-			// about Claude metadata.
-			return fmt.Errorf(
-				"filter %q is only supported for provider=\"codex\" or provider=\"all\" (%s sessions don't carry this metadata); "+
-					"pass provider explicitly or drop the filter", argName, providerName)
-		}
-	}
-	return nil
-}
+// rejectUnsupportedFilters (see filter.go) fails closed when the caller passes
+// a filter the requested provider can never satisfy.
 
 // resolveBoundary normalizes the project boundary every provider listing is
 // scoped to: projectPath and an explicit cwd filter both get the same
@@ -382,8 +363,15 @@ func listAgySessions(l sessionListing) ([]conversation.Session, []string) {
 // picks up CodeBuddy sessions recorded for a different workspace; CodeBuddy has
 // no metadata database, so every session fact (including its cwd) is derived
 // from the transcript itself.
+//
+// A provider="codebuddy" request with a real limit, no exact session_id lookup,
+// and a scope that does not need the whole corpus' most-recent session goes
+// through FetchSessionsBounded — the bounded transcript-inventory path — instead
+// of the full ListSessions crawl, mirroring the Codex and agy arms. provider=
+// "all" keeps the unbounded listing because the other providers' results are
+// merged.
 func listCodebuddySessions(l sessionListing) ([]conversation.Session, []string) {
-	p := codebuddyprovider.NewProvider(cb.NewLocator(), l.boundaryCWD)
+	p := codebuddyProviderFactory(cb.NewLocator(), l.boundaryCWD)
 	if !p.IsAvailable(l.ctx) {
 		return nil, []string{"provider codebuddy unavailable"}
 	}
@@ -391,7 +379,8 @@ func listCodebuddySessions(l sessionListing) ([]conversation.Session, []string) 
 		sessions []conversation.Session
 		warnings []string
 	)
-	if l.filter.SessionID != "" {
+	switch {
+	case l.filter.SessionID != "":
 		session, err := p.GetSession(l.ctx, l.filter.SessionID)
 		if err != nil {
 			// A session outside the requested project boundary is reported
@@ -406,7 +395,15 @@ func listCodebuddySessions(l sessionListing) ([]conversation.Session, []string) 
 			return nil, []string{fmt.Sprintf("provider codebuddy: session %s has no recorded cwd; excluded from project-scoped lookup", l.filter.SessionID)}
 		}
 		sessions = []conversation.Session{session}
-	} else {
+	case l.providerName == "codebuddy" && l.limit > 0 && l.scope != "session":
+		bounded, err := p.FetchSessionsBounded(l.ctx, l.providerFilter, l.limit)
+		if err != nil {
+			return nil, []string{fmt.Sprintf("provider codebuddy: %v", err)}
+		}
+		sessions = bounded
+		warnings = append(warnings, p.Warnings()...)
+		sessions, warnings = excludeCodebuddyUnknownCWD(sessions, warnings, l.boundaryCWD)
+	default:
 		listed, err := p.ListSessions(l.ctx)
 		if err != nil {
 			return nil, []string{fmt.Sprintf("provider codebuddy: %v", err)}
@@ -417,27 +414,40 @@ func listCodebuddySessions(l sessionListing) ([]conversation.Session, []string) 
 		// excluded from the listing is always named rather than silently
 		// missing from the results.
 		warnings = append(warnings, p.Warnings()...)
-		// The CodeBuddy store is host-global, so a transcript with no recorded
-		// cwd cannot be attributed to the requested project. Excluding it
-		// silently would look like "the project has no such session"; name it
-		// instead, then drop it from the project-scoped result.
-		if l.boundaryCWD != "" {
-			kept := make([]conversation.Session, 0, len(sessions))
-			for _, session := range sessions {
-				if session.CWD == "" {
-					warnings = append(warnings, fmt.Sprintf("provider codebuddy: session %s has no recorded cwd; excluded from project-scoped listing", session.ID))
-					continue
-				}
-				kept = append(kept, session)
-			}
-			sessions = kept
-		}
+		sessions, warnings = excludeCodebuddyUnknownCWD(sessions, warnings, l.boundaryCWD)
 	}
 	cbFilter := l.providerFilter
 	cbFilter.SessionID = "" // already resolved via GetSession above
+	// The provider enforces the project boundary with the shared physical-path
+	// predicate (path.WithinProject). Re-applying the byte-exact CWD comparison
+	// here would drop a session whose recorded cwd is a symlinked spelling of
+	// the project, so the already-enforced dimension is cleared.
+	if l.boundaryCWD != "" {
+		cbFilter.CWD = ""
+	}
 	sessions = conversation.ApplyFilter(sessions, cbFilter)
 	sessions = reduceForScope(sessions, l.scope, l.scopeBoundary, conversation.ProviderCodebuddy)
 	return sessions, warnings
+}
+
+// excludeCodebuddyUnknownCWD drops sessions the host-global CodeBuddy store
+// could not attribute to the requested project (a transcript that never
+// recorded a cwd). A project-scoped listing must not guess, but silently
+// omitting the session would look like "the project has no such session", so
+// each one is named in the warnings.
+func excludeCodebuddyUnknownCWD(sessions []conversation.Session, warnings []string, boundaryCWD string) ([]conversation.Session, []string) {
+	if boundaryCWD == "" {
+		return sessions, warnings
+	}
+	kept := make([]conversation.Session, 0, len(sessions))
+	for _, session := range sessions {
+		if session.CWD == "" {
+			warnings = append(warnings, fmt.Sprintf("provider codebuddy: session %s has no recorded cwd; excluded from project-scoped listing", session.ID))
+			continue
+		}
+		kept = append(kept, session)
+	}
+	return kept, warnings
 }
 
 // listClaudeSessions lists Claude sessions for one provider arm of

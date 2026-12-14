@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-006
 title: "codebuddy: status/archived 过滤、有界分页、共享项目边界与 FTS 指纹"
-status: ready
+status: done
 labels:
   - codebuddy
   - provider

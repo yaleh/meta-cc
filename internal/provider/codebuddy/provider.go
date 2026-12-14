@@ -37,7 +37,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -85,51 +84,14 @@ func (p *Provider) IsAvailable(context.Context) bool {
 
 func (p *Provider) ListSessions(ctx context.Context) ([]conversation.Session, error) {
 	_ = ctx
-	if p.locator == nil || p.locator.Root() == "" {
-		return nil, fmt.Errorf("codebuddy locator has no root: set %s or ensure $HOME is available", cb.CodebuddyRootEnv)
-	}
-
-	dirs, err := p.locator.ListProjectDirs()
+	files, err := p.transcriptFiles()
 	if err != nil {
 		return nil, err
 	}
 
 	var sessions []conversation.Session
-	for _, dir := range dirs {
-		entries, readErr := os.ReadDir(dir)
-		if readErr != nil {
-			// An unreadable project directory is a diagnostic, not a reason to
-			// hide every other project: record it and continue.
-			p.Record(fmt.Sprintf("codebuddy project directory %s: %v", dir, readErr))
-			continue
-		}
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jsonl") {
-				continue
-			}
-			id := strings.TrimSuffix(entry.Name(), ".jsonl")
-			if err := p.locator.ValidateSessionID(id); err != nil {
-				p.Record(fmt.Sprintf("codebuddy transcript %s: %v", entry.Name(), err))
-				continue
-			}
-			data, parseErr := parseTranscript(filepath.Join(dir, entry.Name()))
-			if parseErr != nil {
-				p.Record(parseErr.Error())
-				continue
-			}
-			if !projpath.WithinProject(data.cwd, p.workingDir) {
-				continue
-			}
-			session := conversation.Session{
-				ID:         id,
-				Provider:   conversation.ProviderCodebuddy,
-				Title:      data.title,
-				CWD:        data.cwd,
-				Model:      data.model,
-				CreatedAt:  data.createdAt,
-				UpdatedAt:  data.updatedAt,
-				TokenUsage: data.tokenUsage,
-			}
+	for _, file := range files {
+		if session, ok := p.sessionFromFile(file); ok {
 			sessions = append(sessions, session)
 		}
 	}
@@ -147,16 +109,7 @@ func (p *Provider) GetSession(ctx context.Context, sessionID string) (conversati
 	if err != nil {
 		return conversation.Session{}, err
 	}
-	session := conversation.Session{
-		ID:         sessionID,
-		Provider:   conversation.ProviderCodebuddy,
-		Title:      data.title,
-		CWD:        data.cwd,
-		Model:      data.model,
-		CreatedAt:  data.createdAt,
-		UpdatedAt:  data.updatedAt,
-		TokenUsage: data.tokenUsage,
-	}
+	session := sessionFromData(sessionID, transcript, data)
 	if !projpath.WithinProject(session.CWD, p.workingDir) {
 		return conversation.Session{}, fmt.Errorf("%w: %q is outside project %s", ErrSessionNotFound, sessionID, p.workingDir)
 	}
