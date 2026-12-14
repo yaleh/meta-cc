@@ -31,7 +31,7 @@ status/archived 过滤要么实现、要么给出按 provider 能力矩阵的准
 - [ ] 边界为精确物理路径匹配；FTS 失效由 transcript size/mtime 驱动。
 
 ## Definition of Done
-- [ ] 四个共享能力在 codebuddy 上具备，并修复 agy 同类缺陷（共享面）。
+- [ ] 四个共享能力在 codebuddy 上具备，并修复 agy 同类缺陷（共享面），有真实测试证据。
 
 ## Touches
 - internal/provider/codebuddy/provider.go
@@ -39,3 +39,4 @@ status/archived 过滤要么实现、要么给出按 provider 能力矩阵的准
 - internal/mcp/executor/querysessions/sessions.go
 - internal/locator/path/physicalpath.go
 - internal/ftsindex/source_meta.go
+- tasks/CODEBUDDY-006.md
