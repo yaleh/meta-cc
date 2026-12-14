@@ -30,10 +30,11 @@ extra:
 - [ ] 真实数据已脱敏；未知项没有被填成猜测值。
 
 ## Definition of Done
-- [ ] 后续实现任务可完全脱离真实 CodeBuddy 数据完成开发与回归。
+- [ ] 后续 locator/provider 实现任务仅依赖 `tests/fixtures/codebuddy/` 的脱敏 fixture 与 `docs/reference/codebuddy-history-model.md`，即可完成开发与回归，无需再读取任何真实 CodeBuddy 会话数据。
 
 ## Touches
-- docs/reference/codebuddy-history-model.md
-- tests/fixtures/codebuddy/README.md
-- tests/fixtures/codebuddy/conversation-schema.json
-- tests/fixtures/codebuddy/session-basic.jsonl
+- docs/reference/codebuddy-history-model.md (new)
+- tests/fixtures/codebuddy/README.md (new)
+- tests/fixtures/codebuddy/conversation-schema.json (new)
+- tests/fixtures/codebuddy/session-basic.jsonl (new)
+- tasks/CODEBUDDY-001.md
