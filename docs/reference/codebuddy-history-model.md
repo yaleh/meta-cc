@@ -70,11 +70,17 @@ The directory name under `projects/` encodes the session's working directory:
 
 Example: `/work/example-project` → `work-example-project`, and `/tmp` → `tmp`.
 
-`internal/locator/path.PathToHash` performs steps 1–3 but **keeps the leading
-`-`** (Claude Code's spelling is `-work-example-project`). CodeBuddy's
-spelling is therefore `strings.TrimPrefix(PathToHash(cwd), "-")`, not
-`PathToHash(cwd)` directly. The locator must apply that trim; hashing the
+`internal/locator/path.PathToHash` performs the separator/colon replacement but
+**keeps the leading `-`** (Claude Code's spelling is `-work-example-project`).
+CodeBuddy's spelling is therefore `strings.TrimPrefix(PathToHash(cwd), "-")`,
+not `PathToHash(cwd)` directly. The locator must apply that trim; hashing the
 untrimmed value silently misses every session.
+
+One caveat: `PathToHash` also resolves symlinks (`filepath.EvalSymlinks`) before
+hashing, while CodeBuddy's directory name is derived from the cwd it recorded.
+Apply the separator/colon rule to the recorded cwd (or verify the resolved
+spelling still matches) rather than assuming the two calls are byte-identical on
+a symlinked path.
 
 Session IDs are UUID-shaped (`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`,
 36 chars). As with the other providers, validate the id lexically (reject path
