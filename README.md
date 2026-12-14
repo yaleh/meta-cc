@@ -4,9 +4,9 @@
 [![License](https://img.shields.io/github/license/yaleh/meta-cc)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/yaleh/meta-cc)](https://github.com/yaleh/meta-cc/releases)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/yaleh/meta-cc)](go.mod)
-[![Host Support](https://img.shields.io/badge/Hosts-Claude_Code%20%2B%20Codex%20%2B%20agy-blue)](https://github.com/yaleh/meta-cc)
+[![Host Support](https://img.shields.io/badge/Hosts-Claude_Code%20%2B%20Codex%20%2B%20agy%20%2B%20CodeBuddy-blue)](https://github.com/yaleh/meta-cc)
 
-**Meta-cognition tool for Claude Code, Codex, and Google Antigravity (agy)** - Analyze session history, detect patterns, optimize workflows. 18 MCP tools.
+**Meta-cognition tool for Claude Code, Codex, Google Antigravity (agy), and CodeBuddy** - Analyze session history, detect patterns, optimize workflows. 18 MCP tools.
 
 > **Note**: Skills and agents from previous versions have been moved to [yaleh/baime](https://github.com/yaleh/baime). meta-cc 3.0.0 focuses exclusively on session history analysis via MCP tools.
 
@@ -14,17 +14,17 @@
 
 ## What is meta-cc?
 
-meta-cc helps you understand and improve your Claude Code, Codex, and Google
-Antigravity (`agy`) workflows through:
+meta-cc helps you understand and improve your Claude Code, Codex, Google
+Antigravity (`agy`), and CodeBuddy workflows through:
 
-- **Autonomous analysis** - Claude Code, Codex, or agy can query session data via MCP tools
+- **Autonomous analysis** - Claude Code, Codex, agy, or CodeBuddy can query session data via MCP tools
 - **18 MCP tools** - Error analysis, quality scanning, work patterns, timelines, bug detection, edit sequence analysis, and more
-- **Prompt library** - Save, search, and reuse optimized prompts with Claude Code slash commands or Codex/agy skills
+- **Prompt library** - Save, search, and reuse optimized prompts with Claude Code slash commands or Codex/agy/CodeBuddy skills
 
 **Native host integrations** - Claude Code marketplace/archive support, Codex
-plugin and skills packaging, and agy MCP configuration plus a native agy plugin
+plugin and skills packaging, agy MCP configuration plus a native agy plugin
 (MCP server and the three prompt-library skills; agy plugins have no slash
-commands).
+commands), and CodeBuddy MCP registration with a pinned `META_CC_HOST=codebuddy`.
 
 ---
 
@@ -126,7 +126,7 @@ prompt-library skills — agy plugins have no slash commands). The installer
 merges atomically and preserves unrelated servers and unknown keys; uninstall
 removes only the managed entry. Full options, the session-support boundary, and
 the end-to-end acceptance command are in
-[Installing meta-cc for Google Antigravity (agy)](docs/guides/installation.md).
+[Installing meta-cc for agy and CodeBuddy](docs/guides/installation.md).
 
 ### Method 5: CodeBuddy
 
@@ -161,9 +161,18 @@ published contract for registering a locally built plugin, so meta-cc ships no
 `plugin-src/.codebuddy-mcp.json` is the plugin-relative registration template
 for when that mechanism is confirmed.
 
+The single reproducible acceptance entry point for the whole CodeBuddy
+capability (MCP registration, provider listing/reading, token/model metadata,
+project boundary, installer/uninstaller, release consistency) is:
+
+```bash
+bash scripts/codebuddy-support-acceptance.sh          # offline arm
+META_CC_CODEBUDDY_LIVE_TEST=1 bash scripts/codebuddy-support-acceptance.sh --cwd "$PWD"
+```
+
 ### Verify Installation
 
-In Claude Code, Codex, or agy, ask naturally:
+In Claude Code, Codex, agy, or CodeBuddy, ask naturally:
 
 ```
 "Show me all Bash errors in this project"
@@ -226,8 +235,8 @@ get_session_metadata({})    // JSONL schema, file info, and query templates
 ```
 
 **Key Features**:
-- **Claude Code + Codex + agy support**: Reads Claude transcripts from `~/.claude/projects/`, Codex conversations from the highest-compatible `state_N.sqlite` under the canonical Codex root (`META_CC_CODEX_ROOT` → `CODEX_HOME` → `~/.codex`) plus rollout JSONL files, and agy transcripts/summaries from `~/.gemini/antigravity-cli/` (`META_CC_AGY_ROOT` overrides the root)
-- **Provider-aware normalization**: Use `provider: "claude" | "codex" | "agy" | "all"` on query and analysis tools; omitted `provider` resolves to the host that launched the MCP server (`claude` for standalone installs, `agy` when the packaged agy manifest injects `META_CC_HOST=agy`). Codex `response_item`, `event_msg`, function/custom tool calls, tool outputs, and token counts are normalized through the same MCP surface; agy `USER_INPUT` / `PLANNER_RESPONSE` / `GENERIC` / `ERROR_MESSAGE` transcript steps are normalized into the same messages, tool calls, and tool results
+- **Claude Code + Codex + agy + CodeBuddy support**: Reads Claude transcripts from `~/.claude/projects/`, Codex conversations from the highest-compatible `state_N.sqlite` under the canonical Codex root (`META_CC_CODEX_ROOT` → `CODEX_HOME` → `~/.codex`) plus rollout JSONL files, agy transcripts/summaries from `~/.gemini/antigravity-cli/` (`META_CC_AGY_ROOT` overrides the root), and CodeBuddy transcripts from `~/.codebuddy/projects/` (`META_CC_CODEBUDDY_ROOT` overrides the root)
+- **Provider-aware normalization**: Use `provider: "claude" | "codex" | "agy" | "codebuddy" | "all"` on query and analysis tools; omitted `provider` resolves to the host that launched the MCP server (`claude` for standalone installs, `agy` when the packaged agy manifest injects `META_CC_HOST=agy`, `codebuddy` when the CodeBuddy registration injects `META_CC_HOST=codebuddy`). Codex `response_item`, `event_msg`, function/custom tool calls, tool outputs, and token counts are normalized through the same MCP surface; agy `USER_INPUT` / `PLANNER_RESPONSE` / `GENERIC` / `ERROR_MESSAGE` transcript steps are normalized into the same messages, tool calls, and tool results; CodeBuddy `message` / `reasoning` / `function_call` / `function_call_result` records are normalized the same way, with `providerData` token usage deduped per model step
 - **Hybrid Output Mode**: Auto-switches between inline (<8KB) and file_ref (≥8KB); can override with `output_mode` parameter
 - **jq Integration**: Native jq filtering for complex queries; warns when a transform produces all-null results
 - **Time Filtering**: `since`/`until` (RFC3339) on all `query_session_content` roles, all `query_session_signals` types, and `get_timeline`; `query_sessions` filters with `created_since`/`created_until`
@@ -260,7 +269,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 ### Getting Started
 
 - **[Installation Guide](docs/tutorials/installation.md)** - Detailed setup for all platforms
-- **[Installing for Google Antigravity (agy)](docs/guides/installation.md)** - agy MCP scopes, verification, upgrades, uninstall
+- **[Installing for agy and CodeBuddy](docs/guides/installation.md)** - MCP scopes, verification, upgrades, uninstall
 - **[Quick Start Tutorial](docs/tutorials/examples.md)** - Step-by-step examples
 - **[Troubleshooting](docs/guides/troubleshooting.md)** - Common issues and solutions
 
@@ -302,7 +311,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 ## Key Features
 
 - **18 MCP tools** - Autonomous session data analysis: 1 session discovery + 4 consolidated query + 5 two-stage + 7 analysis + 1 cleanup
-- **Claude Code + Codex + agy transcript analysis** - Shared query/analysis surface over all three host schemas
+- **Claude Code + Codex + agy + CodeBuddy transcript analysis** - Shared query/analysis surface over all four host schemas
 - **3 Prompt Library commands/skills** - Prompt management (`prompt-find`, `prompt-list`, `prompt-show`)
 - **Advanced analytics** - jq-based filtering, aggregation, time series; `since`/`until` time filtering on all query and signal paths + `get_timeline`
 - **Error analysis** - Aggregate tool errors by name and type, with `data_source` provenance field

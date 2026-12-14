@@ -121,6 +121,11 @@ if [ -z "$NON_INTERACTIVE" ]; then
     echo "  - plugin-src/.claude-plugin/marketplace.json: $CURRENT → $NEW_VERSION"
     echo "  - plugin-src/.codex-plugin/plugin.json: $CURRENT → $NEW_VERSION"
     echo "  - plugin-src/.antigravity-plugin/plugin.json: $CURRENT → $NEW_VERSION"
+    if [ -f plugin-src/.codebuddy-plugin/plugin.json ]; then
+        echo "  - plugin-src/.codebuddy-plugin/plugin.json: $CURRENT → $NEW_VERSION"
+    else
+        echo "  - plugin-src/.codebuddy-plugin/plugin.json: not shipped (CodeBuddy registration is MCP-only)"
+    fi
     echo "  - internal/version/release.json: $CURRENT → $NEW_VERSION (embedded MCP server version)"
     echo ""
     echo "Press Enter to continue, or Ctrl+C to abort..."
@@ -162,6 +167,22 @@ jq --arg ver "$NEW_VERSION" '.version = $ver' plugin-src/.antigravity-plugin/plu
 mv plugin-src/.antigravity-plugin/plugin.json.tmp plugin-src/.antigravity-plugin/plugin.json
 echo "✓ plugin-src/.antigravity-plugin/plugin.json updated to $NEW_VERSION"
 
+# Update plugin-src/.codebuddy-plugin/plugin.json when it ships.
+# CodeBuddy has no published contract for locally built plugins, so meta-cc
+# currently registers only the MCP row (plugin-src/.codebuddy-mcp.json, which
+# carries no version). If a CodeBuddy plugin manifest is ever added, the
+# launcher resolves the release asset from it and it becomes a version surface
+# exactly like the agy manifest — so it is bumped here in the same step.
+CODEBUDDY_PLUGIN="plugin-src/.codebuddy-plugin/plugin.json"
+if [ -f "$CODEBUDDY_PLUGIN" ]; then
+    echo "Updating $CODEBUDDY_PLUGIN..."
+    jq --arg ver "$NEW_VERSION" '.version = $ver' "$CODEBUDDY_PLUGIN" > "$CODEBUDDY_PLUGIN.tmp"
+    mv "$CODEBUDDY_PLUGIN.tmp" "$CODEBUDDY_PLUGIN"
+    echo "✓ $CODEBUDDY_PLUGIN updated to $NEW_VERSION"
+else
+    echo "Note: $CODEBUDDY_PLUGIN is not shipped (CodeBuddy registration is MCP-only); nothing to bump."
+fi
+
 # Update internal/version/release.json — the embedded MCP server version
 # (see internal/version/version.go and internal/release for the offline
 # consistency checks that keep this in sync with every manifest above).
@@ -171,11 +192,38 @@ mv internal/version/release.json.tmp internal/version/release.json
 echo "✓ internal/version/release.json updated to $NEW_VERSION"
 echo ""
 
+# Fail closed if any shipped version surface still disagrees with NEW_VERSION.
+# This is what caught the agy manifest omission after the fact; a new host
+# surface must be added here (and to pre-release-check.sh) in the same change.
+SURFACES=(
+    "plugin-src/.claude-plugin/plugin.json:.version"
+    ".claude-plugin/marketplace.json:.plugins[0].version"
+    "plugin-src/.claude-plugin/marketplace.json:.plugins[0].version"
+    "plugin-src/.codex-plugin/plugin.json:.version"
+    "plugin-src/.antigravity-plugin/plugin.json:.version"
+    "$CODEBUDDY_PLUGIN:.version"
+    "internal/version/release.json:.version"
+)
+for surface in "${SURFACES[@]}"; do
+    file="${surface%%:*}"
+    filter="${surface#*:}"
+    [ -f "$file" ] || continue
+    got=$(jq -r "$filter" "$file")
+    if [ "$got" != "$NEW_VERSION" ]; then
+        echo "Error: version surface $file ($filter) = '$got', expected '$NEW_VERSION'" >&2
+        exit 1
+    fi
+done
+echo "✓ all shipped version surfaces agree on $NEW_VERSION"
+
 # Commit changes
 # Skipped in --non-interactive mode: release.sh owns the release commit
 if [ -z "$NON_INTERACTIVE" ]; then
     echo "Committing version bump..."
     git add plugin-src/.claude-plugin/plugin.json .claude-plugin/marketplace.json plugin-src/.claude-plugin/marketplace.json plugin-src/.codex-plugin/plugin.json plugin-src/.antigravity-plugin/plugin.json internal/version/release.json
+    if [ -f "$CODEBUDDY_PLUGIN" ]; then
+        git add "$CODEBUDDY_PLUGIN"
+    fi
     git commit -m "chore: bump plugin version to $NEW_VERSION
 
 Updated plugin.json and marketplace.json version.

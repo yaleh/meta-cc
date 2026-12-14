@@ -402,6 +402,87 @@ fi
 echo ""
 
 # ==================================================================
+# CHECK 9: CodeBuddy Integration Consistency
+# ==================================================================
+
+echo "Check 9: CodeBuddy Integration Consistency"
+echo "-------------------------------------------"
+
+# Check 9.1: packaged CodeBuddy registration pins the host and a real launcher.
+if [ -f "plugin-src/.codebuddy-mcp.json" ] && jq . plugin-src/.codebuddy-mcp.json >/dev/null 2>&1; then
+    CB_TYPE=$(jq -r '.mcpServers["meta-cc"].type' plugin-src/.codebuddy-mcp.json 2>/dev/null || echo "")
+    CB_HOST_ENV=$(jq -r '.mcpServers["meta-cc"].env.META_CC_HOST' plugin-src/.codebuddy-mcp.json 2>/dev/null || echo "")
+    CB_LAUNCHER=$(jq -r '.mcpServers["meta-cc"].args[0]' plugin-src/.codebuddy-mcp.json 2>/dev/null || echo "")
+    if [ "$CB_TYPE" = "stdio" ] && [ "$CB_HOST_ENV" = "codebuddy" ] && [ "$CB_LAUNCHER" = "./scripts/launch-mcp.js" ] && [ -f "plugin-src/scripts/launch-mcp.js" ]; then
+        check_result "CodeBuddy MCP config pins stdio + META_CC_HOST=codebuddy + launcher" "pass"
+    else
+        check_result "CodeBuddy MCP config pins stdio + META_CC_HOST=codebuddy + launcher" "fail" "plugin-src/.codebuddy-mcp.json must register meta-cc as a stdio server with env.META_CC_HOST=codebuddy and ./scripts/launch-mcp.js"
+    fi
+else
+    check_result "CodeBuddy MCP config is valid JSON" "fail" "Missing or invalid: plugin-src/.codebuddy-mcp.json"
+fi
+
+# Check 9.2: a ship-time CodeBuddy plugin manifest, if any, matches the target.
+# No manifest ships today (CodeBuddy has no published local-plugin contract), so
+# the check passes on the documented boundary but fails the moment one appears
+# without being bound to the release version.
+CB_PLUGIN="plugin-src/.codebuddy-plugin/plugin.json"
+if [ -f "$CB_PLUGIN" ]; then
+    CB_PLUGIN_VERSION=$(jq -r '.version' "$CB_PLUGIN" 2>/dev/null || echo "UNKNOWN")
+    if [ "$CB_PLUGIN_VERSION" = "$VERSION_NUM" ]; then
+        check_result "CodeBuddy plugin manifest matches ($VERSION_NUM)" "pass"
+    else
+        check_result "CodeBuddy plugin manifest matches" "fail" "$CB_PLUGIN has '$CB_PLUGIN_VERSION' but target is '$VERSION_NUM'. Run: ./scripts/release/bump-plugin-version.sh --version $VERSION_NUM"
+    fi
+else
+    check_result "CodeBuddy ships no plugin manifest (MCP-only registration boundary)" "pass"
+fi
+
+# Check 9.3: the bump script knows the CodeBuddy version surface.
+if grep -q '\.codebuddy-plugin/plugin\.json' scripts/release/bump-plugin-version.sh 2>/dev/null; then
+    check_result "bump-plugin-version.sh covers the CodeBuddy version surface" "pass"
+else
+    check_result "bump-plugin-version.sh covers the CodeBuddy version surface" "fail" "scripts/release/bump-plugin-version.sh does not mention plugin-src/.codebuddy-plugin/plugin.json"
+fi
+
+# Check 9.4: current-facing docs advertise CodeBuddy support.
+if grep -qi 'codebuddy' README.md 2>/dev/null \
+    && grep -q 'META_CC_HOST=codebuddy' docs/guides/installation.md 2>/dev/null \
+    && grep -q 'provider: "codebuddy"' docs/guides/integration.md 2>/dev/null \
+    && [ -f docs/reference/codebuddy-history-model.md ]; then
+    check_result "CodeBuddy README/installation/integration/history docs are present" "pass"
+else
+    check_result "CodeBuddy README/installation/integration/history docs are present" "fail" "README.md, docs/guides/installation.md, docs/guides/integration.md, and docs/reference/codebuddy-history-model.md must all describe CodeBuddy support"
+fi
+
+# Check 9.5: CodeBuddy release/doc consistency tests (offline).
+if go test ./internal/release/ -run 'Codebuddy' -count=1 >/dev/null 2>&1; then
+    check_result "CodeBuddy release consistency tests (go test ./internal/release/ -run Codebuddy)" "pass"
+else
+    check_result "CodeBuddy release consistency tests" "fail" "Run: go test ./internal/release/ -run Codebuddy -v for details"
+fi
+
+# Check 9.6: installer/verifier tests (offline arm; live is opt-in).
+if bash scripts/install/test-codebuddy-mcp.sh >/dev/null 2>&1; then
+    check_result "CodeBuddy installer/verifier tests (offline)" "pass"
+else
+    check_result "CodeBuddy installer/verifier tests (offline)" "fail" "Run: bash scripts/install/test-codebuddy-mcp.sh for details"
+fi
+
+# Check 9.7: the AC-002 acceptance entry point and its e2e script exist, parse,
+# and are executable. The arms themselves are covered by 9.5/9.6 and the suite.
+CB_ACCEPTANCE="scripts/codebuddy-support-acceptance.sh"
+CB_E2E="tests/integration/codebuddy-e2e.sh"
+if [ -f "$CB_ACCEPTANCE" ] && [ -x "$CB_ACCEPTANCE" ] && bash -n "$CB_ACCEPTANCE" 2>/dev/null \
+    && [ -f "$CB_E2E" ] && [ -x "$CB_E2E" ] && bash -n "$CB_E2E" 2>/dev/null; then
+    check_result "CodeBuddy AC-002 entry points present ($CB_ACCEPTANCE, $CB_E2E)" "pass"
+else
+    check_result "CodeBuddy AC-002 entry points present" "fail" "Missing, non-executable, or unparsable: $CB_ACCEPTANCE / $CB_E2E (AC-002 runs them)"
+fi
+
+echo ""
+
+# ==================================================================
 # RESULTS SUMMARY
 # ==================================================================
 

@@ -368,6 +368,7 @@ type agyPluginManifest struct {
 // agyMCPRow is one entry of plugin-src/mcp_config.json, the file agy loads when
 // the plugin scope is installed.
 type agyMCPRow struct {
+	Type    string            `json:"type"`
 	Command string            `json:"command"`
 	Args    []string          `json:"args"`
 	Env     map[string]string `json:"env"`
@@ -478,6 +479,156 @@ func TestAgySupportClaimsMatchProviderRegistry(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(root, "tests/integration/agy-e2e.sh")); err != nil {
 		t.Errorf("the acceptance script referenced by the docs is missing: tests/integration/agy-e2e.sh: %v", err)
+	}
+}
+
+// TestCodebuddyMCPConfigRegistersManagedHost binds the packaged CodeBuddy
+// registration (plugin-src/.codebuddy-mcp.json) to what the installer, the
+// e2e script and the docs claim: a stdio server named meta-cc that runs node
+// with the plugin-relative launcher and pins META_CC_HOST=codebuddy. Without
+// the marker an omitted provider silently falls back to claude, and without
+// the launcher the row points at a binary CodeBuddy cannot start.
+func TestCodebuddyMCPConfigRegistersManagedHost(t *testing.T) {
+	root := testutil.RepoRoot(t)
+
+	var cfg agyMCPConfig
+	readJSON(t, filepath.Join(root, "plugin-src/.codebuddy-mcp.json"), &cfg)
+	row, ok := cfg.MCPServers["meta-cc"]
+	if !ok {
+		t.Fatalf("plugin-src/.codebuddy-mcp.json has no %q MCP row (rows: %v)", "meta-cc", mapKeys(cfg.MCPServers))
+	}
+	if row.Type != "stdio" {
+		t.Errorf("CodeBuddy MCP row type = %q, want %q (CodeBuddy's documented registration form)", row.Type, "stdio")
+	}
+	if row.Command != "node" {
+		t.Errorf("CodeBuddy MCP row command = %q, want %q", row.Command, "node")
+	}
+	if got := row.Env["META_CC_HOST"]; got != "codebuddy" {
+		t.Errorf("CodeBuddy MCP row env META_CC_HOST = %q, want %q (the omitted-provider default depends on it)", got, "codebuddy")
+	}
+	if len(row.Args) == 0 {
+		t.Fatal("CodeBuddy MCP row has no args; expected the plugin-relative launcher path")
+	}
+	if row.Args[0] != "./scripts/launch-mcp.js" {
+		t.Errorf("CodeBuddy MCP row launcher = %q, want the plugin-relative %q", row.Args[0], "./scripts/launch-mcp.js")
+	}
+	launcher := filepath.Join(root, "plugin-src", filepath.FromSlash(strings.TrimPrefix(row.Args[0], "./")))
+	if _, err := os.Stat(launcher); err != nil {
+		t.Errorf("CodeBuddy MCP row points at a missing launcher %s: %v", launcher, err)
+	}
+}
+
+// TestCodebuddySupportClaimsMatchProviderRegistry binds the current-facing
+// CodeBuddy docs and acceptance entry points to the code: codebuddy must be a
+// registered provider and a valid META_CC_HOST, the docs must advertise the
+// provider (with its root override and privacy boundary), and the scripts the
+// docs name must exist and be executable. A drift here would make AC-002
+// point at a file that no longer runs.
+func TestCodebuddySupportClaimsMatchProviderRegistry(t *testing.T) {
+	root := testutil.RepoRoot(t)
+
+	if !containsString(selection.Names(), string(config.HostCodebuddy)) {
+		t.Fatalf("provider selection names = %v, want them to include codebuddy", selection.Names())
+	}
+	if !config.IsValidHost(string(config.HostCodebuddy)) {
+		t.Fatalf("config.IsValidHost(%q) = false; META_CC_HOST=codebuddy must be accepted", config.HostCodebuddy)
+	}
+
+	readDoc := func(rel string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatalf("reading %s: %v", rel, err)
+		}
+		return string(data)
+	}
+
+	readme := readDoc("README.md")
+	if !strings.Contains(readme, "CodeBuddy") {
+		t.Error("README.md no longer mentions CodeBuddy; the host-support list drifted from the provider registry")
+	}
+
+	integration := readDoc("docs/guides/integration.md")
+	for _, want := range []string{`provider: "codebuddy"`, "is a session provider", "CodeBuddy Integration Contract", "META_CC_CODEBUDDY_ROOT", "Data privacy requirements"} {
+		if !strings.Contains(integration, want) {
+			t.Errorf("docs/guides/integration.md does not document %q; the CodeBuddy support claim drifted from the code", want)
+		}
+	}
+
+	installation := readDoc("docs/guides/installation.md")
+	for _, want := range []string{"META_CC_HOST=codebuddy", "tests/integration/codebuddy-e2e.sh", "codebuddy-support-acceptance.sh", "## Data privacy"} {
+		if !strings.Contains(installation, want) {
+			t.Errorf("docs/guides/installation.md does not document %q", want)
+		}
+	}
+
+	history := readDoc("docs/reference/codebuddy-history-model.md")
+	for _, want := range []string{"META_CC_CODEBUDDY_ROOT", "No metadata database", "unknowns"} {
+		if !strings.Contains(history, want) {
+			t.Errorf("docs/reference/codebuddy-history-model.md does not document %q", want)
+		}
+	}
+
+	for _, rel := range []string{
+		"tests/integration/codebuddy-e2e.sh",
+		"scripts/codebuddy-support-acceptance.sh",
+		"scripts/install/install-codebuddy-mcp.sh",
+		"scripts/install/uninstall-codebuddy-mcp.sh",
+		"scripts/install/test-codebuddy-mcp.sh",
+	} {
+		info, err := os.Stat(filepath.Join(root, rel))
+		if err != nil {
+			t.Errorf("the CodeBuddy integration references a missing script %s: %v", rel, err)
+			continue
+		}
+		if info.Mode()&0o111 == 0 {
+			t.Errorf("%s is not executable; the acceptance chain invokes it directly", rel)
+		}
+	}
+}
+
+// TestCodebuddyVersionSurfaceIsCovered keeps the CodeBuddy version surface in
+// the release tooling even though no CodeBuddy plugin manifest ships today
+// (CodeBuddy has no published local-plugin contract). The agy manifest was
+// missing from the bump script until v3.10.0, which made the release gate
+// unpassable; this test fails if a CodeBuddy manifest appears without being
+// bound to the canonical version, or if the release tooling forgets the
+// surface.
+func TestCodebuddyVersionSurfaceIsCovered(t *testing.T) {
+	root := testutil.RepoRoot(t)
+	want := version.Version
+
+	manifestRel := "plugin-src/.codebuddy-plugin/plugin.json"
+	manifestPath := filepath.Join(root, filepath.FromSlash(manifestRel))
+	if _, err := os.Stat(manifestPath); err == nil {
+		var manifest pluginFile
+		readJSON(t, manifestPath, &manifest)
+		if manifest.Version != want {
+			t.Errorf(
+				"version drift: %s = %q, but internal/version/release.json = %q.\n"+
+					"Fix: teach scripts/release/bump-plugin-version.sh about this manifest and resync it.",
+				manifestRel, manifest.Version, want,
+			)
+		}
+	} else if !os.IsNotExist(err) {
+		t.Fatalf("stat %s: %v", manifestRel, err)
+	}
+
+	bump, err := os.ReadFile(filepath.Join(root, "scripts/release/bump-plugin-version.sh"))
+	if err != nil {
+		t.Fatalf("reading bump-plugin-version.sh: %v", err)
+	}
+	if !strings.Contains(string(bump), ".codebuddy-plugin/plugin.json") {
+		t.Error("scripts/release/bump-plugin-version.sh no longer covers plugin-src/.codebuddy-plugin/plugin.json; " +
+			"if a CodeBuddy plugin manifest ships, a release would leave it at the old version")
+	}
+
+	pre, err := os.ReadFile(filepath.Join(root, "scripts/release/pre-release-check.sh"))
+	if err != nil {
+		t.Fatalf("reading pre-release-check.sh: %v", err)
+	}
+	if !strings.Contains(strings.ToLower(string(pre)), "codebuddy") {
+		t.Error("scripts/release/pre-release-check.sh has no CodeBuddy integration check")
 	}
 }
 

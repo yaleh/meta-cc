@@ -1,6 +1,6 @@
-# Meta-CC Claude Code and Codex Integration Guide
+# Meta-CC Claude Code, Codex, agy, and CodeBuddy Integration Guide
 
-This guide explains which meta-cc integration to use in Claude Code or Codex.
+This guide explains which meta-cc integration to use in Claude Code, Codex, Google Antigravity (`agy`), or CodeBuddy.
 
 ## Integration Surface
 
@@ -19,10 +19,11 @@ The MCP server is the primary integration. It exposes 18 tools for querying and 
 | `claude` | `~/.claude/projects/<project-hash>/*.jsonl` | Host default under Claude Code and for standalone installs. |
 | `codex` | Highest-compatible `state_N.sqlite` under the canonical Codex root (`META_CC_CODEX_ROOT` → `CODEX_HOME` → `~/.codex`) plus rollout JSONL files referenced by `threads.rollout_path`; rollout-only fallback when no compatible database exists | Host default under Codex. `~/.codex/history.jsonl` is intentionally not used. See [Discovery roots](../reference/codex-history-model.md#discovery-roots-and-database-compatibility-dir-069). |
 | `agy` | `~/.gemini/antigravity-cli/` (`META_CC_AGY_ROOT` overrides the root): `conversation_summaries.db`, `conversations/<id>.db`, and `brain/<id>/.system_generated/logs/transcript*.jsonl` | Host default under agy when `META_CC_HOST=agy` is injected. See [agy History Model](../reference/agy-history-model.md). |
-| `all` | All three providers | Results include a provider tag where applicable. |
+| `codebuddy` | `~/.codebuddy/projects/<encoded-cwd>/<sessionId>.jsonl` (`META_CC_CODEBUDDY_ROOT` overrides the root) | Host default under CodeBuddy when `META_CC_HOST=codebuddy` is injected. No metadata database: listing and metadata are derived from each transcript. See [CodeBuddy History Model](../reference/codebuddy-history-model.md). |
+| `all` | All four providers | Results include a provider tag where applicable. |
 
 An omitted `provider` argument resolves to the host that launched the MCP
-server (the packaged manifests inject `META_CC_HOST=claude`/`codex`/`agy`;
+server (the packaged manifests inject `META_CC_HOST=claude`/`codex`/`agy`/`codebuddy`;
 standalone defaults to `claude` — see the
 [MCP guide](mcp.md#default-provider-for-manualstandalone-installs-meta_cc_host)).
 Explicit `provider` values always override this default.
@@ -34,7 +35,17 @@ alongside Claude and Codex. The provider, locator, and parser are documented in
 [agy History Model](../reference/agy-history-model.md); the measured MCP and
 session-data contract is in
 [Google Antigravity (agy) Integration Contract](#google-antigravity-agy-integration-contract).
-Installation is covered by [Installing meta-cc for Google Antigravity (agy)](installation.md).
+Installation is covered by [Installing meta-cc for agy and CodeBuddy](installation.md).
+
+CodeBuddy **is a session provider** as well as an MCP client: `provider:
+"codebuddy"` is accepted, an omitted provider resolves to `codebuddy` when the
+server runs with `META_CC_HOST=codebuddy`, and `provider: "all"` includes
+CodeBuddy alongside Claude, Codex, and agy. Its transcript-only store, tool
+pairing, token/model surfaces, and explicit unknowns are documented in
+[CodeBuddy History Model](../reference/codebuddy-history-model.md); the
+registration and acceptance contract is in
+[CodeBuddy Integration Contract](#codebuddy-integration-contract). Installation
+is covered by [Installing meta-cc for agy and CodeBuddy](installation.md#installing-for-codebuddy).
 
 Use `working_dir` to query a project path different from the current process working directory.
 
@@ -311,7 +322,7 @@ The `cwd` in the `threads` table (or in rollout `session_meta`) must match the p
 
 ## Project Boundary and Worktree Attribution
 
-All three session providers (`claude`, `codex`, `agy`) decide "does this
+All four session providers (`claude`, `codex`, `agy`, `codebuddy`) decide "does this
 session belong to the project?" with one shared predicate,
 `internal/locator/path.WithinProject`:
 
@@ -337,6 +348,7 @@ Per provider under the opt-in:
 | `claude` | `path.ProjectPaths` also enumerates each linked worktree root (a directory under `*-worktrees` with a `.git` entry), so its CWD-keyed transcript corpus is included; `GetSession` resolves ids from the same list. |
 | `agy` | the summaries' workspace URI is compared with `WithinProject`, so a worktree CWD (including descendants) passes. |
 | `codex` | an exact-CWD SQL pushdown cannot express "descendant of", so `query_sessions` clears the pushdown and applies `WithinProject` after listing; the rollout fallback uses the same predicate. Expect the unbounded listing path under the opt-in. |
+| `codebuddy` | the transcript's recorded `cwd` is compared with `WithinProject`; a worktree CWD (including descendants) passes. The project-directory encoding is only used to locate files, never as a string prefix boundary. |
 
 Notes:
 
@@ -732,6 +744,118 @@ agy mcp list
 agy --output-format stream-json -p="Reply with: ok"   # init/step_update/result + server spawn
 agy mcp remove probe
 ```
+
+## CodeBuddy Integration Contract
+
+> MCP registration and CodeBuddy session history are separate capabilities, and
+> both are implemented: `provider: "codebuddy"` is accepted, an omitted provider
+> resolves to `codebuddy` when the host marker is present, and `provider: "all"`
+> includes it. The single reproducible acceptance entry point is
+> `bash scripts/codebuddy-support-acceptance.sh`; the e2e script it runs is
+> `tests/integration/codebuddy-e2e.sh` (see [Installation](installation.md#installing-for-codebuddy)).
+
+Every registration and store fact below was measured on CodeBuddy `2.191.1`
+(Linux x64) and is recorded with its evidence in
+[CodeBuddy History Model](../reference/codebuddy-history-model.md) and
+`tests/fixtures/codebuddy/conversation-schema.json`. Unknowns are listed as
+unknown; nothing below is inferred from another host's schema.
+
+### MCP registration
+
+CodeBuddy reads stdio servers from `$HOME/.codebuddy/.mcp.json` under
+`mcpServers`. meta-cc installs exactly one managed row through
+`scripts/install/install-codebuddy-mcp.sh`:
+
+```json
+{
+  "mcpServers": {
+    "meta-cc": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["<absolute launcher>"],
+      "env": { "META_CC_HOST": "codebuddy" }
+    }
+  }
+}
+```
+
+The host has no known environment variable that identifies itself, so
+`META_CC_HOST=codebuddy` must be pinned in the registration row — without it an
+omitted `provider` falls back to the standalone `claude` default. The packaged
+template is `plugin-src/.codebuddy-mcp.json`; the launcher is
+`plugin-src/scripts/launch-mcp.js`. CodeBuddy plugin packaging
+(`~/.codebuddy/plugins/`, `known_marketplaces.json`, `.codebuddy-plugin/`) has
+no published contract for locally built plugins, so meta-cc ships no
+`.codebuddy-plugin/` manifest and the installer intentionally manages only the
+MCP row (there is no `--scope workspace`/`plugin`; use `--config PATH` to target
+another file). Launcher and server diagnostics are written to **stderr**; a
+strict stdio client discards a server that writes a non-JSON line to stdout.
+
+### Session data and provider behaviour
+
+| Surface | Behaviour |
+|---|---|
+| Store | `~/.codebuddy/projects/<encoded-cwd>/<sessionId>.jsonl`; `META_CC_CODEBUDDY_ROOT` relocates the root (a meta-cc convention, not a CodeBuddy feature). |
+| Metadata | No summaries database. Listing derives id/CWD/title/model/token totals from the transcript; `created_at`/`updated_at` come from the first/last timestamped records. |
+| Tool calls | `function_call` and `function_call_result` are paired by `callId`; an unmatched call, orphan result, or name mismatch is preserved and surfaced as a warning rather than dropped. |
+| Tokens/model | `providerData.rawUsage` / `message.usage` (and `function_call.message.usage`) are normalized into the shared `message.usage` shape (`prompt_tokens`→`input_tokens`, `completion_tokens`→`output_tokens`, cached→`cache_tokens`, reasoning→`reasoning_output_tokens`), deduped per model step (`providerData.messageId`). `query_session_signals(type="tokens")` therefore works without a CodeBuddy-specific filter. |
+| Unknown records | A record type the contract does not model is preserved as `ItemKindUnknown` (capped payload), never dropped. Malformed JSON / non-integer timestamps / non-numeric usage fail closed with the transcript path and line number. |
+| Project boundary | Exact physical path (`path.WithinProject`); sibling/worktree directories are separate projects unless `META_CC_PROJECT_WORKTREE_ATTRIBUTION=1` opts in. The encoded project directory is a lookup key only, never a prefix match. |
+| Status/archived | No status or archived field was observed in the transcript. The provider reports that capability as unavailable rather than guessing. |
+| Pagination/FTS | The scan is bounded by the shared page/cursor API; `Extensions` records the transcript path so FTS invalidation uses its size/mtime with `UpdatedAt` as the fallback. |
+
+### Data privacy requirements
+
+The CodeBuddy provider reads the local store only; meta-cc never uploads session
+content. The acceptance script's default arm reads **synthetic fixture bytes**
+from an isolated `$HOME` and never opens a real session. The opt-in live arm
+reads the real store read-only and prints only session ids, counts, tool names,
+and the presence of model/token fields — never message bodies. Queries are
+project-scoped by default; treat results with the same sensitivity as the
+transcripts themselves.
+
+### Verification
+
+```bash
+# Offline arm: isolated $HOME + committed fixture, no login or network.
+bash scripts/codebuddy-support-acceptance.sh
+
+# Add the real CodeBuddy host and a real history read.
+META_CC_CODEBUDDY_LIVE_TEST=1 bash scripts/codebuddy-support-acceptance.sh --cwd /path/to/project
+```
+
+The offline arm proves, through the row CodeBuddy actually loads:
+`initialize` + `tools/list` over clean JSON-RPC, omitted provider → `codebuddy`,
+explicit `provider: "codebuddy"`, `provider: "all"` including `codebuddy` and
+excluding another project, a readable session with a linked tool
+call/result pair, token/model metadata, and an uninstall that removes only the
+managed row. The live arm additionally runs
+`scripts/install/test-codebuddy-mcp.sh --live`, where the real CodeBuddy CLI
+spawns the row with `META_CC_HOST=codebuddy` and completes
+`initialize` + `tools/list` + `tools/call`, then reads a real session under
+`--cwd`. Exit codes: `0` pass, `1` usage, `2` a prerequisite is missing, `5` an
+assertion failed.
+
+### Integration checklist (adding-a-coding-agent §1–16)
+
+| Guide section | CodeBuddy state | Evidence |
+|---|---|---|
+| §1 data contract + fixtures | Contract recorded with explicit unknowns; synthetic fixtures only | `docs/reference/codebuddy-history-model.md`, `tests/fixtures/codebuddy/` |
+| §2 provider identity / locator | `ProviderCodebuddy`; root override, lexical ID validation, project-directory encoding | `internal/locator/codebuddy/`, `internal/provider/codebuddy/` |
+| §3 parser / fail-closed diagnostics | Line-numbered errors, unknown records preserved, warnings threaded | `internal/provider/codebuddy/provider_test.go` |
+| §4 tool-call pairing | `callId` pairing; unmatched/orphan warnings | `provider_test.go` (`TestOrphanResultAndNameMismatchWarn`) |
+| §5 MCP integration surface | `query_sessions`, content, signals, discovery, sequences, analysis | `internal/mcp/**/codebuddy_test.go` |
+| §6 selection / host default | Canonical provider set + `META_CC_HOST=codebuddy` | `internal/provider/selection/selection.go`, `internal/config/provider.go` |
+| §7 tool descriptions | Derived from `selection.Names()`, includes codebuddy | `internal/mcp/tools/tools.go`, `tools_test.go` |
+| §8 token/model + metadata | Provider-aware normalization, deduped usage, model/title/cwd | `provider_test.go` (`TestFixtureTurnTokenUsage`, `TestFixtureSessionMetadata`) |
+| §9 signals projection | Shared `tokens`/`tool_stats` path | `internal/mcp/executor/querysessions/codebuddy_test.go` |
+| §10 status/archived | Capability reported unavailable (no field observed) | `internal/provider/records/codebuddy_scope_test.go` |
+| §11 bounded pagination | Shared page/cursor API | `provider_test.go` (`TestListSessionsPagePaginatesDeterministically`) |
+| §12 exact project boundary | Shared `path.WithinProject` | `provider_test.go` (`TestProjectBoundaryExactPhysicalPath`) |
+| §13 FTS fingerprint | Transcript path in `Extensions`, size/mtime, `UpdatedAt` fallback | `provider_test.go` (`TestListSessionsRecordsTranscriptFingerprint`) |
+| §14 packaging / installation | Official MCP row + idempotent install/uninstall, stderr diagnostics | `scripts/install/*codebuddy*`, `plugin-src/.codebuddy-mcp.json` |
+| §15 tests/docs/release | Unit + integration + e2e, docs, release consistency and bump coverage | `internal/release/`, `scripts/release/`, this guide |
+| §16 verification | One acceptance entry point, offline and live arms | `scripts/codebuddy-support-acceptance.sh` |
 
 ## Related Documentation
 

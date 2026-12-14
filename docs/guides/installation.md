@@ -1,8 +1,11 @@
-# Installing meta-cc for Google Antigravity (agy)
+# Installing meta-cc for Google Antigravity (agy) and CodeBuddy
 
 This guide installs the meta-cc stdio MCP server into Google Antigravity
-(`agy`) using **only agy's documented mechanisms**, with `META_CC_HOST=agy`
-pinned on the server process so the host can identify itself.
+(`agy`) and CodeBuddy using **only each host's documented mechanisms**, with the
+host marker pinned on the server process so the host can identify itself:
+`META_CC_HOST=agy` for Antigravity and `META_CC_HOST=codebuddy` for CodeBuddy.
+The first half of this guide covers agy; [Installing for
+CodeBuddy](#installing-for-codebuddy) covers the CodeBuddy registration.
 
 Three scopes are supported:
 
@@ -201,6 +204,106 @@ sessions are not returned unless you ask for them. See
 [agy History Model](../reference/agy-history-model.md) for the exact store
 layout and boundary rules.
 
+## Installing for CodeBuddy
+
+CodeBuddy reads stdio MCP servers from `$HOME/.codebuddy/.mcp.json` under the
+`mcpServers` key. meta-cc registers one managed row and pins
+`META_CC_HOST=codebuddy` on the server process, which is what makes an omitted
+`provider` resolve to CodeBuddy history instead of the standalone `claude`
+fallback.
+
+| Scope | What it writes | When it is active |
+|-------|----------------|-------------------|
+| `user` (default) | `$HOME/.codebuddy/.mcp.json` | Every CodeBuddy session |
+
+CodeBuddy's plugin packaging (`~/.codebuddy/plugins/`,
+`known_marketplaces.json`, `.codebuddy-plugin/`) has no published contract for
+registering a locally built plugin, so the installer deliberately manages only
+the MCP row: there is no `--scope workspace` or `--scope plugin`. Use
+`--config PATH` to target another JSON file (tests, isolated homes).
+
+### Install
+
+```bash
+./scripts/install/install-codebuddy-mcp.sh
+```
+
+The merge is atomic and idempotent. It writes
+
+```json
+{"type":"stdio","command":"node","args":["<absolute launcher>"],"env":{"META_CC_HOST":"codebuddy"}}
+```
+
+and preserves unrelated servers, unknown top-level keys, extra fields on the
+managed row, and the rest of `disabledMcpServers`; `meta-cc` is removed from
+`disabledMcpServers` because installing means enabling. A same-named entry this
+tool does not manage is refused unless `--force` is given (a timestamped backup
+is written first).
+
+### Verify
+
+```bash
+./scripts/install/test-codebuddy-mcp.sh
+```
+
+The default arms never touch the real user config: they assert the managed row,
+idempotent reinstall, uninstall scope, foreign-entry refusal, malformed-JSON
+handling, launcher stdout/stderr discipline, and the packaged
+`plugin-src/.codebuddy-mcp.json` contract. To drive a real CodeBuddy host over a
+throwaway config:
+
+```bash
+META_CC_MCP_BINARY=/abs/path/to/meta-cc-mcp ./scripts/install/test-codebuddy-mcp.sh --live
+```
+
+The live arm asserts that CodeBuddy spawned the registered server with
+`META_CC_HOST=codebuddy`, completed `initialize` + `tools/list` + `tools/call`,
+and discovered the real `query_sessions` tool over a clean JSON-RPC stdout.
+
+### Repeat installs, upgrades, and uninstall
+
+Repeating the install is a no-op (byte-identical config). Upgrading the meta-cc
+binary is independent of the registration row: the launcher resolves the
+release asset matching the plugin version, so the row does not need to be
+rewritten. Uninstall removes only the managed row and its
+`disabledMcpServers` entry:
+
+```bash
+./scripts/install/uninstall-codebuddy-mcp.sh
+```
+
+### End-to-end acceptance
+
+```bash
+# offline: isolated $HOME + committed fixture; no login or network needed
+bash scripts/codebuddy-support-acceptance.sh
+
+# live: real CodeBuddy host spawns the row and reads a real session
+META_CC_CODEBUDDY_LIVE_TEST=1 bash scripts/codebuddy-support-acceptance.sh --cwd /path/to/project
+```
+
+The isolated arm seeds a throwaway `$HOME` from
+`tests/fixtures/codebuddy/session-basic.jsonl`, installs the managed row at the
+default `$HOME/.codebuddy/.mcp.json` path, spawns that row exactly as CodeBuddy
+would, and asserts `initialize` / `tools/list` / read-only `tools/call`:
+omitted provider resolving to `codebuddy`, explicit `provider: "codebuddy"`,
+`all` including `codebuddy` (and excluding another project's session), a
+readable session with a linked tool call/result pair, and token/model metadata
+through `query_session_signals(type="tokens")`. The live arm additionally proves
+the real host spawns the row with `META_CC_HOST=codebuddy` and lists/reads a real
+CodeBuddy session under `--cwd`.
+
+### Data privacy
+
+The acceptance script's default arm reads only synthetic fixture bytes from an
+isolated `$HOME`; no real CodeBuddy session is opened. The live arm reads the
+real CodeBuddy store read-only and prints only session ids, counts, tool names,
+and the presence of model/token fields — never message bodies. Queries are
+project-scoped by exact physical path, so sibling projects and worktrees are not
+returned unless explicitly requested. See
+[CodeBuddy History Model](../reference/codebuddy-history-model.md) for the store
+layout, boundary rule, and unknowns.
+
 ## Automated tests
 
 ```bash
@@ -213,6 +316,17 @@ backup, malformed-JSON refusal, workspace scope, dry run, and (when `agy` is on
 `PATH`) the native plugin scope with `agy plugin validate --strict` and
 `agy plugin list --json`. Set `META_CC_AGY_LIVE_TEST=1` to add the live session
 test; it writes and restores the current user's agy MCP config.
+
+CodeBuddy's suites are:
+
+```bash
+bash scripts/install/test-codebuddy-mcp.sh         # installer/verifier
+bash tests/integration/codebuddy-e2e.sh            # isolated $HOME + fixture
+bash scripts/codebuddy-support-acceptance.sh       # AC-002 entry point (offline)
+```
+
+Set `META_CC_CODEBUDDY_LIVE_TEST=1` (or pass `--live`) to add the real-host
+session to either the e2e script or the acceptance entry point.
 
 ## Platforms
 
@@ -235,3 +349,14 @@ before relying on an unverified platform.
   (or point `META_CC_MCP_BINARY` at a build from this tree).
 - `agy mcp list` does not show a workspace server — expected; workspace
   registrations are not part of the user-level registry view.
+- `install-codebuddy-mcp: refusing to replace the existing unmanaged "meta-cc" entry`
+  — another tool owns that row. Inspect `$HOME/.codebuddy/.mcp.json`, then use
+  `--force` to replace it (a timestamped backup is written).
+- `invalid META_CC_HOST="codebuddy"` at server start — the launcher resolved an
+  older `meta-cc-mcp` release that predates CodeBuddy provider support. Upgrade
+  the binary or point `META_CC_MCP_BINARY` at a build from this tree.
+- CodeBuddy lists no sessions — check that the server process has
+  `META_CC_HOST=codebuddy` (an omitted provider otherwise resolves to `claude`)
+  and that the query boundary is the project whose sessions you expect; the
+  exact physical-path boundary does not attribute worktree siblings by default
+  (set `META_CC_PROJECT_WORKTREE_ATTRIBUTION=1` to opt in).
