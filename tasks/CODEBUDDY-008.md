@@ -44,3 +44,4 @@ goal_ac: AC-002
 - internal/release/consistency_test.go
 - scripts/release/pre-release-check.sh
 - scripts/release/bump-plugin-version.sh
+- tasks/CODEBUDDY-008.md
