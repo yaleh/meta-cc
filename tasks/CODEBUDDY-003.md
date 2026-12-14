@@ -11,6 +11,7 @@ extra:
   scope.owner_repo: meta-cc
 depends_on:
   - CODEBUDDY-002
+goal_ac: AC-002
 ---
 ## Finding
 指南第 8/9 节的 agy 教训：首版只解消息正文，`Turn.TokenUsage`/`Session.Model` 恒为零，`query_session_signals {type:"tokens"}` 永不匹配；`internal/mcp/executor/queries/signals.go` 的 jq 过滤器是 Claude 形状（`.type=="assistant" && .message.usage`）。CodeBuddy 实测在 assistant `message`/`function_call` 的 `providerData.rawUsage` 带 `prompt_tokens`/`completion_tokens`/`prompt_tokens_details.cached_tokens`/`completion_tokens_details.reasoning_tokens`/`prompt_cache_hit_tokens`，`message.usage.cache_read_input_tokens`，以及 `providerData.model`/`requestModelName`；标题来自 `ai-title`/`summary`，cwd 来自 message，created≠updated 可用首末记录时间推导。
