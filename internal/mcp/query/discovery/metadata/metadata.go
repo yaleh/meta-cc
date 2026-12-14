@@ -41,6 +41,9 @@ func BuildMetadataResult(ctx context.Context, providerName, scope, workingDir st
 		{Name: "agy", Build: func(ctx context.Context) (map[string]interface{}, error) {
 			return buildAgyMetadataResult(ctx, scope, workingDir)
 		}},
+		{Name: "codebuddy", Build: func(ctx context.Context) (map[string]interface{}, error) {
+			return buildCodebuddyMetadataResult(ctx, scope, workingDir)
+		}},
 	}, map[string]interface{}{
 		"timestamp": time.Now().Format(time.RFC3339),
 	})
@@ -219,6 +222,88 @@ func buildAgyMetadataResult(ctx context.Context, scope, workingDir string) (map[
 		"query_templates": map[string]interface{}{},
 		"timestamp":       time.Now().Format(time.RFC3339),
 	}, nil
+}
+
+// buildCodebuddyMetadataResult resolves raw CodeBuddy transcript files for the
+// given scope/project and describes them using CodeBuddy's own transcript
+// schema. CodeBuddy has no metadata database, so each file is addressed through
+// the projects/<encoded-cwd>/<sessionId>.jsonl store verified in CODEBUDDY-001;
+// the schema hints are derived only from the fields the contract documents
+// (tests/fixtures/codebuddy/conversation-schema.json), not a lossy projection
+// onto another provider's record shape.
+func buildCodebuddyMetadataResult(ctx context.Context, scope, workingDir string) (map[string]interface{}, error) {
+	projectPath, err := paths.ResolveProjectPath(workingDir)
+	if err != nil {
+		return nil, err
+	}
+
+	registry := rawfiles.NewRegistry(projectPath)
+	files, err := rawfiles.SelectCodebuddyFiles(ctx, registry, scope, projectPath)
+	if err != nil {
+		return nil, err
+	}
+
+	fileMetadata := make([]map[string]interface{}, 0, len(files))
+	for _, f := range files {
+		info, statErr := os.Stat(f.Path)
+		if statErr != nil {
+			continue
+		}
+
+		recordCount, countErr := CountLines(f.Path)
+		if countErr != nil {
+			recordCount = 0
+		}
+
+		fileMetadata = append(fileMetadata, map[string]interface{}{
+			"path":        f.Path,
+			"session_id":  f.SessionID,
+			"size_bytes":  info.Size(),
+			"modified_at": info.ModTime().Format(time.RFC3339),
+			"records":     recordCount,
+		})
+	}
+
+	return map[string]interface{}{
+		"provider":        string(conversation.ProviderCodebuddy),
+		"scope":           scope,
+		"file_count":      len(fileMetadata),
+		"files":           fileMetadata,
+		"jsonl_schema":    codebuddyJSONLSchema(),
+		"query_templates": map[string]interface{}{},
+		"timestamp":       time.Now().Format(time.RFC3339),
+	}, nil
+}
+
+// codebuddyJSONLSchema documents the contract-verified CodeBuddy transcript
+// fields so a caller can write a stage-2 jq query without assuming a
+// Claude/Codex/agy shape.
+func codebuddyJSONLSchema() map[string]interface{} {
+	return map[string]interface{}{
+		"format": "codebuddy-transcript-jsonl",
+		"fields": map[string]interface{}{
+			"type": map[string]interface{}{
+				"type": "string",
+				"note": "session-meta / message / reasoning / function_call / function_call_result / ai-title / file-history-snapshot / context-usage / model-usage / turn-metrics; unmodelled types are preserved as unknown",
+			},
+			"id":        map[string]interface{}{"type": "string", "note": "record id; function_call/result pairing is by callId, never adjacency"},
+			"timestamp": map[string]interface{}{"type": "number", "note": "epoch milliseconds"},
+			"role":      map[string]interface{}{"type": "string", "note": "user / assistant on message records"},
+			"content": map[string]interface{}{
+				"type": "array", "note": "message content parts; input_text for the user, output_text for the assistant",
+			},
+			"rawContent": map[string]interface{}{"type": "array", "note": "reasoning_text parts on reasoning records"},
+			"callId":     map[string]interface{}{"type": "string", "note": "pairs function_call with its function_call_result"},
+			"name":       map[string]interface{}{"type": "string", "note": "tool name on function_call"},
+			"arguments":  map[string]interface{}{"type": "string", "note": "JSON-encoded tool arguments on function_call"},
+			"aiTitle":    map[string]interface{}{"type": "string", "note": "session title on ai-title records"},
+			"providerData": map[string]interface{}{
+				"type": "object", "note": "model/messageId/stepSeq/rawUsage; token usage is normalized onto message.usage",
+			},
+			"cwd":       map[string]interface{}{"type": "string", "note": "recorded working directory; the project boundary is an exact physical-path match"},
+			"sessionId": map[string]interface{}{"type": "string", "note": "the transcript's own session id"},
+		},
+	}
 }
 
 // agyJSONLSchema documents the contract-verified agy transcript fields so a

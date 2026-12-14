@@ -56,6 +56,9 @@ func BuildDirectoryResult(ctx context.Context, providerName, scope, workingDir s
 		{Name: "agy", Build: func(ctx context.Context) (map[string]interface{}, error) {
 			return buildAgyDirectoryResult(ctx, scope, workingDir)
 		}},
+		{Name: "codebuddy", Build: func(ctx context.Context) (map[string]interface{}, error) {
+			return buildCodebuddyDirectoryResult(ctx, scope, workingDir)
+		}},
 	}, nil)
 }
 
@@ -220,7 +223,63 @@ func buildAgyDirectoryResult(ctx context.Context, scope, workingDir string) (map
 	return result, nil
 }
 
-// CollectDirectoryMetadata scans a directory and collects metadata about .jsonl files
+// buildCodebuddyDirectoryResult resolves raw CodeBuddy transcript files for the
+// given scope/project and summarizes them. CodeBuddy transcripts live under
+// projects/<encoded-cwd>/<sessionId>.jsonl, so — like Codex and agy — the
+// response exposes an explicit "files" list and leaves "directory" populated
+// only when every file shares one parent.
+func buildCodebuddyDirectoryResult(ctx context.Context, scope, workingDir string) (map[string]interface{}, error) {
+	projectPath, err := paths.ResolveProjectPath(workingDir)
+	if err != nil {
+		return nil, err
+	}
+
+	registry := rawfiles.NewRegistry(projectPath)
+	files, err := rawfiles.SelectCodebuddyFiles(ctx, registry, scope, projectPath)
+	if err != nil {
+		return nil, err
+	}
+
+	filePaths := make([]string, 0, len(files))
+	allPaths := make([]string, 0, len(files))
+	var totalSize int64
+	var oldest, newest time.Time
+	for _, f := range files {
+		allPaths = append(allPaths, f.Path)
+		info, statErr := os.Stat(f.Path)
+		if statErr != nil {
+			continue
+		}
+		filePaths = append(filePaths, f.Path)
+		totalSize += info.Size()
+		modTime := info.ModTime()
+		if oldest.IsZero() || modTime.Before(oldest) {
+			oldest = modTime
+		}
+		if newest.IsZero() || modTime.After(newest) {
+			newest = modTime
+		}
+	}
+
+	result := map[string]interface{}{
+		"provider":         string(conversation.ProviderCodebuddy),
+		"scope":            scope,
+		"files":            filePaths,
+		"file_count":       len(filePaths),
+		"total_size_bytes": totalSize,
+		"directory":        paths.CommonDirectory(filePaths),
+		// CodeBuddy transcripts are not Claude-shaped, so only readability is
+		// judged (mirrors the Codex/agy raw-file treatment).
+		"malformed_files": providerpkg.MalformedFiles(allPaths, providerpkg.KindRaw),
+	}
+	if !oldest.IsZero() {
+		result["oldest_file"] = oldest.Format(time.RFC3339)
+	}
+	if !newest.IsZero() {
+		result["newest_file"] = newest.Format(time.RFC3339)
+	}
+	return result, nil
+}
 func CollectDirectoryMetadata(directory string) (*DirectoryMetadata, error) {
 	metadata := &DirectoryMetadata{}
 

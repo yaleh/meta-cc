@@ -83,6 +83,15 @@ func BuildForSession(ctx context.Context, registry *providerpkg.Registry, filter
 			warnings = append(warnings, fmt.Sprintf("provider %s: session %s belongs to a different project (%s), excluded", p.ID(), sessionID, session.CWD))
 			continue
 		}
+		// The CodeBuddy store is host-global and a transcript may never record
+		// its cwd. WithinProject admits such a session as "unknown"; an exact
+		// lookup scoped to projectPath cannot verify membership, so it is
+		// excluded with a visible warning rather than attributed to the
+		// project (CODEBUDDY-005 boundary).
+		if p.ID() == conversation.ProviderCodebuddy && projectPath != "" && session.CWD == "" {
+			warnings = append(warnings, fmt.Sprintf("provider %s: session %s has no recorded cwd; excluded from project-scoped lookup", p.ID(), sessionID))
+			continue
+		}
 		turns, err := p.LoadTurns(ctx, sessionID)
 		if err != nil {
 			return nil, warnings, fmt.Errorf("provider %s: failed to load turns for session %s: %w", p.ID(), sessionID, err)
@@ -106,6 +115,14 @@ func FilterSessionsForScope(sessions []conversation.Session, scope, projectPath 
 		// working_dir supplied), the filter is a no-op and every session
 		// stays eligible for the subsequent most-recent-first sort.
 		if providerID == conversation.ProviderCodex && session.CWD != "" && projectPath != "" && session.CWD != projectPath {
+			continue
+		}
+		// The CodeBuddy provider is already scoped to the project it was built
+		// with, but its host-global store can contain a transcript that never
+		// recorded a cwd. WithinProject admits that as "unknown"; a
+		// project-scoped listing must not attribute it, so it is excluded here
+		// (CODEBUDDY-005 boundary). Other providers keep their existing rule.
+		if providerID == conversation.ProviderCodebuddy && session.CWD == "" && projectPath != "" {
 			continue
 		}
 		filtered = append(filtered, session)

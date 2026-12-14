@@ -11,6 +11,7 @@ import (
 	"fmt"
 
 	"github.com/yaleh/meta-cc/internal/locator/agy"
+	cb "github.com/yaleh/meta-cc/internal/locator/codebuddy"
 	"github.com/yaleh/meta-cc/internal/locator/codex"
 	"github.com/yaleh/meta-cc/internal/locator/path"
 	"github.com/yaleh/meta-cc/internal/locator/session"
@@ -21,6 +22,7 @@ import (
 	mcquery "github.com/yaleh/meta-cc/internal/mcp/query"
 	agyprovider "github.com/yaleh/meta-cc/internal/provider/agy"
 	claudeprovider "github.com/yaleh/meta-cc/internal/provider/claude"
+	codebuddyprovider "github.com/yaleh/meta-cc/internal/provider/codebuddy"
 	codexprovider "github.com/yaleh/meta-cc/internal/provider/codex"
 	"github.com/yaleh/meta-cc/internal/provider/rawfiles"
 	providerrecords "github.com/yaleh/meta-cc/internal/provider/records"
@@ -159,6 +161,8 @@ func HandleQuerySessions(_ dispatch.Dispatcher, scope string, args map[string]in
 			sessions, providerWarnings = listCodexSessions(listing)
 		case conversation.ProviderAgy:
 			sessions, providerWarnings = listAgySessions(listing)
+		case conversation.ProviderCodebuddy:
+			sessions, providerWarnings = listCodebuddySessions(listing)
 		case conversation.ProviderClaude:
 			sessions, providerWarnings, providerErr = listClaudeSessions(listing)
 		}
@@ -368,6 +372,71 @@ func listAgySessions(l sessionListing) ([]conversation.Session, []string) {
 	agyFilter.SessionID = "" // already resolved via GetSession above
 	sessions = conversation.ApplyFilter(sessions, agyFilter)
 	sessions = reduceForScope(sessions, l.scope, l.scopeBoundary, conversation.ProviderAgy)
+	return sessions, warnings
+}
+
+// listCodebuddySessions lists CodeBuddy sessions for one provider arm of
+// query_sessions. Provider failures and warnings are returned as warnings —
+// never as a hard error. The provider is scoped to the same project boundary as
+// the Claude/agy providers, so a provider="all" listing over one project never
+// picks up CodeBuddy sessions recorded for a different workspace; CodeBuddy has
+// no metadata database, so every session fact (including its cwd) is derived
+// from the transcript itself.
+func listCodebuddySessions(l sessionListing) ([]conversation.Session, []string) {
+	p := codebuddyprovider.NewProvider(cb.NewLocator(), l.boundaryCWD)
+	if !p.IsAvailable(l.ctx) {
+		return nil, []string{"provider codebuddy unavailable"}
+	}
+	var (
+		sessions []conversation.Session
+		warnings []string
+	)
+	if l.filter.SessionID != "" {
+		session, err := p.GetSession(l.ctx, l.filter.SessionID)
+		if err != nil {
+			// A session outside the requested project boundary is reported
+			// here rather than silently disappearing from the listing.
+			return nil, []string{fmt.Sprintf("provider codebuddy: session %s not found: %v", l.filter.SessionID, err)}
+		}
+		// The provider keeps a transcript with no recorded cwd as "unknown"
+		// rather than guessing it; an exact lookup within a project boundary
+		// cannot verify such a session belongs here, so it is refused with a
+		// visible diagnostic instead of being attributed to the project.
+		if l.boundaryCWD != "" && session.CWD == "" {
+			return nil, []string{fmt.Sprintf("provider codebuddy: session %s has no recorded cwd; excluded from project-scoped lookup", l.filter.SessionID)}
+		}
+		sessions = []conversation.Session{session}
+	} else {
+		listed, err := p.ListSessions(l.ctx)
+		if err != nil {
+			return nil, []string{fmt.Sprintf("provider codebuddy: %v", err)}
+		}
+		sessions = listed
+		// DIR-094 parity: fold the listing's per-file skips (unreadable or
+		// corrupt transcripts) into the response warnings, so a session
+		// excluded from the listing is always named rather than silently
+		// missing from the results.
+		warnings = append(warnings, p.Warnings()...)
+		// The CodeBuddy store is host-global, so a transcript with no recorded
+		// cwd cannot be attributed to the requested project. Excluding it
+		// silently would look like "the project has no such session"; name it
+		// instead, then drop it from the project-scoped result.
+		if l.boundaryCWD != "" {
+			kept := make([]conversation.Session, 0, len(sessions))
+			for _, session := range sessions {
+				if session.CWD == "" {
+					warnings = append(warnings, fmt.Sprintf("provider codebuddy: session %s has no recorded cwd; excluded from project-scoped listing", session.ID))
+					continue
+				}
+				kept = append(kept, session)
+			}
+			sessions = kept
+		}
+	}
+	cbFilter := l.providerFilter
+	cbFilter.SessionID = "" // already resolved via GetSession above
+	sessions = conversation.ApplyFilter(sessions, cbFilter)
+	sessions = reduceForScope(sessions, l.scope, l.scopeBoundary, conversation.ProviderCodebuddy)
 	return sessions, warnings
 }
 
