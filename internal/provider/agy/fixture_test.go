@@ -18,26 +18,14 @@ import (
 	"github.com/yaleh/meta-cc/internal/locator/agy"
 
 	"github.com/yaleh/meta-cc/internal/conversation"
+	"github.com/yaleh/meta-cc/internal/testutil"
 )
-
-// readAgyFixture returns the raw bytes of one committed fixture file.
-func readAgyFixture(t *testing.T, name string) string {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(fixtureDir, name))
-	if err != nil {
-		t.Fatalf("read fixture %s: %v", name, err)
-	}
-	if strings.TrimSpace(string(raw)) == "" {
-		t.Fatalf("fixture %s is empty", name)
-	}
-	return string(raw)
-}
 
 // installAgyFixture copies a committed fixture into the contract-confirmed
 // transcript location for id under root, and returns the installed path.
 func installAgyFixture(t *testing.T, root, id, name string) string {
 	t.Helper()
-	return writeTranscript(t, root, id, readAgyFixture(t, name))
+	return writeTranscript(t, root, id, testutil.ReadNonEmptyFixture(t, fixtureDir, name))
 }
 
 func TestFixtureSessionBasicParsesMultiTurn(t *testing.T) {
@@ -173,7 +161,7 @@ func TestFixtureSessionToolsParsesCallsAndResults(t *testing.T) {
 // omit optional fields (tool_calls, error, truncated_fields) where a record
 // type does not need them, and that the parser accepts those records.
 func TestFixtureMissingOptionalFieldsParse(t *testing.T) {
-	basic := nonEmptyLines(readAgyFixture(t, "session-basic.jsonl"))
+	basic := nonEmptyLines(testutil.ReadNonEmptyFixture(t, fixtureDir, "session-basic.jsonl"))
 	if len(basic) == 0 {
 		t.Fatal("session-basic.jsonl has no records")
 	}
@@ -247,7 +235,7 @@ func TestFixtureSessionDiscovery(t *testing.T) {
 func TestFixtureMalformedLineFailsClosed(t *testing.T) {
 	root := t.TempDir()
 	const id = "fixture-damaged"
-	content := readAgyFixture(t, "session-basic.jsonl")
+	content := testutil.ReadNonEmptyFixture(t, fixtureDir, "session-basic.jsonl")
 	validLines := len(nonEmptyLines(content))
 	writeTranscript(t, root, id, content+"{not json\n")
 
@@ -294,7 +282,7 @@ func TestFixtureFilesContainNoSecretsOrHostPaths(t *testing.T) {
 		"sk-", "ghp_", "AKIA", "password", "api_key", "API_KEY",
 	}
 	for name, controls := range fixtures {
-		content := readAgyFixture(t, name)
+		content := testutil.ReadNonEmptyFixture(t, fixtureDir, name)
 		for _, want := range controls {
 			if !strings.Contains(content, want) {
 				t.Fatalf("%s is missing expected control token %q", name, want)
