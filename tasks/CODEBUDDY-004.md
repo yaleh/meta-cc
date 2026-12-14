@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-004
 title: "codebuddy: selection/config host 默认值与工具描述从 selection 派生"
-status: todo
+status: ready
 labels:
   - codebuddy
   - provider
