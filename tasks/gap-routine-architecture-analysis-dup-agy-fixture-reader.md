@@ -3,7 +3,7 @@ id: gap-routine-architecture-analysis-dup-agy-fixture-reader
 title: "architecture-analysis: Byte-identical 10-statement fixture reader (75
   normalized tokens) re-implemented in two test packages; only the
   fixture-directory constant differs, and both "
-status: todo
+status: ready
 labels:
   - gap
   - routine-filed
