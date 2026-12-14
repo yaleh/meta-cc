@@ -128,6 +128,39 @@ removes only the managed entry. Full options, the session-support boundary, and
 the end-to-end acceptance command are in
 [Installing meta-cc for Google Antigravity (agy)](docs/guides/installation.md).
 
+### Method 5: CodeBuddy
+
+CodeBuddy reads stdio MCP servers from `$HOME/.codebuddy/.mcp.json`. Register
+meta-cc with `META_CC_HOST=codebuddy` pinned on the server process so an omitted
+`provider` resolves to CodeBuddy history instead of the standalone `claude`
+fallback:
+
+```bash
+# user scope: $HOME/.codebuddy/.mcp.json (every CodeBuddy session)
+./scripts/install/install-codebuddy-mcp.sh
+
+# verify the registration and packaging contract without touching user config
+./scripts/install/test-codebuddy-mcp.sh
+
+# optional: drive a real CodeBuddy session over a throwaway config
+META_CC_MCP_BINARY=/path/to/meta-cc-mcp ./scripts/install/test-codebuddy-mcp.sh --live
+```
+
+The installer writes the managed row
+`{"type":"stdio","command":"node","args":["<launcher>"],"env":{"META_CC_HOST":"codebuddy"}}`
+atomically and idempotently, preserves unrelated servers, unknown top-level
+keys, and extra fields a user added to the row, and removes `meta-cc` from
+`disabledMcpServers`. Uninstall removes only that row and its
+`disabledMcpServers` entry. Launcher and server diagnostics stay on stderr, so
+CodeBuddy's strict stdio client never receives a non-JSON stdout line.
+
+**Plugin boundary**: CodeBuddy's plugin packaging (`~/.codebuddy/plugins/`,
+`known_marketplaces.json`, `.codebuddy-plugin/`) is host-specific and has no
+published contract for registering a locally built plugin, so meta-cc ships no
+`.codebuddy-plugin/` assets and the installer has no `--scope plugin`.
+`plugin-src/.codebuddy-mcp.json` is the plugin-relative registration template
+for when that mechanism is confirmed.
+
 ### Verify Installation
 
 In Claude Code, Codex, or agy, ask naturally:

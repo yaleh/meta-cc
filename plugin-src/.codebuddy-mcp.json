@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "meta-cc": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["./scripts/launch-mcp.js"],
+      "env": {
+        "META_CC_HOST": "codebuddy"
+      }
+    }
+  }
+}

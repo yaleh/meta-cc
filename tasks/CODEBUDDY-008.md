@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-008
 title: "codebuddy: 隔离 e2e 验收、文档与发布一致性、最终验证"
-status: todo
+status: ready
 labels:
   - codebuddy
   - provider
@@ -44,3 +44,4 @@ goal_ac: AC-002
 - internal/release/consistency_test.go
 - scripts/release/pre-release-check.sh
 - scripts/release/bump-plugin-version.sh
+- tasks/CODEBUDDY-008.md

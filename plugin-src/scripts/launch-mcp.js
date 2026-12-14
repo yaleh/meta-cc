@@ -96,12 +96,16 @@ function parseChecksums(text) {
 // Version manifests in resolution order. A Claude Code marketplace install
 // carries `.claude-plugin/plugin.json`; a Google Antigravity (agy) plugin
 // install carries `.antigravity-plugin/plugin.json` (and may be staged without
-// the Claude files); release archives may carry a bare `plugin.json`. All of
-// them name the same release, so any one is authoritative.
+// the Claude files); Codex carries `.codex-plugin/plugin.json`; a CodeBuddy
+// plugin install carries `.codebuddy-plugin/plugin.json` (CodeBuddy's plugin
+// packaging itself is host-specific — this launcher only needs the version).
+// Release archives may carry a bare `plugin.json`. All of them name the same
+// release, so any one is authoritative.
 const VERSION_MANIFESTS = [
   ['.claude-plugin', 'plugin.json'],
   ['.antigravity-plugin', 'plugin.json'],
   ['.codex-plugin', 'plugin.json'],
+  ['.codebuddy-plugin', 'plugin.json'],
   ['.', 'plugin.json'],
 ];
 

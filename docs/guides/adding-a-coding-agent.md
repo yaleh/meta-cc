@@ -162,9 +162,15 @@ option.
 ## 14. Package and install for the host
 
 - Plugin manifests: `.claude-plugin/`, `.codex-plugin/`, and (for agy)
-  `.antigravity-plugin/plugin.json` plus `mcp_config.json`.
+  `.antigravity-plugin/plugin.json` plus `mcp_config.json`. CodeBuddy
+  registration ships as `plugin-src/.codebuddy-mcp.json`
+  (`mcpServers.meta-cc` with `type: "stdio"` and `META_CC_HOST=codebuddy`); no
+  `.codebuddy-plugin/` assets are shipped until the host publishes a contract
+  for registering a locally built plugin.
 - `plugin-src/scripts/launch-mcp.js` — resolve the version manifest in
-  fallback order and download/verify the release binary.
+  fallback order (`.claude-plugin`, `.antigravity-plugin`, `.codex-plugin`,
+  `.codebuddy-plugin`, then a bare `plugin.json`) and download/verify the
+  release binary.
 - `scripts/install/install-<agent>-mcp.sh` and the uninstaller — atomic,
   idempotent config merge, preserve unrelated entries, support
   user/workspace/plugin scopes where the host does.
