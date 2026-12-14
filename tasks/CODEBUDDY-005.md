@@ -41,3 +41,4 @@ goal_ac: AC-002
 - internal/mcp/query/discovery/discovery.go
 - internal/mcp/query/discovery/metadata/metadata.go
 - internal/analysis/loader.go
+- tasks/CODEBUDDY-005.md
