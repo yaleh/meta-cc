@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-005
 title: "codebuddy: registry/rawfiles 与全部 MCP 查询表面接线"
-status: ready
+status: done
 labels:
   - codebuddy
   - provider
