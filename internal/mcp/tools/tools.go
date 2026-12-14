@@ -19,8 +19,8 @@ type Property = schema.Property
 // every MCP tool that accepts provider selection. The accepted names are
 // derived from selection.Names() — the canonical provider set — so a newly
 // registered provider is advertised by every tool schema at once instead of
-// being silently omitted by hardcoded copies (gap: the schemas used to say
-// "claude", "codex", or "all" long after agy became a valid provider).
+// being silently omitted by hardcoded copies (gap: the schemas kept naming
+// only the claude/codex/all trio long after agy became a valid provider).
 func ProviderDescription() string {
 	return fmt.Sprintf(`Provider filter: %s. When omitted, defaults to the host that launched this MCP server: claude under Claude Code, codex under Codex, agy under Antigravity, claude for standalone installations (META_CC_HOST). Explicit values always override the host default. Use %q only when your jq filter is compatible with every provider. Responses carry provider provenance so you can verify which corpus was searched.`, providerNameList(), selection.AllName)
 }

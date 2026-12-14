@@ -85,8 +85,8 @@ func TestRegistryAllAggregatesAgyWithProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve(all): %v", err)
 	}
-	if len(all) != 3 {
-		t.Fatalf("Resolve(all) = %v, want claude+codex+agy", all)
+	if want := len(selection.Names()); len(all) != want {
+		t.Fatalf("Resolve(all) = %v, want all %d canonical providers (this registry only wires claude+codex+agy, the rest are skipped)", all, want)
 	}
 
 	sessions, err := registry.MergedSessions(context.Background(), all)

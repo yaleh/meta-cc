@@ -245,7 +245,7 @@ func queryToolDefinitions() []Tool {
 				},
 				"provider": {
 					Type:        "string",
-					Description: `Only "claude" is supported: the projection reads Claude transcript entries. A "codex", "agy", or "all" request is rejected rather than returning rows whose token/time fields that provider's transcript did not supply.`,
+					Description: `Only "claude" is supported: the projection reads Claude transcript entries. A "codex", "agy", "codebuddy", or "all" request is rejected rather than returning rows whose token/time fields that provider's transcript did not supply.`,
 				},
 			}),
 	}

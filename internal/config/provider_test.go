@@ -23,6 +23,8 @@ func TestLoadProviderConfig(t *testing.T) {
 		{name: "claude host", hostEnv: "claude", setEnv: true, wantHost: "claude", wantDefault: "claude"},
 		{name: "codex host", hostEnv: "codex", setEnv: true, wantHost: "codex", wantDefault: "codex"},
 		{name: "agy host", hostEnv: "agy", setEnv: true, wantHost: "agy", wantDefault: "agy"},
+		{name: "codebuddy host", hostEnv: "codebuddy", setEnv: true, wantHost: "codebuddy", wantDefault: "codebuddy"},
+		{name: "upper case codebuddy host", hostEnv: "CodeBuddy", setEnv: true, wantHost: "codebuddy", wantDefault: "codebuddy"},
 		{name: "upper case agy host", hostEnv: "AGY", setEnv: true, wantHost: "agy", wantDefault: "agy"},
 		{name: "host value is normalized", hostEnv: "  Codex ", setEnv: true, wantHost: "codex", wantDefault: "codex"},
 		{name: "upper case host", hostEnv: "CLAUDE", setEnv: true, wantHost: "claude", wantDefault: "claude"},
@@ -94,7 +96,7 @@ func TestSwapProcessDefault(t *testing.T) {
 // and the invalid-host diagnostic both derive from. "all" is a provider
 // pseudo-name, never a host.
 func TestValidHosts(t *testing.T) {
-	want := []string{HostClaude, HostCodex, HostAgy}
+	want := []string{HostClaude, HostCodex, HostAgy, HostCodebuddy}
 	got := ValidHosts()
 	if len(got) != len(want) {
 		t.Fatalf("ValidHosts() = %v, want %v", got, want)

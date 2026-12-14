@@ -9,16 +9,18 @@ import (
 // HostEnv is the narrowly scoped environment contract (DIR-073) the plugin
 // manifests use to tell the MCP binary which agent host launched it:
 // "claude" for Claude Code, "codex" for the Codex CLI, "agy" for the Google
-// Antigravity CLI. Manual/standalone installations may leave it unset
-// (documented claude fallback) or set it explicitly to change the
-// omitted-provider default without touching query arguments.
+// Antigravity CLI, "codebuddy" for the CodeBuddy CLI. Manual/standalone
+// installations may leave it unset (documented claude fallback) or set it
+// explicitly to change the omitted-provider default without touching query
+// arguments.
 const HostEnv = "META_CC_HOST"
 
 // Validated META_CC_HOST values — one per supported agent host.
 const (
-	HostClaude = "claude"
-	HostCodex  = "codex"
-	HostAgy    = "agy"
+	HostClaude    = "claude"
+	HostCodex     = "codex"
+	HostAgy       = "agy"
+	HostCodebuddy = "codebuddy"
 )
 
 // validHosts is the canonical set of accepted META_CC_HOST values, in
@@ -26,7 +28,7 @@ const (
 // so adding a host lands once instead of drifting between the validation and
 // its diagnostic. "all" is deliberately excluded: it is a provider-selection
 // pseudo-name, not a launch host.
-var validHosts = []string{HostClaude, HostCodex, HostAgy}
+var validHosts = []string{HostClaude, HostCodex, HostAgy, HostCodebuddy}
 
 // ValidHosts returns a copy of the accepted META_CC_HOST values in
 // declaration order. Callers must not mutate the canonical set.
