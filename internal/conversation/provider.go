@@ -9,3 +9,10 @@ package conversation
 // ProviderIDs it is the single string every surface (selection, registry,
 // raw-file selection, host config) uses to address this provider.
 const ProviderAgy ProviderID = "agy"
+
+// ProviderCodebuddy identifies the CodeBuddy CLI session provider. It follows
+// the same "new provider identity lives next to its introduction" convention
+// as ProviderAgy: the store contract was verified in CODEBUDDY-001
+// (tests/fixtures/codebuddy/conversation-schema.json), and this is the single
+// string every surface uses to address the provider.
+const ProviderCodebuddy ProviderID = "codebuddy"
