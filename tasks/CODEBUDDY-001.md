@@ -9,6 +9,7 @@ parent: null
 children: []
 extra:
   scope.owner_repo: meta-cc
+goal_ac: AC-002
 ---
 ## Finding
 按 `docs/guides/adding-a-coding-agent.md` 第 1 节，动手前必须产出数据契约证据。本机实测：会话根目录 `~/.codebuddy/projects/<encoded-cwd>/<sessionId>.jsonl`，`encoded-cwd` 与 `internal/locator/path/hash.go:18` 的 `PathToHash` 同规则（`/`→`-`，去前导 `-`，如 `/data/home/yale/work/meta-cc`→`data-home-yale-work-meta-cc`）；另有 `~/.codebuddy/{sessions,traces,file-history,local_storage}/` 与 `history.jsonl`，但**未发现 agy/codex 那样的 summaries DB**，元数据只能从 JSONL 自身取。

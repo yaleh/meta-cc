@@ -12,6 +12,7 @@ extra:
 depends_on:
   - CODEBUDDY-003
   - CODEBUDDY-004
+goal_ac: AC-002
 ---
 ## Finding
 `internal/provider/rawfiles/rawfiles.go:47` 的 `NewRegistry` 与 `:109` 的 `SelectAgyFiles` 是现成模板；`ParseProviderFilter` 已委托 selection。`internal/analysis/loader.go:81` 的非 claude 分支统一走 `loadProviderData`，但 `internal/mcp/executor/querysessions/sessions.go` 与 `internal/mcp/query/discovery/{discovery.go,metadata/}` 仍按 provider 枚举，需要显式加入 codebuddy。
