@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-001
 title: "codebuddy: 确认会话存储/记录契约并提交脱敏 fixture 与 reference 文档"
-status: ready
+status: done
 labels:
   - codebuddy
   - provider
