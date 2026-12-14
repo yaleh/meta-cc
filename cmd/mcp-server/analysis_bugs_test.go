@@ -23,27 +23,38 @@ func TestAnalyzeBugsToolRegistered(t *testing.T) {
 	t.Fatal("analyze_bugs not found in tool definitions")
 }
 
-// TestAnalyzeBugsToolExecution loads test.jsonl and verifies valid JSON output
-func TestAnalyzeBugsToolExecution(t *testing.T) {
+// runAnalysisTool collapses the copy-pasted test.jsonl fixture prologue shared by
+// the analysis tool execution tests: it resolves test.jsonl, points
+// META_CC_PROJECTS_ROOT at a temporary project, injects the resulting working_dir
+// into toolArgs, invokes the tool, and decodes its JSON output.
+func runAnalysisTool(t *testing.T, toolArgs map[string]interface{}, invoke func(args map[string]interface{}) (string, error)) map[string]interface{} {
+	t.Helper()
+
 	testJSONL, err := filepath.Abs("test.jsonl")
 	require.NoError(t, err)
 	_, err = os.Stat(testJSONL)
 	require.NoError(t, err, "test.jsonl must exist")
 
 	projectPath := setupAnalysisTestProjectDir(t, testJSONL)
-
-	args := map[string]interface{}{
-		"working_dir": projectPath,
+	if toolArgs == nil {
+		toolArgs = map[string]interface{}{}
 	}
+	toolArgs["working_dir"] = projectPath
 
-	output, err := analysis.New().AnalyzeBugs(args)
-	require.NoError(t, err, "executeAnalyzeBugsTool should not return error")
+	output, err := invoke(toolArgs)
+	require.NoError(t, err, "analysis tool execution should not return error")
 	require.NotEmpty(t, output, "output should not be empty")
 
-	// Verify output is valid JSON with expected fields
 	var result map[string]interface{}
-	err = json.Unmarshal([]byte(output), &result)
-	require.NoError(t, err, "output should be valid JSON")
+	require.NoError(t, json.Unmarshal([]byte(output), &result), "output should be valid JSON")
+	return result
+}
+
+// TestAnalyzeBugsToolExecution loads test.jsonl and verifies valid JSON output
+func TestAnalyzeBugsToolExecution(t *testing.T) {
+	result := runAnalysisTool(t, nil, func(args map[string]interface{}) (string, error) {
+		return analysis.New().AnalyzeBugs(args)
+	})
 
 	_, hasPatterns := result["patterns"]
 	assert.True(t, hasPatterns, "result should have 'patterns' field")

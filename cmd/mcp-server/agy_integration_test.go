@@ -65,22 +65,10 @@ func setupAgyMCPStore(t *testing.T) agyMCPStore {
 
 func installAgyMCPFixture(t *testing.T, root, project string, fixture agyMCPFixture) {
 	t.Helper()
-	content := readAgyMCPFixture(t, fixture.file)
+	content := testutil.ReadNonEmptyFixture(t, agyMCPFixtureDir, fixture.file)
 	testutil.WriteFile(t, filepath.Join(root, "brain", fixture.id, ".system_generated", "logs", "transcript.jsonl"), content)
 	writeAgyMCPConversationVersion(t, root, fixture.id, 1)
 	insertAgyMCPSummary(t, root, fixture.id, fixture.title, project, fixture.modified)
-}
-
-func readAgyMCPFixture(t *testing.T, name string) string {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(agyMCPFixtureDir, name))
-	if err != nil {
-		t.Fatalf("read fixture %s: %v", name, err)
-	}
-	if strings.TrimSpace(string(raw)) == "" {
-		t.Fatalf("fixture %s is empty", name)
-	}
-	return string(raw)
 }
 
 func createAgyMCPSummaries(t *testing.T, root string) {
@@ -324,7 +312,7 @@ func TestAgyMCPDiagnosesDamagedAndUnsupportedSessions(t *testing.T) {
 	damagedID := "agy-fixture-damaged"
 	testutil.WriteFile(t,
 		filepath.Join(store.root, "brain", damagedID, ".system_generated", "logs", "transcript.jsonl"),
-		readAgyMCPFixture(t, "session-basic.jsonl")+"{not json\n")
+		testutil.ReadNonEmptyFixture(t, agyMCPFixtureDir, "session-basic.jsonl")+"{not json\n")
 	insertAgyMCPSummary(t, store.root, damagedID, "Damaged fixture", store.project, "2026-12-10 09:20:00+00:00")
 
 	// An unsupported per-conversation version: the transcript is fine, but the
@@ -332,7 +320,7 @@ func TestAgyMCPDiagnosesDamagedAndUnsupportedSessions(t *testing.T) {
 	unsupportedID := "agy-fixture-unsupported"
 	testutil.WriteFile(t,
 		filepath.Join(store.root, "brain", unsupportedID, ".system_generated", "logs", "transcript.jsonl"),
-		readAgyMCPFixture(t, "session-tools.jsonl"))
+		testutil.ReadNonEmptyFixture(t, agyMCPFixtureDir, "session-tools.jsonl"))
 	writeAgyMCPConversationVersion(t, store.root, unsupportedID, 2)
 	insertAgyMCPSummary(t, store.root, unsupportedID, "Unsupported fixture", store.project, "2026-12-10 09:21:00+00:00")
 

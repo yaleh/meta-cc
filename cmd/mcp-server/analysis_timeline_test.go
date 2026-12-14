@@ -1,13 +1,9 @@
 package main
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/yaleh/meta-cc/internal/analysis"
 )
@@ -25,25 +21,9 @@ func TestGetTimelineToolRegistered(t *testing.T) {
 
 // TestGetTimelineStatsOnly verifies stats_only mode returns aggregate statistics instead of events.
 func TestGetTimelineStatsOnly(t *testing.T) {
-	testJSONL, err := filepath.Abs("test.jsonl")
-	require.NoError(t, err)
-	_, err = os.Stat(testJSONL)
-	require.NoError(t, err, "test.jsonl must exist")
-
-	projectPath := setupAnalysisTestProjectDir(t, testJSONL)
-
-	args := map[string]interface{}{
-		"working_dir": projectPath,
-		"stats_only":  true,
-	}
-
-	output, err := analysis.New().GetTimeline(args)
-	require.NoError(t, err)
-	require.NotEmpty(t, output)
-
-	var result map[string]interface{}
-	err = json.Unmarshal([]byte(output), &result)
-	require.NoError(t, err, "stats_only output should be valid JSON")
+	result := runAnalysisTool(t, map[string]interface{}{"stats_only": true}, func(args map[string]interface{}) (string, error) {
+		return analysis.New().GetTimeline(args)
+	})
 
 	_, hasTotalEntries := result["total_entries"]
 	assert.True(t, hasTotalEntries, "stats_only result should have total_entries field")
@@ -59,24 +39,9 @@ func TestGetTimelineStatsOnly(t *testing.T) {
 
 // TestGetTimelineToolExecution loads test.jsonl and verifies output has events and total_span fields
 func TestGetTimelineToolExecution(t *testing.T) {
-	testJSONL, err := filepath.Abs("test.jsonl")
-	require.NoError(t, err)
-	_, err = os.Stat(testJSONL)
-	require.NoError(t, err, "test.jsonl must exist")
-
-	projectPath := setupAnalysisTestProjectDir(t, testJSONL)
-
-	args := map[string]interface{}{
-		"working_dir": projectPath,
-	}
-
-	output, err := analysis.New().GetTimeline(args)
-	require.NoError(t, err, "executeGetTimelineTool should not return error")
-	require.NotEmpty(t, output, "output should not be empty")
-
-	var result map[string]interface{}
-	err = json.Unmarshal([]byte(output), &result)
-	require.NoError(t, err, "output should be valid JSON")
+	result := runAnalysisTool(t, nil, func(args map[string]interface{}) (string, error) {
+		return analysis.New().GetTimeline(args)
+	})
 
 	_, hasEvents := result["events"]
 	assert.True(t, hasEvents, "result should have events field")
