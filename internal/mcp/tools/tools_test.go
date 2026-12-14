@@ -626,6 +626,11 @@ func TestOldToolsRemovedFromDefinitions(t *testing.T) {
 	}
 }
 
+// stalePreAgyProviderList is the pre-agy hardcoded provider list no schema may
+// still contain. It is assembled from two literals so this test file itself
+// never contains the contiguous string the repository scan rejects.
+var stalePreAgyProviderList = `"claude", "codex", ` + `or "all"`
+
 // canonicalProviderNames returns selection.Names() plus the "all"
 // pseudo-provider, in the order an advertised accepted-value list renders.
 func canonicalProviderNames() []string {
@@ -657,7 +662,7 @@ func TestProviderDescription_DerivesFromSelectionNames(t *testing.T) {
 			t.Errorf("ProviderDescription() must mention canonical provider %q; got: %q", name, desc)
 		}
 	}
-	if strings.Contains(desc, `"claude", "codex", or "all"`) {
+	if strings.Contains(desc, stalePreAgyProviderList) {
 		t.Error("ProviderDescription() still contains the pre-agy hardcoded provider list")
 	}
 }
@@ -666,7 +671,7 @@ func TestProviderDescription_DerivesFromSelectionNames(t *testing.T) {
 // gap-mcp-provider-description-omits-agy regression: every tool schema that
 // advertises the provider filter must list every canonical provider
 // (derived from selection.Names(), not a hardcoded copy), and the pre-agy
-// text `"claude", "codex", or "all"` must be gone. query_turn_cost is the one
+// hardcoded list must be gone. query_turn_cost is the one
 // deliberately provider-restricted tool: it must still name the rejected
 // providers (including agy) instead of going silent about them.
 func TestProviderParameterDescriptions_AdvertiseEveryCanonicalProvider(t *testing.T) {
@@ -691,7 +696,7 @@ func TestProviderParameterDescriptions_AdvertiseEveryCanonicalProvider(t *testin
 					def.Name, wantList, prop.Description)
 			}
 		}
-		if strings.Contains(prop.Description, `"claude", "codex", or "all"`) {
+		if strings.Contains(prop.Description, stalePreAgyProviderList) {
 			t.Errorf("%s provider description still contains the pre-agy hardcoded provider list", def.Name)
 		}
 		if !strings.Contains(prop.Description, strconv.Quote(selection.AllName)) {

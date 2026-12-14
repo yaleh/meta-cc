@@ -28,7 +28,7 @@ func fileToolDefinitions() []Tool {
 			},
 			"provider": {
 				Type:        "string",
-				Description: ProviderDescription() + ` "claude" returns the Claude session directory unchanged; "codex" and "agy" resolve only that provider's raw session files (returned as an explicit "files" list plus "directory" when they share one parent); "all" returns a per-provider breakdown ({"providers": {...}}) since different providers' files never share one directory. Unavailable/invalid providers fail with an error instead of silently falling back to the host default.`,
+				Description: ProviderDescription() + ` "claude" returns the Claude session directory unchanged; every other provider resolves only that provider's raw session files (returned as an explicit "files" list plus "directory" when they share one parent); "all" returns a per-provider breakdown ({"providers": {...}}) since different providers' files never share one directory. Unavailable/invalid providers fail with an error instead of silently falling back to the host default.`,
 			},
 			"working_dir": {
 				Type:        "string",
@@ -88,7 +88,7 @@ func fileToolDefinitions() []Tool {
 			},
 			"provider": {
 				Type:        "string",
-				Description: ProviderDescription() + ` "claude" returns the Claude JSONL schema/templates unchanged; "codex" and "agy" return that provider's own raw transcript schema instead of a lossy projection onto the Claude schema (codex also ships its jq query templates); "all" returns a per-provider breakdown ({"providers": {...}}). Unavailable/invalid providers fail with an error instead of silently falling back to the host default.`,
+				Description: ProviderDescription() + ` "claude" returns the Claude JSONL schema/templates unchanged; every other provider returns that provider's own raw transcript schema instead of a lossy projection onto the Claude schema (codex also ships its jq query templates); "all" returns a per-provider breakdown ({"providers": {...}}). Unavailable/invalid providers fail with an error instead of silently falling back to the host default.`,
 			},
 			"working_dir": {
 				Type:        "string",

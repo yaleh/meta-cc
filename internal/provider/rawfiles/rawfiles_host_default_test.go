@@ -41,7 +41,7 @@ func TestParseProviderFilter_ExplicitUnchanged(t *testing.T) {
 
 	got, err = ParseProviderFilter("all")
 	require.NoError(t, err)
-	require.Equal(t, []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy}, got)
+	require.Equal(t, []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy, conversation.ProviderCodebuddy}, got)
 
 	_, err = ParseProviderFilter("openai")
 	require.Error(t, err)

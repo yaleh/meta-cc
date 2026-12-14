@@ -19,7 +19,8 @@ func TestResolveSelectsProviderSet(t *testing.T) {
 		{"claude", []conversation.ProviderID{conversation.ProviderClaude}},
 		{"codex", []conversation.ProviderID{conversation.ProviderCodex}},
 		{"agy", []conversation.ProviderID{conversation.ProviderAgy}},
-		{"all", []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy}},
+		{"codebuddy", []conversation.ProviderID{conversation.ProviderCodebuddy}},
+		{"all", []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy, conversation.ProviderCodebuddy}},
 	}
 	for _, tt := range tests {
 		got, err := Resolve(tt.name)
@@ -35,7 +36,7 @@ func TestResolveSelectsProviderSet(t *testing.T) {
 // TestResolveOmittedFollowsHostDefault proves an empty name resolves through
 // the process host default, never a hard-coded provider.
 func TestResolveOmittedFollowsHostDefault(t *testing.T) {
-	for _, host := range []string{"codex", "claude", "agy"} {
+	for _, host := range []string{"codex", "claude", "agy", "codebuddy"} {
 		restore := config.SwapProcessDefault(host)
 		got, err := Resolve("")
 		restore()
@@ -62,7 +63,7 @@ func TestResolveAllReturnsCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve(all) after mutation: %v", err)
 	}
-	want := []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy}
+	want := []conversation.ProviderID{conversation.ProviderClaude, conversation.ProviderCodex, conversation.ProviderAgy, conversation.ProviderCodebuddy}
 	if !reflect.DeepEqual(second, want) {
 		t.Errorf("Resolve(all) after mutating a previous result = %v, want %v", second, want)
 	}
@@ -79,7 +80,7 @@ func TestResolveRejectsUnknownProvider(t *testing.T) {
 	if got != nil {
 		t.Errorf("Resolve(bogus) = %v, want nil provider set", got)
 	}
-	want := `invalid provider "bogus": must be "claude", "codex", "agy", or "all"`
+	want := `invalid provider "bogus": must be "claude", "codex", "agy", "codebuddy", or "all"`
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err.Error(), want)
 	}
@@ -88,7 +89,7 @@ func TestResolveRejectsUnknownProvider(t *testing.T) {
 // TestNames pins the canonical name list, which is what "adding a fourth
 // provider" would extend.
 func TestNames(t *testing.T) {
-	want := []string{"claude", "codex", "agy"}
+	want := []string{"claude", "codex", "agy", "codebuddy"}
 	if got := Names(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Names() = %v, want %v", got, want)
 	}
@@ -113,7 +114,7 @@ func TestIsAll(t *testing.T) {
 // TestInvalidErrorIsCanonical pins the shared error helper on its own, so the
 // dispatcher can reuse it without a second copy of the message.
 func TestInvalidErrorIsCanonical(t *testing.T) {
-	want := `invalid provider "gemini": must be "claude", "codex", "agy", or "all"`
+	want := `invalid provider "gemini": must be "claude", "codex", "agy", "codebuddy", or "all"`
 	if got := InvalidError("gemini").Error(); got != want {
 		t.Errorf("InvalidError = %q, want %q", got, want)
 	}
