@@ -40,3 +40,4 @@ goal_ac: AC-002
 - scripts/install/install-codebuddy-mcp.sh
 - scripts/install/uninstall-codebuddy-mcp.sh
 - plugin-src/scripts/launch-mcp.js
+- tasks/CODEBUDDY-007.md
