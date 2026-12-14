@@ -11,6 +11,7 @@ extra:
   scope.owner_repo: meta-cc
 depends_on:
   - CODEBUDDY-002
+goal_ac: AC-002
 ---
 ## Finding
 `internal/provider/selection/selection.go:28` 的 `providers` slice 是唯一真源；`internal/config/provider.go:18-29` 的 `validHosts`/Host 常量决定 `META_CC_HOST` 与 omitted-provider 默认。指南第 7 节指出工具描述是最容易漏的一面：实测 `internal/mcp/tools/tools.go:25` 与 `tooldefs_files.go:31,91` 至今仍写 `"claude", "codex", or "all"`，连 agy 都漏了（`gap-mcp-provider-description-omits-agy`）。CodeBuddy 无已知 host env，必须在注册处显式钉 `META_CC_HOST=codebuddy`。
