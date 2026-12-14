@@ -36,7 +36,8 @@ goal_ac: AC-002
 
 ## Touches
 - internal/conversation/provider.go
-- internal/locator/codebuddy/codebuddy.go
-- internal/locator/codebuddy/codebuddy_test.go
-- internal/provider/codebuddy/provider.go
-- internal/provider/codebuddy/provider_test.go
+- internal/locator/codebuddy/codebuddy.go (new)
+- internal/locator/codebuddy/codebuddy_test.go (new)
+- internal/provider/codebuddy/provider.go (new)
+- internal/provider/codebuddy/provider_test.go (new)
+- tasks/CODEBUDDY-002.md
