@@ -1,7 +1,7 @@
 ---
 id: CODEBUDDY-007
 title: "codebuddy: MCP host 注册、安装/卸载与打包一致性"
-status: todo
+status: ready
 labels:
   - codebuddy
   - provider
