@@ -13,6 +13,7 @@ depends_on:
   - CODEBUDDY-005
   - CODEBUDDY-006
   - CODEBUDDY-007
+goal_ac: AC-002
 ---
 ## Finding
 指南第 15/16 节要求 fixture + 隔离 `$HOME` 的 e2e + 文档 + 发布一致性。agy 的 `GOAL-001/AC-001` 以 `scripts/agy-support-acceptance.sh` 为唯一验收入口；版本面漏改曾让发布门禁不可通过（`bump-plugin-version.sh` 曾漏 agy manifest）。
