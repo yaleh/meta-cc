@@ -31,7 +31,9 @@ goal_ac: AC-002
 - [ ] 标题/cwd/created/updated 有值且 created≠updated；缺失 usage 为零值、损坏值 fail-closed。
 
 ## Definition of Done
-- [ ] token 与元数据不再被静默丢弃；相关单测全绿。
+- [ ] token 与元数据不再被静默丢弃：fixture 的 input/output/cache/reasoning token 与首个非空 model 解析进 Turn/Session，可在 fixture 上逐项核对。
+- [ ] `query_session_signals {type:"tokens", provider:"codebuddy"}` 在 fixture 会话上返回非空记录，且 codebuddy 与 agy 走同一 provider 投影路径。
+- [ ] 标题/cwd/created/updated 有值且 created≠updated；缺失 usage 解析为零值，非数值 fail-closed 并带行号；相关单测与 `make test-scoped PKGS=./internal/provider/...` 全绿。
 
 ## Touches
 - internal/provider/codebuddy/provider.go
@@ -39,3 +41,4 @@ goal_ac: AC-002
 - internal/mcp/executor/queries/signals.go
 - internal/mcp/executor/queries/signals_test.go
 - docs/reference/codebuddy-history-model.md
+- tasks/CODEBUDDY-003.md
