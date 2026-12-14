@@ -125,7 +125,20 @@ func newSummariesReader(ctx context.Context, db *sql.DB, path string) (*summarie
 		reader.index[spec.column] = len(reader.columns)
 		reader.columns = append(reader.columns, spec.column)
 		reader.numeric = append(reader.numeric, spec.numeric)
-		names = append(names, spec.column)
+		// The measured store declares its timestamp columns DATETIME while
+		// storing ISO-8601 text (PRAGMA table_info: declared datetime,
+		// typeof(value)=text). The SQLite driver honours that declaration and
+		// hands such a value back as time.Time on a raw scan, which the
+		// keyset path cannot project, and which would also reformat the
+		// stored text. Selecting every non-numeric column through
+		// CAST(<col> AS TEXT) makes the driver return the stored bytes, so
+		// the cursor key stays byte-identical to what ORDER BY compared.
+		// Numeric columns keep their native type (and their integer scan).
+		if spec.numeric {
+			names = append(names, spec.column)
+			continue
+		}
+		names = append(names, "CAST("+spec.column+" AS TEXT)")
 	}
 	reader.strs = make([]sql.NullString, len(reader.columns))
 	reader.nums = make([]sql.NullInt64, len(reader.columns))

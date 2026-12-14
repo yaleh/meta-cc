@@ -94,6 +94,17 @@ value rather than failing the whole listing or guessing at the data. All values
 are scanned through nullable destinations, so a `NULL` column is also a zero
 value.
 
+The measured store declares `last_modified_time` and `last_user_input_time` as
+`DATETIME` while storing ISO-8601 text in them (`PRAGMA table_info` reports the
+declared type; `typeof(value)` reports `text`). The SQLite driver honours the
+declaration and returns such a value as `time.Time` on a raw scan, which the
+bounded (cursor) path cannot project and which would reformat the stored text.
+Every non-numeric column is therefore selected through `CAST(<col> AS TEXT)`,
+so both the projected metadata and the keyset cursor carry the exact stored
+bytes (a `time.Time` format would turn the date/time space into `T` and break
+the continuation comparison). Numeric columns such as `nesting_depth` keep
+their native type.
+
 Because `IsSubagent` is now populated, the shared filter dimensions work on
 agy metadata the same way they work for Codex: an agy listing can be narrowed
 by `parent_thread_id`, `archived`, `status`, and the new `created_at`/

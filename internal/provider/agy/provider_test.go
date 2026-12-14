@@ -1193,6 +1193,60 @@ func writeSummaries(t *testing.T, root string, version int, rows []map[string]st
 	}
 }
 
+// writeDatetimeSummaries creates the measured real-store shape: the timestamp
+// columns are declared DATETIME (PRAGMA table_info) while their values are
+// stored as ISO-8601 text. The driver honours the declaration and returns a
+// DATETIME-declared value as time.Time on a raw scan, which is exactly the
+// bounded-pagination failure mode the CAST(... AS TEXT) projection fixes. The
+// TEXT-declared fixture (writeSummaries) never exercised this.
+func writeDatetimeSummaries(t *testing.T, root string, version int, rows []map[string]string) {
+	t.Helper()
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatalf("mkdir root: %v", err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(root, "conversation_summaries.db"))
+	if err != nil {
+		t.Fatalf("open summaries db: %v", err)
+	}
+	defer db.Close()
+
+	statements := []string{
+		`CREATE TABLE search_schema_version (version INTEGER)`,
+		`CREATE TABLE conversation_summaries (
+			conversation_id TEXT, title TEXT, workspace_uris TEXT, last_modified_time DATETIME,
+			last_user_input_time DATETIME, status TEXT, source TEXT,
+			parent_conversation_id TEXT, agent_name TEXT, nesting_depth INTEGER)`,
+		`INSERT INTO search_schema_version(version) VALUES (` + itoa(version) + `)`,
+	}
+	for _, statement := range statements {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatalf("exec %q: %v", statement, err)
+		}
+	}
+	for _, row := range rows {
+		var nesting interface{}
+		if value := row["nesting"]; value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil {
+				t.Fatalf("nesting depth %q: %v", value, err)
+			}
+			nesting = parsed
+		}
+		if _, err := db.Exec(
+			`INSERT INTO conversation_summaries(
+				conversation_id, title, workspace_uris, last_modified_time,
+				last_user_input_time, status, source,
+				parent_conversation_id, agent_name, nesting_depth)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			row["id"], row["title"], row["workspaces"], row["modified"],
+			row["last_user_input"], row["status"], row["source"],
+			row["parent"], row["agent"], nesting,
+		); err != nil {
+			t.Fatalf("insert summary row: %v", err)
+		}
+	}
+}
+
 // writeLegacySummaries creates the pre-DIR-030 four-column shape so the
 // provider's column-tolerance can be exercised: a store that predates the
 // documented metadata columns must still list, with those fields at zero.
@@ -1461,6 +1515,181 @@ func TestListSessionsPageRejectsInvalidCursor(t *testing.T) {
 	}
 	if _, err := p.ListSessionsPage(ctx, conversation.SessionFilter{}, page.NextCursor); err != nil {
 		t.Fatalf("provider-issued cursor rejected: %v", err)
+	}
+}
+
+// datetimeSummariesStore mirrors pagedListingOrderStore but with the measured
+// real-store declarations: last_modified_time / last_user_input_time are
+// DATETIME while the stored values remain ISO-8601 text. Same creation order
+// (CreatedAt DESC, conversation ID ASC), so the pages must reproduce it too.
+func datetimeSummariesStore(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	writeDatetimeSummaries(t, root, supportedSummariesVersion, []map[string]string{
+		// CreatedAt 12:00, last_modified 10:00.
+		{"id": "conv-newest", "title": "keep newest",
+			"modified": "2026-12-10 10:00:00.000000001+00:00", "last_user_input": "2026-12-10 12:00:00.000000001+00:00"},
+		// No last_user_input_time: CreatedAt falls back to last_modified 11:00.
+		{"id": "conv-middle", "title": "keep middle",
+			"modified": "2026-12-10 11:00:00.000000001+00:00"},
+		// CreatedAt 09:00 even though last_modified is the newest 13:00.
+		{"id": "conv-oldest", "title": "drop oldest",
+			"modified": "2026-12-10 13:00:00.000000001+00:00", "last_user_input": "2026-12-10 09:00:00.000000001+00:00"},
+		{"id": "conv-b", "title": "keep b",
+			"modified": "2026-12-10 10:30:00.000000001+00:00", "last_user_input": ""},
+		// Same CreatedAt: ordered by conversation id ascending. With 2-row
+		// pages the pair straddles page 2/3, so the cursor tie-break is on the
+		// path between them.
+		{"id": "conv-tie-b", "title": "keep tie b",
+			"modified": "2026-12-10 10:15:00.000000001+00:00"},
+		{"id": "conv-tie-a", "title": "keep tie a",
+			"modified": "2026-12-10 10:15:00.000000001+00:00"},
+	})
+	return root
+}
+
+// TestSummariesReaderDatetimeColumnsProjectStoredText pins the CAST projection:
+// every non-numeric column is selected as CAST(<col> AS TEXT), the numeric
+// column keeps its native type, and the raw-value projection returns the
+// stored timestamp text verbatim (a time.Time here is the real-store bug).
+func TestSummariesReaderDatetimeColumnsProjectStoredText(t *testing.T) {
+	root := datetimeSummariesStore(t)
+	path := filepath.Join(root, "conversation_summaries.db")
+	db, err := sql.Open("sqlite", readOnlyDSN(path))
+	if err != nil {
+		t.Fatalf("open summaries db: %v", err)
+	}
+	defer db.Close()
+
+	ctx := context.Background()
+	reader, err := newSummariesReader(ctx, db, path)
+	if err != nil {
+		t.Fatalf("newSummariesReader(): %v", err)
+	}
+	for _, spec := range summariesColumns {
+		if spec.numeric {
+			if strings.Contains(reader.selectList, "CAST("+spec.column) {
+				t.Errorf("selectList = %q: numeric column %q must stay native", reader.selectList, spec.column)
+			}
+			continue
+		}
+		want := "CAST(" + spec.column + " AS TEXT)"
+		if !strings.Contains(reader.selectList, want) {
+			t.Errorf("selectList = %q: missing %q for non-numeric column %q", reader.selectList, want, spec.column)
+		}
+	}
+
+	rows, err := db.QueryContext(ctx,
+		`SELECT `+reader.selectList+` FROM conversation_summaries WHERE conversation_id = 'conv-newest'`)
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		t.Fatal("conv-newest row missing")
+	}
+	values, err := scanSummaryValues(rows, len(reader.columns))
+	if err != nil {
+		t.Fatalf("scanSummaryValues(): %v", err)
+	}
+	row, err := reader.rowFromValues(values)
+	if err != nil {
+		t.Fatalf("rowFromValues(): %v", err)
+	}
+	if got, want := row.LastModified, "2026-12-10 10:00:00.000000001+00:00"; got != want {
+		t.Errorf("LastModified = %q, want the stored text %q", got, want)
+	}
+	if got, want := row.LastUserInput, "2026-12-10 12:00:00.000000001+00:00"; got != want {
+		t.Errorf("LastUserInput = %q, want the stored text %q", got, want)
+	}
+}
+
+// TestListSessionsPageDatetimeDeclaredColumns drives the bounded path on the
+// real-store column declarations: first page, cursor continuation, exhaustion,
+// and the same-timestamp id tie-break. It asserts the cursor carries the
+// stored timestamp text byte-for-byte (RFC3339Nano formatting would replace
+// the date/time space with "T"), and that no row is dropped as unreadable.
+func TestListSessionsPageDatetimeDeclaredColumns(t *testing.T) {
+	root := datetimeSummariesStore(t)
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	ctx := context.Background()
+
+	want := []string{"conv-newest", "conv-middle", "conv-b", "conv-tie-a", "conv-tie-b", "conv-oldest"}
+	// Cursor after each cursor-bearing page = the Created text of that page's
+	// last returned row, exactly as stored.
+	wantCursors := []string{
+		"2026-12-10 11:00:00.000000001+00:00", // conv-middle falls back to last_modified
+		"2026-12-10 10:15:00.000000001+00:00", // conv-tie-a, same timestamp as conv-tie-b
+	}
+
+	var paged []conversation.Session
+	cursor := ""
+	pages := 0
+	for {
+		page, err := p.listSessionsPage(ctx, conversation.SessionFilter{}, cursor, 2)
+		if err != nil {
+			t.Fatalf("listSessionsPage(cursor=%q): %v", cursor, err)
+		}
+		if len(page.Sessions) > 2 {
+			t.Fatalf("page returned %d sessions, want <= 2", len(page.Sessions))
+		}
+		paged = append(paged, page.Sessions...)
+		if page.NextCursor == "" {
+			pages++
+			break
+		}
+		if pages >= len(wantCursors) {
+			t.Fatalf("unexpected extra page %d after %d pages", pages+1, len(wantCursors))
+		}
+		key, err := decodeAgyCursor(page.NextCursor)
+		if err != nil {
+			t.Fatalf("decode cursor from page %d: %v", pages+1, err)
+		}
+		if got, want := key.Created, wantCursors[pages]; got != want {
+			t.Fatalf("page %d cursor Created = %q, want the stored text %q", pages+1, got, want)
+		}
+		if strings.Contains(key.Created, "T") || strings.Contains(key.Created, "Z") {
+			t.Fatalf("page %d cursor Created = %q looks time.Time-formatted, not stored text", pages+1, key.Created)
+		}
+		pages++
+		cursor = page.NextCursor
+	}
+	if pages != 3 {
+		t.Fatalf("pages = %d, want 3 (6 rows in 2-row pages)", pages)
+	}
+	requireIDs(t, paged, want)
+	if warnings := p.Warnings(); len(warnings) != 0 {
+		t.Fatalf("Warnings() = %v, want none", warnings)
+	}
+}
+
+// TestFetchSessionsBoundedDatetimeDeclaredColumns pins the bounded entry point
+// on the DATETIME-declared store: a limit smaller than the corpus is answered
+// from pages, a limit larger than the corpus returns everything, and the
+// projection records no unreadable-row warning.
+func TestFetchSessionsBoundedDatetimeDeclaredColumns(t *testing.T) {
+	root := datetimeSummariesStore(t)
+	p := NewProvider(agy.NewAgyLocatorAt(root), "")
+	ctx := context.Background()
+
+	want := []string{"conv-newest", "conv-middle", "conv-b", "conv-tie-a", "conv-tie-b", "conv-oldest"}
+
+	top, err := p.FetchSessionsBounded(ctx, conversation.SessionFilter{}, 3)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded(limit=3): %v", err)
+	}
+	requireIDs(t, top, want[:3])
+
+	all, err := p.FetchSessionsBounded(ctx, conversation.SessionFilter{}, len(want)+5)
+	if err != nil {
+		t.Fatalf("FetchSessionsBounded(limit>corpus): %v", err)
+	}
+	requireIDs(t, all, want)
+
+	for _, warning := range p.Warnings() {
+		if strings.Contains(warning, "unexpected driver value") {
+			t.Fatalf("bounded listing recorded %q, want the stored text to project cleanly", warning)
+		}
 	}
 }
 
