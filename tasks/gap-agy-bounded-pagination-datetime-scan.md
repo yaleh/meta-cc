@@ -1,7 +1,7 @@
 ---
 id: gap-agy-bounded-pagination-datetime-scan
 title: "agy: limit>0 的有界分页在真实 store 上返回 0（datetime 声明列被 driverString 拒绝）"
-status: ready
+status: done
 labels:
   - gap
   - agy
