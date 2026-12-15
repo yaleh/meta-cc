@@ -38,3 +38,4 @@ quay 的 `VERSION=0.37.0` 但仓库内 `plugin/.claude-plugin/plugin.json`、`de
 - scripts/hooks/check-version-sync.sh
 - internal/release/consistency_test.go
 - scripts/release/bump-plugin-version.sh
+- tasks/DEPLOY-002.md
