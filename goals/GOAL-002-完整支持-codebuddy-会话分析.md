@@ -1,12 +1,24 @@
 ---
 id: GOAL-002
 title: 完整支持 CodeBuddy 会话分析
-status: active
+status: achieved
 kind: goal
 origin: 用户在 2026-12-14 明确确认：meta-cc 增加 CodeBuddy 支持的目标是完整 session
   provider（能定位、解析、读取并分析 CodeBuddy 会话），而非仅 MCP host onboarding。范围按
   docs/guides/adding-a-coding-agent.md 的 16 个集成面推进。
 activatedAt: 2026-12-14T15:56:07.541Z
+statusLog:
+  - at: 2026-12-15T06:03:44.584Z
+    from: active
+    to: achieved
+    actor: cli
+    reason: "独立裁决: AC-002 achieved (goal gate pass 2026-12-15, criterion exit 0) and
+      the live arm verified the Provider contract (META_CC_HOST=codebuddy,
+      omitted→codebuddy, provider=codebuddy, all includes codebuddy, linked
+      tool_use/tool_result read) on real CodeBuddy 2.191.1; CODEBUDDY-001..008
+      all done; token/model + session metadata, bounded paging, FTS fingerprint,
+      exact project boundary, MCP install/uninstall and release consistency all
+      pass"
 ---
 ## Outcome
 完整支持 CodeBuddy：CodeBuddy 可通过其官方 MCP 机制注册并调用 meta-cc，并由 provider `codebuddy` 定位、解析和分析 CodeBuddy 会话记录。实现必须覆盖 MCP 原生配置、provider/locator/parser、经确认格式来源的 fixture 与自动化测试、token/model 与会话元数据、MCP 全查询表面、安装验证、文档和发布检查。
