@@ -163,6 +163,10 @@ sha_of() { # path
     ' "$1"
 }
 
+sha_or_absent() { # path
+    if [ -f "$1" ]; then sha_of "$1"; else printf 'absent'; fi
+}
+
 expect_not_contains() { # needle description
     case "$SYNC_OUT" in
         *"$1"*) bad "$2" "output unexpectedly contains: $1" ;;
@@ -452,6 +456,40 @@ expect_eq "1" "$(count_enabled_rows agy "$AGY_USER" "$AGY_WORKSPACE")" "agy stil
 expect_eq "1" "$(count_enabled_rows codebuddy "$CB_CONFIG")" "codebuddy still has exactly one enabled row"
 expect_eq "$DEV_BINARY" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "agy dev row keeps its HEAD-build marker"
 expect_eq "" "$(json_get "$CB_CONFIG" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "codebuddy release row carries no dev marker"
+
+# ===========================================================================
+# 8. --dry-run writes no user configuration (DEPLOY-008 AC1)
+#
+# Every path a real run could touch is hashed before and after a dry run of
+# both verbs on all four hosts. The dry run must print the plan and leave
+# every byte identical.
+# ===========================================================================
+DRY_FILES=(
+    "$CB_CONFIG"
+    "$AGY_USER"
+    "$AGY_WORKSPACE"
+    "$HOME/.claude/settings.json"
+    "$CHECKOUT/.claude/settings.local.json"
+    "$HOME/.codex/config.toml"
+    "$CHECKOUT/.codex/config.toml"
+)
+dry_before=""
+for file in "${DRY_FILES[@]}"; do dry_before="$dry_before$(sha_or_absent "$file") "; done
+
+run_sync --host all --dev --root "$CHECKOUT" --workspace "$WORKSPACE" --no-build --dry-run
+expect_rc 0 "all hosts --dev --dry-run"
+expect_contains "+ make -C $CHECKOUT install-local" "dry run prints the claude dev plan"
+expect_contains "+ make -C $CHECKOUT dev-codex" "dry run prints the codex dev plan"
+expect_contains "+ node" "dry run prints the agy/codebuddy engine plans"
+
+run_sync --host all --release --root "$CHECKOUT" --workspace "$WORKSPACE" --no-build --dry-run
+expect_rc 0 "all hosts --release --dry-run"
+expect_contains "+ make -C $CHECKOUT install-user" "dry run prints the claude release plan"
+expect_contains "configure-codex-dev.py --remove" "dry run prints the codex release plan"
+
+dry_after=""
+for file in "${DRY_FILES[@]}"; do dry_after="$dry_after$(sha_or_absent "$file") "; done
+expect_eq "$dry_before" "$dry_after" "--dry-run left every user/project config byte-identical"
 
 echo
 echo "meta-cc-mcp-sync tests: pass $PASS fail $FAIL skip $SKIP"

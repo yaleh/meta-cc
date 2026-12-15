@@ -82,6 +82,32 @@ command each to install and to falsify it:
   wins over the stable install. A dev row on one host and a release row on
   another coexist without conflict — `--status` reads each host's own row.
 
+## Dev channel (run this checkout's HEAD)
+
+To run a build from a local checkout instead of the published one, use the
+one-key channel switch. `--dev` points the host at this checkout's HEAD build;
+`--release` points it back at the stable install above; `--status` reads the
+channel that is actually configured.
+
+```bash
+# preview — prints the plan and writes nothing
+./scripts/install/meta-cc-mcp-sync.sh --host codebuddy --dev --dry-run
+
+# apply (only with the user's explicit authorization: this writes user config)
+./scripts/install/meta-cc-mcp-sync.sh --host codebuddy --dev
+./scripts/install/meta-cc-mcp-sync.sh --host codebuddy --status
+
+# return to the official channel
+./scripts/install/meta-cc-mcp-sync.sh --install-only
+./scripts/install/meta-cc-mcp-sync.sh --host codebuddy --release
+```
+
+The same pattern works for `claude`, `codex`, and `agy`; each host's exact dev
+and release command, the files each one writes, the restart requirement, and
+the rollback procedure are in
+[Development channel: run a HEAD build on any supported host](dev-channel.md).
+Restart the host afterwards: MCP registrations are read at session start.
+
 ## Status of agy session support
 
 > MCP registration, `META_CC_HOST=agy`, and the agy session provider
