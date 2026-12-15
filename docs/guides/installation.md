@@ -40,6 +40,48 @@ plugins have **no slash commands**, so this install ships none. The plugin
 scope ships the MCP server and the three portable skills (`prompt-find`,
 `prompt-list`, `prompt-show`) that agy's plugin loader supports.
 
+## Stable install, upgrades, and verification
+
+meta-cc has one **version-independent** install path for the MCP binary and one
+command each to install and to falsify it:
+
+```bash
+./scripts/install/meta-cc-mcp-sync.sh --install-only
+./scripts/install/meta-cc-mcp-sync.sh --verify-install
+```
+
+- `--install-only` installs the official build at
+  `$HOME/.local/share/meta-cc/meta-cc-mcp` (override the root with
+  `--release-root` or `META_CC_SYNC_RELEASE_ROOT`; on a non-default root set
+  `META_CC_STABLE_ROOT` in the host environment too, because the launcher
+  resolves the same root). It also installs the stable launcher at
+  `$HOME/.local/share/meta-cc/scripts/launch-mcp.js`, writes the
+  `meta-cc-mcp.version` and `meta-cc-mcp.sha256` sidecars, and then reads all
+  of it back: `cmp` against the source build, the digest recomputed, and the
+  version printed. The source defaults to
+  `<root>/plugin-src/bin/meta-cc-mcp` (run `make stage` first) and can be
+  replaced with `--binary PATH`; the version comes from
+  `internal/version/release.json`, else the plugin manifest, and can be
+  overridden with `--version`.
+- `--verify-install` repeats those assertions. It exits **non-zero** for a
+  missing, empty, tampered, or version-unreadable copy, or when the installed
+  bytes differ from the source build; it exits 0 only for a correct copy.
+- The registration rows point at the stable launcher, which never carries a
+  version. **Upgrading is `--install-only` again**: the path stays the same and
+  only the file content (and the version sidecar) changes, so a host row is
+  never rewritten.
+- The launcher prefers the stable install over its versioned download cache
+  (`plugin-data/mcp-bin/v<version>/<platform>/`). A stale cache can therefore
+  not be used silently: `--verify-install` reports drift, and the launcher
+  fails closed on a tampered stable copy instead of falling back to the cache.
+- **Rerun `--install-only` after any plugin upgrade.** `make install-user`
+  rsyncs the plugin tree into the same root and can remove the stable files;
+  `--verify-install` then reports `installed binary is missing`.
+- The dev channel is unchanged: `--host <h> --dev` sets
+  `META_CC_MCP_BINARY=/abs/path/to/<HEAD build>` on that host's row, which
+  wins over the stable install. A dev row on one host and a release row on
+  another coexist without conflict — `--status` reads each host's own row.
+
 ## Status of agy session support
 
 > MCP registration, `META_CC_HOST=agy`, and the agy session provider
@@ -143,7 +185,10 @@ registered row.
 Re-running the installer is a no-op when nothing changed (the file is left
 byte-identical). If the launcher moved — for example after upgrading to a new
 release directory — the managed entry is updated in place. Other servers, and
-unknown top-level keys, are preserved.
+unknown top-level keys, are preserved. Upgrade the binary itself separately
+with `--install-only` and re-check it with `--verify-install` (see
+[Stable install, upgrades, and verification](#stable-install-upgrades-and-verification));
+the registration row does not change.
 
 ### Uninstall
 
@@ -282,9 +327,10 @@ and discovered the real `query_sessions` tool over a clean JSON-RPC stdout.
 ### Repeat installs, upgrades, and uninstall
 
 Repeating the install is a no-op (byte-identical config). Upgrading the meta-cc
-binary is independent of the registration row: the launcher resolves the
-release asset matching the plugin version, so the row does not need to be
-rewritten. Uninstall removes only the managed row and its
+binary is independent of the registration row: `--install-only` replaces the
+content at the stable path
+(`$HOME/.local/share/meta-cc/meta-cc-mcp`), `--verify-install` re-checks it, and
+the row is not rewritten. Uninstall removes only the managed row and its
 `disabledMcpServers` entry:
 
 ```bash
@@ -374,6 +420,17 @@ before relying on an unverified platform.
 - `invalid META_CC_HOST="codebuddy"` at server start — the launcher resolved an
   older `meta-cc-mcp` release that predates CodeBuddy provider support. Upgrade
   the binary or point `META_CC_MCP_BINARY` at a build from this tree.
+- `installed binary is missing: .../meta-cc-mcp` — the stable install is
+  absent (a plugin upgrade may have rsynced over it). Run
+  `./scripts/install/meta-cc-mcp-sync.sh --install-only`, then
+  `--verify-install`.
+- `installed binary is tampered: recorded sha256 ... != actual ...` or
+  `installed binary differs from source` — the stable copy no longer matches
+  what `--install-only` recorded. Rerun `--install-only` from the intended
+  build; do not run the mismatch.
+- `stable install ... does not match its recorded sha256` at launcher start —
+  the launcher refuses to execute a modified stable copy rather than fall
+  back to the versioned download cache.
 - CodeBuddy lists no sessions — check that the server process has
   `META_CC_HOST=codebuddy` (an omitted provider otherwise resolves to `claude`)
   and that the query boundary is the project whose sessions you expect; the

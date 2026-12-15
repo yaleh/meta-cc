@@ -64,6 +64,24 @@ function fakeBinarySource() {
   return '#!/bin/sh\nprintf "executed\\n" > "$META_CC_TEST_MARKER"\nexit 0\n';
 }
 
+/** A fake binary that records WHICH copy ran (`label`), to tell sources apart. */
+function markerBinary(label) {
+  return `#!/bin/sh\nprintf "${label}\\n" > "$META_CC_TEST_MARKER"\nexit 0\n`;
+}
+
+/**
+ * Write the version-independent stable install the sync script's --install-only
+ * produces: <root>/meta-cc-mcp + .version/.sha256 sidecars.
+ */
+function writeStableInstall(root, { body = markerBinary('stable'), version = '4.0.0', digest } = {}) {
+  fs.mkdirSync(root, { recursive: true });
+  const binary = path.join(root, 'meta-cc-mcp');
+  fs.writeFileSync(binary, body, { mode: 0o755 });
+  fs.writeFileSync(`${binary}.version`, `${version}\n`);
+  fs.writeFileSync(`${binary}.sha256`, `${digest || sha256(Buffer.from(body))}\n`);
+  return binary;
+}
+
 function makePluginRoot(version = VERSION) {
   const root = makeTmp('plugin-root');
   fs.mkdirSync(path.join(root, '.claude-plugin'), { recursive: true });
@@ -85,10 +103,14 @@ function baseEnv(overrides = {}) {
     'META_CC_MCP_FORCE_OS',
     'META_CC_MCP_FORCE_ARCH',
     'META_CC_MCP_LOCK_TIMEOUT_MS',
+    'META_CC_STABLE_ROOT',
+    'META_CC_SYNC_RELEASE_ROOT',
   ]) {
     delete env[key];
   }
-  return { ...env, ...overrides };
+  // Hermetic default: an empty stable root, so a developer host's real
+  // ~/.local/share/meta-cc install can never change what these tests measure.
+  return { ...env, META_CC_STABLE_ROOT: makeTmp('stable-root'), ...overrides };
 }
 
 function runLauncher(args, env) {
@@ -448,6 +470,169 @@ test('a bundled bin/ (release archive) is preferred over the network', async () 
   assert.equal(result.status, 0, result.stderr);
   assert.ok(fs.existsSync(marker));
   assert.match(result.stderr, /using bundled binary/);
+});
+
+test('a stable install is preferred over the network and reports its version', async () => {
+  const pluginRoot = makePluginRoot();
+  const stableRoot = makeTmp('stable-root');
+  const marker = path.join(makeTmp('marker'), 'executed');
+  writeStableInstall(stableRoot, { body: markerBinary('stable'), version: '4.0.0' });
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: pluginRoot,
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_RELEASE_BASE: 'http://127.0.0.1:1', // any network attempt would fail
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /using stable install/);
+  assert.match(result.stderr, /version 4\.0\.0/);
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'stable\n');
+});
+
+test('a stable install does not need a plugin manifest', async () => {
+  // The release launcher lives in the stable root; an explicitly installed
+  // stable build must start even if no plugin.json can be read.
+  const stableRoot = makeTmp('stable-root');
+  const marker = path.join(makeTmp('marker'), 'executed');
+  writeStableInstall(stableRoot, { body: markerBinary('stable'), version: '4.1.0' });
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: stableRoot, // no .claude-plugin/plugin.json here
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'stable\n');
+});
+
+test('the stable install outranks a stale bundled binary in the stable root', async () => {
+  // `make install-user` rsyncs bin/meta-cc-mcp into the stable root; after
+  // --install-only the new stable copy must win, or the upgrade is silent.
+  const stableRoot = makeTmp('stable-root');
+  const marker = path.join(makeTmp('marker'), 'executed');
+  fs.mkdirSync(path.join(stableRoot, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(stableRoot, 'bin', 'meta-cc-mcp'), markerBinary('bundled'), { mode: 0o755 });
+  writeStableInstall(stableRoot, { body: markerBinary('stable'), version: '5.0.0' });
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: stableRoot,
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'stable\n');
+  assert.match(result.stderr, /using stable install/);
+});
+
+test('a checkout launcher keeps its own bundled binary (dev channel)', async () => {
+  // A dev checkout (plugin root != stable root) must run its `make stage`
+  // binary, even on a host that also has a release install.
+  const pluginRoot = makePluginRoot();
+  fs.mkdirSync(path.join(pluginRoot, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(pluginRoot, 'bin', 'meta-cc-mcp'), markerBinary('bundled'), { mode: 0o755 });
+  const stableRoot = makeTmp('stable-root');
+  writeStableInstall(stableRoot, { body: markerBinary('stable'), version: '5.0.0' });
+  const marker = path.join(makeTmp('marker'), 'executed');
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: pluginRoot,
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'bundled\n');
+  assert.match(result.stderr, /using bundled binary/);
+});
+
+test('a tampered stable install fails closed and executes nothing', async () => {
+  const pluginRoot = makePluginRoot();
+  const stableRoot = makeTmp('stable-root');
+  const marker = path.join(makeTmp('marker'), 'executed');
+  const body = markerBinary('stable');
+  writeStableInstall(stableRoot, { body, digest: sha256(Buffer.from('some other bytes')) });
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: pluginRoot,
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_RELEASE_BASE: 'http://127.0.0.1:1',
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /does not match its recorded sha256/);
+  assert.equal(fs.existsSync(marker), false, 'a tampered stable install must never execute');
+});
+
+test('an empty stable install fails closed', async () => {
+  const stableRoot = makeTmp('stable-root');
+  fs.writeFileSync(path.join(stableRoot, 'meta-cc-mcp'), '');
+  const marker = path.join(makeTmp('marker'), 'executed');
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: makePluginRoot(),
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /is empty/);
+  assert.equal(fs.existsSync(marker), false);
+});
+
+test('META_CC_MCP_BINARY still wins over the stable install (dev channel)', async () => {
+  const overrideDir = makeTmp('override');
+  const override = path.join(overrideDir, 'meta-cc-mcp');
+  fs.writeFileSync(override, markerBinary('override'), { mode: 0o755 });
+  const stableRoot = makeTmp('stable-root');
+  writeStableInstall(stableRoot, { body: markerBinary('stable'), version: '5.0.0' });
+  const marker = path.join(makeTmp('marker'), 'executed');
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: makePluginRoot(),
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_BINARY: override,
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'override\n');
+});
+
+test('dry run reports the stable install instead of a download', async () => {
+  const stableRoot = makeTmp('stable-root');
+  writeStableInstall(stableRoot, { body: markerBinary('stable'), version: '6.2.0' });
+
+  const result = await runLauncher(['--dry-run'], baseEnv({
+    CLAUDE_PLUGIN_ROOT: makePluginRoot(),
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_RELEASE_BASE: 'http://127.0.0.1:1',
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  const info = JSON.parse(result.stdout.trim());
+  assert.equal(info.source, 'stable');
+  assert.equal(info.stablePreferred, true);
+  assert.equal(info.stableVersion, '6.2.0');
+  assert.equal(info.stableBinary, path.join(stableRoot, 'meta-cc-mcp'));
 });
 
 test('concurrent first starts download exactly once', async () => {

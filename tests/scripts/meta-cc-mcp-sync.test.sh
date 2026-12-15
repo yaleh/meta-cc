@@ -147,6 +147,22 @@ expect_contains() { # needle description
     esac
 }
 
+expect_err_contains() { # needle description
+    case "$SYNC_ERR" in
+        *"$1"*) ok "$2" ;;
+        *) bad "$2" "stderr does not contain: $1
+       stderr: $SYNC_ERR" ;;
+    esac
+}
+
+sha_of() { # path
+    node -e '
+      const crypto = require("node:crypto");
+      const fs = require("node:fs");
+      process.stdout.write(crypto.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"));
+    ' "$1"
+}
+
 expect_not_contains() { # needle description
     case "$SYNC_OUT" in
         *"$1"*) bad "$2" "output unexpectedly contains: $1" ;;
@@ -314,6 +330,116 @@ printf '{broken\n' >"$AGY_USER"
 run_sync --host agy --status --root "$CHECKOUT" --workspace "$WORKSPACE"
 expect_rc 2 "agy --status exits 2 when the config cannot be read"
 expect_contains "not-evaluated" "agy --status reports not-evaluated for an unreadable config"
+
+# ===========================================================================
+# 6. Stable install + verify (DEPLOY-004)
+#
+# The stable path is version-independent; --install-only writes the bytes and
+# reads them back; --verify-install fails closed on missing/empty/tampered/
+# unreadable copies; an upgrade replaces only the target content.
+# ===========================================================================
+write_json "$AGY_USER" "{\"mcpServers\":{\"other\":$UNRELATED_AGY},\"unknownTopLevel\":$UNKNOWN_TOP}"
+
+STABLE_BIN="$RELEASE_ROOT/meta-cc-mcp"
+STABLE_VERSION="$STABLE_BIN.version"
+STABLE_SHA="$STABLE_BIN.sha256"
+SOURCE_BIN="$CHECKOUT/plugin-src/bin/meta-cc-mcp"
+MANIFEST_VERSION="$(json_get "$CHECKOUT/plugin-src/.claude-plugin/plugin.json" version)"
+
+# --install-only with an explicit source + version (the release-asset case).
+printf '#!/bin/sh\nprintf "v1\\n"\n' >"$SOURCE_BIN"
+chmod +x "$SOURCE_BIN"
+SRC_SHA="$(sha_of "$SOURCE_BIN")"
+run_sync --install-only --root "$CHECKOUT" --binary "$SOURCE_BIN" --version 9.9.9
+expect_rc 0 "--install-only"
+expect_eq "$SRC_SHA" "$(sha_of "$STABLE_BIN")" "stable binary holds the source bytes at the version-independent path"
+expect_eq "9.9.9" "$(tr -d '[:space:]' <"$STABLE_VERSION")" "--install-only wrote the version sidecar"
+expect_eq "$SRC_SHA" "$(tr -d '[:space:]' <"$STABLE_SHA")" "--install-only wrote the digest sidecar"
+expect_eq "$(sha_of "$DEV_LAUNCHER")" "$(sha_of "$RELEASE_ROOT/scripts/launch-mcp.js")" "--install-only installed the stable launcher"
+expect_contains "readback OK" "--install-only reads the installed bytes/version back"
+if [ -e "$RELEASE_ROOT/meta-cc-mcp-9.9.9" ] || [ -e "$RELEASE_ROOT/meta-cc-mcp-v9.9.9" ]; then
+    bad "stable path is version-independent" "a versioned path was created beside $STABLE_BIN"
+else
+    ok "stable path is version-independent"
+fi
+
+# Version resolution defaults to the checkout manifest when --version is absent.
+run_sync --install-only --root "$CHECKOUT"
+expect_rc 0 "--install-only without --version"
+expect_eq "$MANIFEST_VERSION" "$(tr -d '[:space:]' <"$STABLE_VERSION")" "--install-only resolves the version from the checkout manifest"
+
+# A correct copy verifies (source defaults to <root>/plugin-src/bin/meta-cc-mcp).
+printf '#!/bin/sh\nprintf "v1\\n"\n' >"$SOURCE_BIN"
+chmod +x "$SOURCE_BIN"
+run_sync --install-only --root "$CHECKOUT" --version 9.9.9
+expect_rc 0 "--install-only before verify"
+run_sync --verify-install --root "$CHECKOUT"
+expect_rc 0 "--verify-install on a correct copy"
+expect_contains "verified" "--verify-install reports the verified reading"
+
+# Upgrade: only the target content changes; the registration row does not.
+run_sync --host codebuddy --release --root "$CHECKOUT" --no-build
+expect_rc 0 "codebuddy --release before the upgrade"
+ROW_BEFORE="$(json_get "$CB_CONFIG" mcpServers.meta-cc)"
+printf '#!/bin/sh\nprintf "v2\\n"\n' >"$SOURCE_BIN"
+chmod +x "$SOURCE_BIN"
+NEW_SHA="$(sha_of "$SOURCE_BIN")"
+run_sync --install-only --root "$CHECKOUT" --binary "$SOURCE_BIN" --version 9.9.10
+expect_rc 0 "--install-only upgrade"
+expect_eq "$ROW_BEFORE" "$(json_get "$CB_CONFIG" mcpServers.meta-cc)" "upgrade leaves the registration row byte-identical"
+expect_eq "9.9.10" "$(tr -d '[:space:]' <"$STABLE_VERSION")" "upgrade updates the version readback"
+expect_eq "$NEW_SHA" "$(sha_of "$STABLE_BIN")" "upgrade replaced the stable binary content"
+run_sync --verify-install --root "$CHECKOUT"
+expect_rc 0 "--verify-install after the upgrade"
+
+# Fail-closed arms: tampered, empty, missing, unreadable version, no source.
+printf 'tampered\n' >>"$STABLE_BIN"
+run_sync --verify-install --root "$CHECKOUT"
+expect_rc 2 "--verify-install rejects a tampered copy"
+expect_err_contains "tampered" "tampered copy names the digest mismatch"
+
+: >"$STABLE_BIN"
+run_sync --verify-install --root "$CHECKOUT"
+expect_rc 2 "--verify-install rejects an empty copy"
+
+rm -f "$STABLE_BIN"
+run_sync --verify-install --root "$CHECKOUT"
+expect_rc 2 "--verify-install rejects a missing copy"
+
+run_sync --install-only --root "$CHECKOUT" --binary "$SOURCE_BIN" --version 9.9.11
+expect_rc 0 "--install-only restores the stable copy"
+rm -f "$STABLE_VERSION"
+run_sync --verify-install --root "$CHECKOUT"
+expect_rc 2 "--verify-install rejects an unreadable version sidecar"
+
+run_sync --install-only --root "$CHECKOUT" --binary "$TMP/absent-binary"
+expect_rc 4 "--install-only fails closed when the source binary is missing"
+
+# The other stable-install shape: a stable binary that no longer matches the
+# source build is still a verify failure even with an intact digest sidecar.
+run_sync --install-only --root "$CHECKOUT" --binary "$SOURCE_BIN" --version 9.9.12
+expect_rc 0 "--install-only before the source-drift probe"
+printf '#!/bin/sh\nprintf "v3\\n"\n' >"$SOURCE_BIN"
+chmod +x "$SOURCE_BIN"
+run_sync --verify-install --root "$CHECKOUT"
+expect_rc 2 "--verify-install rejects an install that drifted from the source"
+expect_err_contains "differs from source" "source drift is named explicitly"
+
+# ===========================================================================
+# 7. dev on one host and release on another coexist without conflict
+# ===========================================================================
+run_sync --install-only --root "$CHECKOUT" --binary "$SOURCE_BIN" --version 9.9.12
+expect_rc 0 "--install-only before the coexistence arm"
+run_sync --host agy --dev --root "$CHECKOUT" --workspace "$WORKSPACE" --no-build
+expect_rc 0 "agy --dev while codebuddy is release"
+run_sync --host codebuddy --release --root "$CHECKOUT" --no-build
+expect_rc 0 "codebuddy --release while agy is dev"
+expect_eq "dev" "$(status_of agy)" "agy reads dev"
+expect_eq "release" "$(status_of codebuddy)" "codebuddy reads release"
+expect_eq "1" "$(count_enabled_rows agy "$AGY_USER" "$AGY_WORKSPACE")" "agy still has exactly one enabled row"
+expect_eq "1" "$(count_enabled_rows codebuddy "$CB_CONFIG")" "codebuddy still has exactly one enabled row"
+expect_eq "$DEV_BINARY" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "agy dev row keeps its HEAD-build marker"
+expect_eq "" "$(json_get "$CB_CONFIG" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "codebuddy release row carries no dev marker"
 
 echo
 echo "meta-cc-mcp-sync tests: pass $PASS fail $FAIL skip $SKIP"

@@ -20,10 +20,21 @@
  *     exception: it prints one JSON line and never starts the server.)
  *   - Resolution order:
  *       1. META_CC_MCP_BINARY              (offline/dev escape hatch)
- *       2. ${CLAUDE_PLUGIN_ROOT}/bin/meta-cc-mcp[.exe]  (release archives and
+ *       2. the version-independent stable install
+ *          (<stable-root>/meta-cc-mcp[.exe], written by
+ *          `meta-cc-mcp-sync.sh --install-only`) — preferred over a bundled
+ *          binary when the launcher itself lives in the stable root, so an
+ *          upgraded stable install is never shadowed by a stale copy under
+ *          bin/; it is always preferred over the versioned cache
+ *       3. ${CLAUDE_PLUGIN_ROOT}/bin/meta-cc-mcp[.exe]  (release archives and
  *          `make stage`/`make install-user` ship the binary there)
- *       3. ${CLAUDE_PLUGIN_DATA}/mcp-bin/v<version>/<platform>/ (warm cache)
- *       4. download + sha256-verify + cache
+ *       4. ${CLAUDE_PLUGIN_DATA}/mcp-bin/v<version>/<platform>/ (warm cache)
+ *       5. download + sha256-verify + cache
+ *
+ *   The stable root is $META_CC_STABLE_ROOT, else $META_CC_SYNC_RELEASE_ROOT
+ *   (the installer's knob), else $XDG_DATA_HOME/meta-cc (default
+ *   ~/.local/share/meta-cc). Its path carries no version: upgrading means
+ *   replacing the file's content, never rewriting a registration row.
  *   - A checksum mismatch, HTTP error, unsupported platform or network
  *     failure prints ONE actionable stderr line and exits non-zero WITHOUT
  *     executing anything.
@@ -139,6 +150,82 @@ function pluginDataRoot() {
 
 function cacheDirFor(version, platformLabel) {
   return path.join(pluginDataRoot(), 'mcp-bin', tagFor(version), platformLabel);
+}
+
+/**
+ * Version-independent stable install root. `meta-cc-mcp-sync.sh --install-only`
+ * writes `<root>/meta-cc-mcp` plus `.version`/`.sha256` sidecars (and a copy of
+ * this launcher under `<root>/scripts/`), so a registration row can point at a
+ * path that never changes across upgrades.
+ */
+function stableInstallRoot() {
+  const explicit = process.env.META_CC_STABLE_ROOT || process.env.META_CC_SYNC_RELEASE_ROOT;
+  if (explicit && String(explicit).trim()) return path.resolve(String(explicit).trim());
+  const xdg = process.env.XDG_DATA_HOME;
+  const base = xdg && xdg.trim() ? xdg : path.join(os.homedir(), '.local', 'share');
+  return path.join(base, 'meta-cc');
+}
+
+function readTrimmed(filePath) {
+  try {
+    return fs.readFileSync(filePath, 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+/** True when `a` and `b` name the same directory (no filesystem resolution). */
+function sameRoot(a, b) {
+  try {
+    return path.resolve(a) === path.resolve(b);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Inspect the stable install for `entry`.
+ *
+ * Returns null when it is absent. A present-but-unusable copy fails closed: an
+ * empty file, or bytes that contradict the `.sha256` sidecar written by
+ * `--install-only`, is a tampered/incomplete install. Falling back to the
+ * versioned cache there would be exactly the silent-old-version failure this
+ * path exists to prevent, so the launcher refuses instead.
+ */
+function stableInstall(entry) {
+  const binary = path.join(stableInstallRoot(), binaryName(entry));
+  let stat;
+  try {
+    stat = fs.statSync(binary);
+  } catch {
+    return null; // absent: not an install
+  }
+  if (!stat.isFile()) {
+    throw new Error(
+      `stable install ${binary} is not a regular file; rerun meta-cc-mcp-sync.sh --install-only`,
+    );
+  }
+  if (stat.size === 0) {
+    throw new Error(`stable install ${binary} is empty; rerun meta-cc-mcp-sync.sh --install-only`);
+  }
+  const version = readTrimmed(`${binary}.version`) || null;
+  const recorded = readTrimmed(`${binary}.sha256`).toLowerCase();
+  if (recorded && !/^[0-9a-f]{64}$/.test(recorded)) {
+    throw new Error(
+      `stable install sidecar ${binary}.sha256 is malformed; rerun meta-cc-mcp-sync.sh --install-only`,
+    );
+  }
+  if (recorded) {
+    const actual = sha256File(binary);
+    if (actual !== recorded) {
+      throw new Error(
+        `stable install ${binary} does not match its recorded sha256 ` +
+          `(recorded ${recorded}, actual ${actual}). It was modified or copied incompletely; ` +
+          `rerun meta-cc-mcp-sync.sh --install-only, then --verify-install.`,
+      );
+    }
+  }
+  return { binary, version, sha256: recorded || null };
 }
 
 function releaseBase() {
@@ -341,10 +428,17 @@ function bundledBinary(pluginRoot, entry) {
 }
 
 /** Resolve everything without downloading; used by --dry-run and the main path. */
-function describePlan(pluginRoot, entry, version) {
+function describePlan(pluginRoot, entry, version, stable = null, preferStable = false) {
   const bundle = bundledBinary(pluginRoot, entry);
   const dir = cacheDirFor(version, entry.platform);
   const cached = path.join(dir, binaryName(entry));
+  const source = preferStable
+    ? 'stable'
+    : bundle
+      ? 'bundled'
+      : cacheIsWarm(cached, `${cached}.sha256`)
+        ? 'cache'
+        : 'download';
   return {
     pluginRoot,
     version,
@@ -352,10 +446,15 @@ function describePlan(pluginRoot, entry, version) {
     platform: entry.platform,
     releaseBase: releaseBase(),
     asset: assetName(version, entry),
+    stableRoot: stableInstallRoot(),
+    stableBinary: stable ? stable.binary : null,
+    stableVersion: stable ? stable.version : null,
+    stablePreferred: preferStable,
     bundledBinary: bundle,
     cacheDir: dir,
     cachePath: cached,
     cacheHit: cacheIsWarm(cached, `${cached}.sha256`),
+    source,
     nodeFloor: NODE_FLOOR,
   };
 }
@@ -411,23 +510,50 @@ async function main(argv) {
     );
   }
 
-  const version = readPluginVersion(pluginRoot);
-  const plan = describePlan(pluginRoot, entry, version);
+  // 2. The version-independent stable install. It is checked before the plugin
+  //    version is needed on purpose: an explicitly installed build must not
+  //    depend on the manifest that happens to ship with this plugin copy.
+  const stable = stableInstall(entry);
+  const bundled = bundledBinary(pluginRoot, entry);
+  // A checkout/dev launcher (plugin root != stable root) keeps using its own
+  // bundled `make stage` binary. The launcher that lives IN the stable root is
+  // the release launcher: there the stable install must win over a stale copy
+  // under bin/ (which `make install-user` leaves from an earlier run).
+  const preferStable = Boolean(stable && (!bundled || sameRoot(pluginRoot, stableInstallRoot())));
 
   if (dryRun) {
-    process.stdout.write(`${JSON.stringify({ ...plan, source: plan.bundledBinary ? 'bundled' : plan.cacheHit ? 'cache' : 'download' })}\n`);
+    let version;
+    try {
+      version = readPluginVersion(pluginRoot);
+    } catch (err) {
+      if (!preferStable) throw err;
+      version = stable.version; // the stable install does not need a manifest
+    }
+    const plan = describePlan(pluginRoot, entry, version, stable, preferStable);
+    process.stdout.write(`${JSON.stringify(plan)}\n`);
     return;
   }
 
-  // 2. A bundled binary (release archive / `make stage`) wins: it is the exact
-  //    artifact that shipped with this plugin version and needs no network.
-  if (plan.bundledBinary) {
-    process.stderr.write(`meta-cc launcher: using bundled binary ${plan.bundledBinary}\n`);
-    runBinary(plan.bundledBinary, forwardArgs);
+  if (preferStable) {
+    process.stderr.write(
+      `meta-cc launcher: using stable install ${stable.binary}` +
+        `${stable.version ? ` (version ${stable.version})` : ''}\n`,
+    );
+    runBinary(stable.binary, forwardArgs);
     return;
   }
 
-  // 3/4. Warm cache, else download + verify + cache.
+  // 3. A bundled binary (release archive / `make stage`) wins over the network:
+  //    it is the exact artifact that shipped with this plugin version.
+  if (bundled) {
+    process.stderr.write(`meta-cc launcher: using bundled binary ${bundled}\n`);
+    runBinary(bundled, forwardArgs);
+    return;
+  }
+
+  // 4/5. Warm cache, else download + verify + cache.
+  const version = readPluginVersion(pluginRoot);
+  const plan = describePlan(pluginRoot, entry, version, stable, false);
   const { binary, cacheHit } = await ensureCached(version, entry);
   process.stderr.write(
     cacheHit
@@ -454,6 +580,8 @@ module.exports = {
   parseChecksums,
   cacheIsWarm,
   cacheDirFor,
+  stableInstallRoot,
+  stableInstall,
   releaseUrl,
   describePlan,
   readPluginVersion,
