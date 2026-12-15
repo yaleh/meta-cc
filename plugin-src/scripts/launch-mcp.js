@@ -174,10 +174,25 @@ function readTrimmed(filePath) {
   }
 }
 
-/** True when `a` and `b` name the same directory (no filesystem resolution). */
+/**
+ * True when `a` and `b` name the same directory.
+ *
+ * Node resolves a module's `__dirname` to its realpath, while a caller-supplied
+ * root (META_CC_STABLE_ROOT, $HOME-derived) keeps the spelling it was given. On
+ * a host whose home is a symlink (`/home/u -> /data/home/u`) those strings
+ * differ while naming one directory, so compare realpaths. Falling back to the
+ * lexical path keeps a not-yet-created root comparable.
+ */
 function sameRoot(a, b) {
+  const real = (value) => {
+    try {
+      return fs.realpathSync(value);
+    } catch {
+      return path.resolve(value);
+    }
+  };
   try {
-    return path.resolve(a) === path.resolve(b);
+    return real(a) === real(b);
   } catch {
     return false;
   }

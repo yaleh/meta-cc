@@ -491,6 +491,27 @@ dry_after=""
 for file in "${DRY_FILES[@]}"; do dry_after="$dry_after$(sha_or_absent "$file") "; done
 expect_eq "$dry_before" "$dry_after" "--dry-run left every user/project config byte-identical"
 
+# ===========================================================================
+# 9. The release launcher recognizes its stable root through a symlinked HOME
+#
+# Node resolves the launcher's own root to its realpath, while
+# META_CC_STABLE_ROOT keeps the spelling it was given. A symlinked home
+# (/home/u -> /data/home/u) must not make the release launcher fall back to a
+# stale bundled binary (DEPLOY-008).
+# ===========================================================================
+LINK_PARENT="$TMP/link"
+mkdir -p "$LINK_PARENT"
+ln -sfn "$HOME" "$LINK_PARENT/home"
+SYMLINKED_ROOT="$LINK_PARENT/home/.local/share/meta-cc"
+LAUNCHER_PLAN="$(META_CC_STABLE_ROOT="$SYMLINKED_ROOT" META_CC_MCP_LAUNCHER_DRY_RUN=1 node "$RELEASE_LAUNCHER")"
+plan_field() { # plan-json field
+    node -e 'const p = JSON.parse(process.argv[1]); process.stdout.write(String(p[process.argv[2]]));' "$1" "$2"
+}
+expect_eq "true" "$(plan_field "$LAUNCHER_PLAN" stablePreferred)" \
+    "symlinked HOME: the stable install is preferred over the bundled copy"
+expect_eq "$SYMLINKED_ROOT/meta-cc-mcp" "$(plan_field "$LAUNCHER_PLAN" stableBinary)" \
+    "symlinked HOME: the stable binary is resolved through the symlink"
+
 echo
 echo "meta-cc-mcp-sync tests: pass $PASS fail $FAIL skip $SKIP"
 [ "$FAIL" -eq 0 ]
