@@ -31,7 +31,8 @@ quay 用两个检查读同一份 `hosts.json`：`host-doctor.ts` 报告机器实
 - [ ] 缺 host CLI 或无法读配置时为 not-evaluated(3)，不是 pass(0) 也不是 fail(1)。
 
 ## Definition of Done
-- [ ] 部署漂移在发布门禁中被机械发现，不依赖人工检查。
+- [ ] 部署漂移在发布门禁中被机械发现，不依赖人工检查：host 注册缺失、同一 host 出现双 enabled 行或版本面不一致时，门禁以非零退出阻断发布。
+- [ ] 机器状态与仓库状态两个读数可各自独立运行、相互不替代，且对同一份 `plugin-src/hosts.json` 输入给出可复现的 0/1/3 判定。
 
 ## Touches
 - scripts/checks/host-doctor.sh (new)
@@ -39,3 +40,4 @@ quay 用两个检查读同一份 `hosts.json`：`host-doctor.ts` 报告机器实
 - delivery-manifest.json (new)
 - scripts/release/pre-release-check.sh
 - Makefile
+- tasks/DEPLOY-007.md
