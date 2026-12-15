@@ -547,7 +547,7 @@ fi
 # release already exists (a re-run, or a post-publish ledger call). When it
 # cannot be evaluated the result is a warning, never a pass: an unverified
 # artifact is not a verified one.
-RELEASE_CHECKSUMS_URL="https://github.com/yaleh/meta-cc/releases/download/$VERSION/checksums.txt"
+RELEASE_CHECKSUMS_URL="https://github.com/yaleh/meta-cc/releases/download/v$VERSION_NUM/checksums.txt"
 if [ -f "$VERIFY_RELEASE_INSTALL" ] && command -v curl >/dev/null 2>&1 \
     && curl -fsI --max-time 15 "$RELEASE_CHECKSUMS_URL" >/dev/null 2>&1; then
     VERIFY_INSTALL_RC=0
