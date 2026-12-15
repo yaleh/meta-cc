@@ -116,15 +116,19 @@ install_plugin() {
     fi
 
     local src="$ROOT/plugin-src"
-    local claude_ver antigravity_ver
+    local claude_ver antigravity_ver claude_release_ver
     claude_ver="$(plugin_version "$src/.claude-plugin/plugin.json")"
     antigravity_ver="$(plugin_version "$src/.antigravity-plugin/plugin.json")"
     if [ -z "$antigravity_ver" ]; then
         echo "install-agy-mcp: missing or version-less $src/.antigravity-plugin/plugin.json" >&2
         exit 2
     fi
-    if [ "$claude_ver" != "$antigravity_ver" ]; then
-        echo "install-agy-mcp: agy plugin version $antigravity_ver != Claude plugin version $claude_ver;" \
+    # The agy manifest is a RELEASE carrier (bare X.Y.Z); the Claude manifest is
+    # the derived DEV carrier (X.Y.Z-dev) in a checkout. Compare like with like,
+    # otherwise every checkout fails with a bogus version mismatch (DEPLOY-006).
+    claude_release_ver="${claude_ver%-dev}"
+    if [ "$claude_release_ver" != "$antigravity_ver" ]; then
+        echo "install-agy-mcp: agy plugin version $antigravity_ver != Claude plugin version $claude_release_ver;" \
              "run scripts/release/bump-plugin-version.sh (or align the manifests)" >&2
         exit 2
     fi

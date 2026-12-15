@@ -94,13 +94,17 @@ run_expect_rc() { # expected-rc description command...
 
 # ---------------------------------------------------------------------------
 # Repo hygiene: the agy manifest must track the canonical plugin version.
+# The agy manifest is a RELEASE carrier (bare X.Y.Z); in a checkout the Claude
+# manifest is the derived DEV carrier (X.Y.Z-dev, DEPLOY-002), so parity is
+# asserted on the release number, not on the raw string.
 # ---------------------------------------------------------------------------
 claude_ver="$(json_get "$ROOT/plugin-src/.claude-plugin/plugin.json" version)"
+claude_release_ver="${claude_ver%-dev}"
 agy_ver="$(json_get "$ROOT/plugin-src/.antigravity-plugin/plugin.json" version)"
-if [ -n "$agy_ver" ] && [ "$agy_ver" = "$claude_ver" ]; then
-    ok "agy plugin manifest version matches the Claude manifest ($agy_ver)"
+if [ -n "$agy_ver" ] && [ "$agy_ver" = "$claude_release_ver" ]; then
+    ok "agy plugin manifest version matches the Claude release version ($agy_ver)"
 else
-    bad "agy plugin manifest version parity" "claude=$claude_ver agy=$agy_ver"
+    bad "agy plugin manifest version parity" "claude-release=$claude_release_ver agy=$agy_ver"
 fi
 
 # ---------------------------------------------------------------------------
