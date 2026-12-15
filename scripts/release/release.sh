@@ -283,18 +283,36 @@ fi
 echo "Step 4: Committing version updates..."
 echo ""
 
+# Every surface bump-plugin-version.sh writes must be staged here. A surface
+# left out of this list stays dirty in the tree, so the tag is created on a
+# commit WITHOUT it and the release workflow's version-consistency test fails
+# (the Antigravity manifest was missing from this list until DEPLOY-006).
+VERSION_SURFACES=(
+    .claude-plugin/marketplace.json
+    plugin-src/.claude-plugin/plugin.json
+    plugin-src/.claude-plugin/marketplace.json
+    plugin-src/.codex-plugin/plugin.json
+    plugin-src/.antigravity-plugin/plugin.json
+    internal/version/release.json
+    CHANGELOG.md
+)
+if [ -f plugin-src/.codebuddy-plugin/plugin.json ]; then
+    VERSION_SURFACES+=(plugin-src/.codebuddy-plugin/plugin.json)
+fi
+
 if [ -n "$DRY_RUN" ]; then
-    echo "[DRY RUN] Would run: git add .claude-plugin/marketplace.json plugin-src/.claude-plugin/plugin.json plugin-src/.claude-plugin/marketplace.json plugin-src/.codex-plugin/plugin.json internal/version/release.json CHANGELOG.md"
+    echo "[DRY RUN] Would run: git add ${VERSION_SURFACES[*]}"
     echo "[DRY RUN] Would commit with message:"
     echo "    chore: release $VERSION"
     echo ""
-    echo "    Update marketplace.json, plugin.json, and CHANGELOG.md to version $VERSION_NUM."
+    echo "    Update every version surface and CHANGELOG.md to version $VERSION_NUM."
     echo ""
 else
-    git add .claude-plugin/marketplace.json plugin-src/.claude-plugin/plugin.json plugin-src/.claude-plugin/marketplace.json plugin-src/.codex-plugin/plugin.json internal/version/release.json CHANGELOG.md
+    git add "${VERSION_SURFACES[@]}"
     git commit -m "chore: release $VERSION
 
-Update marketplace.json, plugin.json, Codex plugin.json, internal/version/release.json, and CHANGELOG.md to version $VERSION_NUM.
+Update every version surface (Claude, Codex, Antigravity, marketplace,
+internal/version/release.json) and CHANGELOG.md to version $VERSION_NUM.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
