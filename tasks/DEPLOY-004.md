@@ -25,12 +25,12 @@ quay 的注册行 args[0] 固定为版本无关路径 `~/.local/share/quay/quay.
 4. 文档记录按需 sync 与升级步骤。
 
 ## Acceptance Criteria
-- [ ] 注册路径与具体版本无关；升级只更新目标内容不改注册行。
-- [ ] `--verify-install` 对缺失/空/篡改副本非零退出，对正确副本 exit 0。
-- [ ] dev 行与 release 行可共存于不同 host 而不冲突。
+- [x] 注册路径与具体版本无关；升级只更新目标内容不改注册行。
+- [x] `--verify-install` 对缺失/空/篡改副本非零退出，对正确副本 exit 0。
+- [x] dev 行与 release 行可共存于不同 host 而不冲突。
 
 ## Definition of Done
-- [ ] 消费机可通过一条命令安装/复核正式版本，且不会被旧缓存静默误导（安装后回读版本号，确认与源副本字节一致）。
+- [x] 消费机可通过一条命令安装/复核正式版本，且不会被旧缓存静默误导（安装后回读版本号，确认与源副本字节一致）。
 
 ## Touches
 - scripts/install/meta-cc-mcp-sync.sh
@@ -39,4 +39,15 @@ quay 的注册行 args[0] 固定为版本无关路径 `~/.local/share/quay/quay.
 - plugin-src/.codebuddy-mcp.json
 - plugin-src/scripts/launch-mcp.js
 - docs/guides/installation.md
+- tests/scripts/meta-cc-mcp-sync.test.sh
+- tests/scripts/launch-mcp.test.js
 - tasks/DEPLOY-004.md
+
+## 验证记录
+- 实现提交 `28119cf` on `task/DEPLOY-004`；未改 `plugin-src/.mcp.json`、`plugin-src/mcp_config.json`、`plugin-src/.codebuddy-mcp.json`：它们本来就把 launcher 声明为插件相对路径（版本无关），且 `internal/release/consistency_test.go` 明确钉住这两行 `./scripts/launch-mcp.js`。稳定化落在 launcher 的解析顺序上：`--install-only` 把二进制的 CONTENT 写到版本无关的 `$RELEASE_ROOT/meta-cc-mcp`，release 行仍指向同一稳定 launcher，升级不改行。
+- `bash tests/scripts/meta-cc-mcp-sync.test.sh` → `meta-cc-mcp-sync tests: pass 108 fail 0 skip 0`：安装后 readback、升级后注册行 byte-identical、tamper/empty/missing/version-unreadable/source-drift 均 exit 2、缺源 exit 4、dev+release 双 host 共存。
+- `node --test tests/scripts/launch-mcp.test.js` → `pass 23 fail 0`：stable 优先于网络、stable 根内压过陈旧 bundled、checkout dev launcher 仍用自己的 bundled、tampered/empty stable fail-closed、`META_CC_MCP_BINARY` 仍优先、dry-run 报 source=stable。
+- `go test ./tests/ -run TestMetaCCMCPSyncAcceptance -count=1` → ok；`go test ./internal/release/ -count=1` → ok；`go build ./...` → ok。
+- L_G scripts/install/meta-cc-mcp-sync.sh: file_noncomment_before=307 file_noncomment_after=458
+- L_G plugin-src/scripts/launch-mcp.js: file_noncomment_before=359 file_noncomment_after=448
+- L_D diff develop...HEAD: docLines=61 codeLines=673 ratio=0.091 verdict=PASS
