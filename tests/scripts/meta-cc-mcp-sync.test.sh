@@ -199,6 +199,7 @@ expect_rc 0 "agy --dev"
 expect_eq "$DEV_LAUNCHER" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc.args.0)" "agy dev row uses the checkout launcher"
 expect_eq "agy" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc.env.META_CC_HOST)" "agy dev row pins META_CC_HOST=agy"
 expect_eq "$DEV_BINARY" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "agy dev row runs the HEAD build via META_CC_MCP_BINARY"
+expect_eq "" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc.env.META_CC_STABLE_ROOT)" "agy dev row carries no stable-root pin"
 expect_eq "" "$(json_get "$AGY_USER" mcpServers.meta-cc)" "agy --dev removed the user-scope row"
 expect_eq "1" "$(count_enabled_rows agy "$AGY_USER" "$AGY_WORKSPACE")" "agy has exactly one enabled meta-cc row after --dev"
 expect_eq "dev" "$(status_of agy)" "agy --status reads dev"
@@ -210,6 +211,7 @@ run_sync --host agy --release --root "$CHECKOUT" --workspace "$WORKSPACE" --no-b
 expect_rc 0 "agy --release"
 expect_eq "$RELEASE_LAUNCHER" "$(json_get "$AGY_USER" mcpServers.meta-cc.args.0)" "agy release row uses the stable launcher"
 expect_eq "" "$(json_get "$AGY_USER" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "agy release row carries no dev binary marker"
+expect_eq "$RELEASE_ROOT" "$(json_get "$AGY_USER" mcpServers.meta-cc.env.META_CC_STABLE_ROOT)" "agy release row pins the stable root"
 expect_eq "" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc)" "agy --release removed the workspace row"
 expect_eq "1" "$(count_enabled_rows agy "$AGY_USER" "$AGY_WORKSPACE")" "agy has exactly one enabled meta-cc row after --release"
 expect_eq "release" "$(status_of agy)" "agy --status reads release"
@@ -258,9 +260,19 @@ run_sync --host codebuddy --release --root "$CHECKOUT" --workspace "$WORKSPACE" 
 expect_rc 0 "codebuddy --release"
 expect_eq "$RELEASE_LAUNCHER" "$(json_get "$CB_CONFIG" mcpServers.meta-cc.args.0)" "codebuddy release row uses the stable launcher"
 expect_eq "" "$(json_get "$CB_CONFIG" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "codebuddy release row carries no dev binary marker"
+expect_eq "$RELEASE_ROOT" "$(json_get "$CB_CONFIG" mcpServers.meta-cc.env.META_CC_STABLE_ROOT)" "codebuddy release row pins the stable root"
 expect_eq "1" "$(count_enabled_rows codebuddy "$CB_CONFIG")" "codebuddy still has exactly one enabled meta-cc row"
 expect_eq "release" "$(status_of codebuddy)" "codebuddy --status reads release"
 expect_eq "$CB_OTHER_BEFORE" "$(canon "$(json_get "$CB_CONFIG" mcpServers.other)")" "codebuddy unrelated server preserved across release"
+
+# Switching that row back to dev drops the stable-root pin; META_CC_MCP_BINARY
+# then wins, so a dev build never silently resolves a release binary.
+run_sync --host codebuddy --dev --root "$CHECKOUT" --workspace "$WORKSPACE" --no-build
+expect_rc 0 "codebuddy --dev after a release row"
+expect_eq "" "$(json_get "$CB_CONFIG" mcpServers.meta-cc.env.META_CC_STABLE_ROOT)" "codebuddy dev row drops the stable-root pin"
+expect_eq "dev" "$(status_of codebuddy)" "codebuddy --status reads dev after the reverse switch"
+run_sync --host codebuddy --release --root "$CHECKOUT" --no-build
+expect_rc 0 "codebuddy --release restored"
 
 # ===========================================================================
 # 3. claude / codex status readings (synthetic settings, no real install)

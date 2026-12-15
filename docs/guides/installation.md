@@ -52,9 +52,9 @@ command each to install and to falsify it:
 
 - `--install-only` installs the official build at
   `$HOME/.local/share/meta-cc/meta-cc-mcp` (override the root with
-  `--release-root` or `META_CC_SYNC_RELEASE_ROOT`; on a non-default root set
-  `META_CC_STABLE_ROOT` in the host environment too, because the launcher
-  resolves the same root). It also installs the stable launcher at
+  `--release-root` or `META_CC_SYNC_RELEASE_ROOT`; a release row written by
+  `--host agy|codebuddy --release` pins `META_CC_STABLE_ROOT` to that root, so
+  the launcher resolves the same one). It also installs the stable launcher at
   `$HOME/.local/share/meta-cc/scripts/launch-mcp.js`, writes the
   `meta-cc-mcp.version` and `meta-cc-mcp.sha256` sidecars, and then reads all
   of it back: `cmp` against the source build, the digest recomputed, and the

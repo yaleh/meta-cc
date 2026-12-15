@@ -544,12 +544,16 @@ agy_switch() { # dev|release
         # Remove the other surface's row first: at no instant are two enabled.
         engine "$AGY_ENGINE" --action uninstall --config "$AGY_USER_CONFIG" --name "$NAME" "${FORCE_ARGS[@]}"
         engine "$AGY_ENGINE" --action install --config "$AGY_WORKSPACE_CONFIG" --name "$NAME" \
-            --launcher "$DEV_LAUNCHER" --env "META_CC_MCP_BINARY=$DEV_BINARY"
+            --launcher "$DEV_LAUNCHER" --env "META_CC_MCP_BINARY=$DEV_BINARY" \
+            --unset-env "META_CC_STABLE_ROOT"
     else
         ensure_release_launcher
         engine "$AGY_ENGINE" --action uninstall --config "$AGY_WORKSPACE_CONFIG" --name "$NAME" "${FORCE_ARGS[@]}"
+        # Pin the stable root on the row so a custom --release-root is
+        # self-consistent: the launcher resolves the same root at spawn time.
         engine "$AGY_ENGINE" --action install --config "$AGY_USER_CONFIG" --name "$NAME" \
-            --launcher "$RELEASE_LAUNCHER" --unset-env "META_CC_MCP_BINARY"
+            --launcher "$RELEASE_LAUNCHER" --unset-env "META_CC_MCP_BINARY" \
+            --env "META_CC_STABLE_ROOT=$RELEASE_ROOT"
     fi
 }
 
@@ -557,11 +561,13 @@ codebuddy_switch() { # dev|release
     if [ "$1" = "dev" ]; then
         ensure_dev_binary
         engine "$CB_ENGINE" --action install --config "$CB_CONFIG" --name "$NAME" \
-            --launcher "$DEV_LAUNCHER" --env "META_CC_MCP_BINARY=$DEV_BINARY" "${FORCE_ARGS[@]}"
+            --launcher "$DEV_LAUNCHER" --env "META_CC_MCP_BINARY=$DEV_BINARY" \
+            --unset-env "META_CC_STABLE_ROOT" "${FORCE_ARGS[@]}"
     else
         ensure_release_launcher
         engine "$CB_ENGINE" --action install --config "$CB_CONFIG" --name "$NAME" \
-            --launcher "$RELEASE_LAUNCHER" --unset-env "META_CC_MCP_BINARY" "${FORCE_ARGS[@]}"
+            --launcher "$RELEASE_LAUNCHER" --unset-env "META_CC_MCP_BINARY" \
+            --env "META_CC_STABLE_ROOT=$RELEASE_ROOT" "${FORCE_ARGS[@]}"
     fi
 }
 
