@@ -30,7 +30,7 @@ quay 的注册行 args[0] 固定为版本无关路径 `~/.local/share/quay/quay.
 - [ ] dev 行与 release 行可共存于不同 host 而不冲突。
 
 ## Definition of Done
-- [ ] 消费机可通过一条命令安装/复核正式版本，且不会被旧缓存静默误导。
+- [ ] 消费机可通过一条命令安装/复核正式版本，且不会被旧缓存静默误导（安装后回读版本号，确认与源副本字节一致）。
 
 ## Touches
 - scripts/install/meta-cc-mcp-sync.sh
@@ -39,3 +39,4 @@ quay 的注册行 args[0] 固定为版本无关路径 `~/.local/share/quay/quay.
 - plugin-src/.codebuddy-mcp.json
 - plugin-src/scripts/launch-mcp.js
 - docs/guides/installation.md
+- tasks/DEPLOY-004.md
