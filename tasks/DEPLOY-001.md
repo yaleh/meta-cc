@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-001
 title: "部署: 建立 plugin-src/hosts.json 单一 host 契约（claude/codex/agy/codebuddy）"
-status: todo
+status: ready
 labels:
   - deployment
   - provider
