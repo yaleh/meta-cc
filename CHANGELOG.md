@@ -5,6 +5,40 @@ All notable changes to the meta-cc project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.11.0] - 2026-12-15
+
+### Added
+
+- CodeBuddy provider: identity, locator and JSONL transcript parsing
+  (`provider: "codebuddy"`), including model/title/token usage projection and
+  bounded paging with an honest filter capability matrix.
+- CodeBuddy MCP registration row (`.codebuddy-mcp.json`), installer /
+  uninstaller and launcher fallback, plus isolated-`HOME` e2e and docs.
+- Google Antigravity (agy) improvements: bounded cursor pagination, summaries
+  metadata columns mapped into session fields, and model/token usage parsed
+  from `PLANNER_RESPONSE`; goal-level AC-001 acceptance script.
+- Deployment: a single per-host contract (`plugin-src/hosts.json`), separate
+  dev and release plugin identities, one-key dev/release channel sync for all
+  four hosts, a version-independent stable install location with
+  `--verify-install`, and per-host doctor / repo-parity /
+  delivery-manifest release gates.
+- Release: `verify-release-install.sh` verifies a *published* artifact installs
+  and self-reports its version (four host rows, `META_CC_HOST` pinning,
+  `install-verify=success|failure` ledger marker), wired into
+  `pre-release-check.sh`.
+- Shared project-boundary path helper with opt-in worktree attribution.
+
+### Fixed
+
+- The launcher resolves the stable install root through a symlinked home.
+- A dev checkout is not blocked by an unusable stable install.
+- Release rows pin the stable root; switching back to dev removes it.
+- agy: datetime-declared summaries columns are cast to text for bounded
+  pagination, and the transcript path is recorded so the FTS fingerprint is
+  file-backed.
+- MCP provider parameter descriptions are derived from `selection.Names()`.
+- The published-release check normalizes the tag to `vX.Y.Z`.
+
 ## [3.10.0] - 2026-12-11
 
 
