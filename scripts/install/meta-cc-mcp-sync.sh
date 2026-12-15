@@ -106,6 +106,8 @@ esac
 ROOT_INPUT="$ROOT"
 [ -d "$ROOT_INPUT" ] || die 1 "checkout root does not exist: $ROOT_INPUT"
 ROOT="$(cd "$ROOT_INPUT" && pwd)"
+FORCE_ARGS=()
+if [ "$FORCE" -eq 1 ]; then FORCE_ARGS+=(--force); fi
 WORKSPACE="${WORKSPACE:-$ROOT}"
 case "$WORKSPACE" in /*) ;; *) WORKSPACE="$PWD/$WORKSPACE" ;; esac
 
@@ -163,9 +165,6 @@ engine() {
     run node "$engine" "$@"
 }
 
-force_arg() {
-    [ "$FORCE" -eq 1 ] && printf '%s' "--force"
-}
 
 # ---------------------------------------------------------------------------
 # Channel readers. Each prints dev|release|ambiguous|none|not-evaluated.
@@ -338,12 +337,12 @@ agy_switch() { # dev|release
     if [ "$1" = "dev" ]; then
         ensure_dev_binary
         # Remove the other surface's row first: at no instant are two enabled.
-        engine "$AGY_ENGINE" --action uninstall --config "$AGY_USER_CONFIG" --name "$NAME" $(force_arg)
+        engine "$AGY_ENGINE" --action uninstall --config "$AGY_USER_CONFIG" --name "$NAME" "${FORCE_ARGS[@]}"
         engine "$AGY_ENGINE" --action install --config "$AGY_WORKSPACE_CONFIG" --name "$NAME" \
             --launcher "$DEV_LAUNCHER" --env "META_CC_MCP_BINARY=$DEV_BINARY"
     else
         ensure_release_launcher
-        engine "$AGY_ENGINE" --action uninstall --config "$AGY_WORKSPACE_CONFIG" --name "$NAME" $(force_arg)
+        engine "$AGY_ENGINE" --action uninstall --config "$AGY_WORKSPACE_CONFIG" --name "$NAME" "${FORCE_ARGS[@]}"
         engine "$AGY_ENGINE" --action install --config "$AGY_USER_CONFIG" --name "$NAME" \
             --launcher "$RELEASE_LAUNCHER" --unset-env "META_CC_MCP_BINARY"
     fi
@@ -353,11 +352,11 @@ codebuddy_switch() { # dev|release
     if [ "$1" = "dev" ]; then
         ensure_dev_binary
         engine "$CB_ENGINE" --action install --config "$CB_CONFIG" --name "$NAME" \
-            --launcher "$DEV_LAUNCHER" --env "META_CC_MCP_BINARY=$DEV_BINARY" $(force_arg)
+            --launcher "$DEV_LAUNCHER" --env "META_CC_MCP_BINARY=$DEV_BINARY" "${FORCE_ARGS[@]}"
     else
         ensure_release_launcher
         engine "$CB_ENGINE" --action install --config "$CB_CONFIG" --name "$NAME" \
-            --launcher "$RELEASE_LAUNCHER" --unset-env "META_CC_MCP_BINARY" $(force_arg)
+            --launcher "$RELEASE_LAUNCHER" --unset-env "META_CC_MCP_BINARY" "${FORCE_ARGS[@]}"
     fi
 }
 
