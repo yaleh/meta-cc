@@ -44,11 +44,11 @@ quay 的注册行 args[0] 固定为版本无关路径 `~/.local/share/quay/quay.
 - tasks/DEPLOY-004.md
 
 ## 验证记录
-- 实现提交 `28119cf`（install/verify + launcher 稳定优先）与 `27eae76`（release 行钉住 `META_CC_STABLE_ROOT`，切回 dev 时移除）on `task/DEPLOY-004`，`07f70eb` 合入 develop；未改 `plugin-src/.mcp.json`、`plugin-src/mcp_config.json`、`plugin-src/.codebuddy-mcp.json`：它们本来就把 launcher 声明为插件相对路径（版本无关），且 `internal/release/consistency_test.go` 明确钉住这两行 `./scripts/launch-mcp.js`。稳定化落在 launcher 的解析顺序上：`--install-only` 把二进制的 CONTENT 写到版本无关的 `$RELEASE_ROOT/meta-cc-mcp`，release 行仍指向同一稳定 launcher，升级不改行。
+- 实现提交 `28119cf`（install/verify + launcher 稳定优先）、`27eae76`（release 行钉住 `META_CC_STABLE_ROOT`，切回 dev 时移除）、`e921d8c`（只有 stable 真会被用到时才检查它，dev checkout 不被坏 release 安装阻塞）on `task/DEPLOY-004`；未改 `plugin-src/.mcp.json`、`plugin-src/mcp_config.json`、`plugin-src/.codebuddy-mcp.json`：它们本来就把 launcher 声明为插件相对路径（版本无关），且 `internal/release/consistency_test.go` 明确钉住这两行 `./scripts/launch-mcp.js`。稳定化落在 launcher 的解析顺序上：`--install-only` 把二进制的 CONTENT 写到版本无关的 `$RELEASE_ROOT/meta-cc-mcp`，release 行仍指向同一稳定 launcher，升级不改行。
 - `bash tests/scripts/meta-cc-mcp-sync.test.sh` → `meta-cc-mcp-sync tests: pass 115 fail 0 skip 0`：安装后 readback、升级后注册行 byte-identical、tamper/empty/missing/version-unreadable/source-drift 均 exit 2、缺源 exit 4、dev+release 双 host 共存、release 行钉 root 且切回 dev 移除。
-- `node --test tests/scripts/launch-mcp.test.js` → `pass 23 fail 0`：stable 优先于网络、stable 根内压过陈旧 bundled、checkout dev launcher 仍用自己的 bundled、tampered/empty stable fail-closed、`META_CC_MCP_BINARY` 仍优先、dry-run 报 source=stable。
+- `node --test tests/scripts/launch-mcp.test.js` → `pass 24 fail 0`：stable 优先于网络、stable 根内压过陈旧 bundled、checkout dev launcher 仍用自己的 bundled（且不被坏 stable 安装阻塞）、tampered/empty stable fail-closed、`META_CC_MCP_BINARY` 仍优先、dry-run 报 source=stable。
 - `go test ./tests/ -run TestMetaCCMCPSyncAcceptance -count=1` → ok；`go test ./internal/release/ -count=1` → ok；`go build ./...` → ok。
 - `make dev` 生成的 `tests/quay_suite_test.go` gofmt 漂移已 `git checkout --` 还原，不在本任务 delta 内。
 - L_G scripts/install/meta-cc-mcp-sync.sh: file_noncomment_before=307 file_noncomment_after=462
-- L_G plugin-src/scripts/launch-mcp.js: file_noncomment_before=359 file_noncomment_after=448
-- L_D diff develop...HEAD: docLines=61 codeLines=695 ratio=0.088 verdict=PASS
+- L_G plugin-src/scripts/launch-mcp.js: file_noncomment_before=359 file_noncomment_after=449
+- L_D diff develop...HEAD: docLines=61 codeLines=723 ratio=0.084 verdict=PASS
