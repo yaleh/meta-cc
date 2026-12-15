@@ -32,9 +32,11 @@ depends_on:
 
 ## Definition of Done
 - [ ] 开发者可在数条命令内让当前 host 跑上 HEAD 构建，并随时回到正式版。
+- [ ] `docs/guides/dev-channel.md` 记录四 host 的 dev/release 命令、dry-run 默认行为与回滚步骤，并写明仅在用户授权时写用户级配置。
 
 ## Touches
 - docs/guides/dev-channel.md (new)
 - docs/guides/installation.md
 - scripts/install/meta-cc-mcp-sync.sh
 - plugin-src/hosts.json
+- tasks/DEPLOY-008.md
