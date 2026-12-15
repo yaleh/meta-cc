@@ -16,6 +16,12 @@
  * env.META_CC_HOST=codebuddy. A same-named entry outside that signature is
  * foreign and is never replaced or removed without --force.
  *
+ * Channel marker: `--env META_CC_MCP_BINARY=<path>` marks the row as the dev
+ * channel (the launcher runs that checkout HEAD build); `--unset-env
+ * META_CC_MCP_BINARY` restores the release channel (the launcher resolves the
+ * stable install). Both only touch the managed row and preserve every other
+ * env key the user added.
+ *
  * Plugin boundary: CodeBuddy's plugin packaging (`known_marketplaces.json`,
  * `.codebuddy-plugin/`) is host-specific and has no published contract for
  * registering a locally built plugin, so meta-cc ships no `.codebuddy-plugin/`
@@ -50,13 +56,37 @@ function fail(code, message) {
 }
 
 function parseArgs(argv) {
-  const opts = { action: '', config: '', name: 'meta-cc', launcher: '', force: false, dryRun: false, json: false };
+  const opts = {
+    action: '',
+    config: '',
+    name: 'meta-cc',
+    launcher: '',
+    force: false,
+    dryRun: false,
+    json: false,
+    env: [],
+    unsetEnv: [],
+  };
   for (let i = 0; i < argv.length; i += 1) {
     switch (argv[i]) {
       case '--action': opts.action = argv[++i] || ''; break;
       case '--config': opts.config = argv[++i] || ''; break;
       case '--name': opts.name = argv[++i] || ''; break;
       case '--launcher': opts.launcher = argv[++i] || ''; break;
+      case '--env': {
+        const pair = argv[++i] || '';
+        const at = pair.indexOf('=');
+        if (at <= 0) usage('--env requires KEY=VALUE');
+        opts.env.push([pair.slice(0, at), pair.slice(at + 1)]);
+        break;
+      }
+      case '--unset-env': {
+        const key = argv[++i] || '';
+        if (!key) usage('--unset-env requires a KEY');
+        if (key === HOST_ENV) usage(`--unset-env must not remove ${HOST_ENV}; it marks this tool's own row`);
+        opts.unsetEnv.push(key);
+        break;
+      }
       case '--force': opts.force = true; break;
       case '--dry-run': opts.dryRun = true; break;
       case '--json': opts.json = true; break;
@@ -68,6 +98,9 @@ function parseArgs(argv) {
   if (!ACTIONS.has(opts.action)) usage(`--action must be one of ${[...ACTIONS].join(', ')}`);
   if (!opts.config) usage('--config is required');
   if (!opts.name) usage('--name must not be empty');
+  if (opts.action !== 'install' && (opts.env.length || opts.unsetEnv.length)) {
+    usage('--env / --unset-env are only meaningful with --action install');
+  }
   return opts;
 }
 
@@ -126,14 +159,17 @@ function isManaged(entry) {
 }
 
 /** Our managed keys win; any extra keys a user added are preserved. */
-function mergedEntry(existing, launcher) {
+function mergedEntry(existing, launcher, opts) {
   const base = isObject(existing) ? existing : {};
+  const env = { ...(isObject(base.env) ? base.env : {}), [HOST_ENV]: HOST_VALUE };
+  for (const key of opts.unsetEnv || []) delete env[key];
+  for (const [key, value] of opts.env || []) env[key] = value;
   return {
     ...base,
     type: 'stdio',
     command: 'node',
     args: [launcher],
-    env: { ...(isObject(base.env) ? base.env : {}), [HOST_ENV]: HOST_VALUE },
+    env,
   };
 }
 
@@ -197,7 +233,7 @@ function install(opts) {
     );
   }
 
-  const nextEntry = mergedEntry(existing, launcher);
+  const nextEntry = mergedEntry(existing, launcher, opts);
   const disabled = readDisabled(config, opts.config);
   const nextDisabled = disabled && disabled.includes(opts.name) ? disabled.filter((n) => n !== opts.name) : disabled;
   const entryChanged = existing === undefined || !sameJson(existing, nextEntry);

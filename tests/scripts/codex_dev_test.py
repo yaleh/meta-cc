@@ -33,9 +33,9 @@ class CodexDevelopmentTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("formal installation sentinel\n")
 
-    def run_configure(self):
+    def run_configure(self, *extra):
         return subprocess.run(
-            ["python3", str(self.script)],
+            ["python3", str(self.script), *extra],
             cwd=self.script.parent,
             env={**os.environ, "HOME": str(self.home), "CODEX_HOME": str(self.home / ".codex")},
             capture_output=True, text=True, check=False,
@@ -52,11 +52,38 @@ class CodexDevelopmentTest(unittest.TestCase):
         data = tomllib.loads(self.config.read_text())
         self.assertFalse(data["plugins"]["meta-cc@meta-cc-marketplace"]["enabled"])
         server = data["mcp_servers"]["meta-cc"]
-        self.assertEqual(server["command"], str(self.root / "plugin-src/bin/meta-cc-mcp"))
-        self.assertEqual(server["cwd"], str(self.root))
+        # The dev override is checkout-RELATIVE so a committed .codex/config.toml
+        # never carries this machine's absolute checkout path.
+        self.assertEqual(server["command"], "./plugin-src/bin/meta-cc-mcp")
+        self.assertEqual(server["cwd"], ".")
+        self.assertNotIn(str(self.root), self.config.read_text())
         self.assertEqual(server["args"], [])
         self.assertEqual(server["env"]["META_CC_HOST"], "codex")
         self.assertEqual(before, {p: hashlib.sha256(p.read_bytes()).digest() for p in self.user_files})
+
+    def test_selfcheck_and_reversible_remove(self):
+        self.assertEqual(self.run_configure().returncode, 0)
+        configured = self.config.read_text()
+
+        # --check is read-only and only passes when the staged binary exists.
+        self.assertNotEqual(self.run_configure("--check").returncode, 0)
+        binary = self.root / "plugin-src/bin/meta-cc-mcp"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("#!/bin/sh\nexit 0\n")
+        binary.chmod(0o755)
+        self.assertEqual(self.run_configure("--check").returncode, 0)
+        self.assertEqual(self.config.read_text(), configured)
+
+        # --remove is the release-channel half: it deletes only the marked block.
+        prefix = '# Personal setting\n[mcp_servers.other]\ncommand = "other"\n'
+        self.config.write_text(prefix + self.config.read_text())
+        self.assertEqual(self.run_configure("--remove").returncode, 0)
+        self.assertEqual(self.config.read_text(), prefix)
+        self.assertNotEqual(self.run_configure("--check").returncode, 0)
+
+        # Switching back to dev restores the block around unrelated settings.
+        self.assertEqual(self.run_configure().returncode, 0)
+        self.assertTrue(self.config.read_text().startswith(prefix))
 
     def test_preserves_unrelated_settings_and_is_idempotent(self):
         prefix = '# Personal setting\n[mcp_servers.other]\ncommand = "other"\n'

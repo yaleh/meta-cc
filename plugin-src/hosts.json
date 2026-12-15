@@ -65,13 +65,13 @@
       },
       "devChannel": {
         "kind": "directory-marketplace",
-        "command": "make install-local",
+        "command": "./scripts/install/meta-cc-mcp-sync.sh --host claude --dev",
         "writes": [".claude/settings.local.json", "$HOME/.claude/plugins/known_marketplaces.json"],
         "script": "Makefile",
         "marketplace": "meta-cc-dev",
         "pluginId": "meta-cc@meta-cc-dev",
         "versionPolicy": "dev = <internal/version/release.json>.version + \"-dev\"; release carriers (root .claude-plugin/marketplace.json, release.json, codex/agy manifests) never carry the suffix; published copies are stamped back to the release name and bare version",
-        "why": "Registers THIS checkout's plugin-src/ as the meta-cc-dev directory marketplace and enables meta-cc@meta-cc-dev in the repo's committed .claude/settings.json; the release identity stays meta-cc-marketplace with the bare version, so a consumer install never loads the working tree."
+        "why": "Registers THIS checkout's plugin-src/ as the meta-cc-dev directory marketplace and enables meta-cc@meta-cc-dev in the repo's committed .claude/settings.json; the release identity stays meta-cc-marketplace with the bare version, so a consumer install never loads the working tree. `meta-cc-mcp-sync.sh --host claude --release` runs make uninstall-local + make install-user; the helper also gives every host the same --dev/--release/--status verbs."
       },
       "verify": {
         "cmd": "make plugin-dist-validate",
@@ -115,10 +115,10 @@
       },
       "devChannel": {
         "kind": "project-mcp-override",
-        "command": "make dev-codex",
+        "command": "./scripts/install/meta-cc-mcp-sync.sh --host codex --dev",
         "writes": [".codex/config.toml"],
         "script": "scripts/install/configure-codex-dev.py",
-        "why": "Stages plugin-src/bin/meta-cc-mcp and writes a marked project block that disables meta-cc@meta-cc-marketplace and registers the MCP server directly with META_CC_HOST=codex; user config, plugin caches and ~/.local/share/meta-cc are untouched."
+        "why": "Stages plugin-src/bin/meta-cc-mcp and writes a marked project block that disables meta-cc@meta-cc-marketplace and registers the MCP server directly with META_CC_HOST=codex; user config, plugin caches and ~/.local/share/meta-cc are untouched. The managed block is checkout-RELATIVE (command=\"./plugin-src/bin/meta-cc-mcp\", cwd=\".\") so a committed config never embeds a machine path; configure-codex-dev.py self-checks that on every write. `meta-cc-mcp-sync.sh --host codex --release` runs make install-user-codex and removes the project block (configure-codex-dev.py --remove), so the two channels are reversible."
       },
       "verify": {
         "cmd": "make test-codex-dev",
@@ -130,7 +130,7 @@
     },
 
     "agy": {
-      "_why": "agy has three registration scopes and no plugin commands. The workspace scope is what this repo measured: a server declared only in <workspace>/.agents/mcp_config.json spawns for sessions started in that workspace, while `agy mcp list` is the user-level registry view and does not show it. quay measured the opposite on 1.5.22 (project config ignored); meta-cc's reading is on 1.5.28 and is recorded here as this repo's measurement, not inherited from another workspace.",
+      "_why": "agy has three registration scopes and no plugin commands. The workspace scope is what this repo measured: a server declared only in <workspace>/.agents/mcp_config.json spawns for sessions started in that workspace, while `agy mcp list` is the user-level registry view and does not show it. quay measured the opposite on 1.5.22 (project config ignored); meta-cc re-measured on 1.5.31 (2026-12-15) and the workspace scope still works, so this file keeps projectScoped=true as a current reading, not an inherited one.",
       "provider": "agy",
       "role": "interactive",
       "invocation": "/",
@@ -144,7 +144,7 @@
       },
       "projectScoped": true,
       "projectConfig": "<workspace>/.agents/mcp_config.json",
-      "projectScopedWhy": "Verified in docs/guides/integration.md (agy 1.5.28): a server declared only in the workspace config spawned with its env at the workspace cwd; `agy mcp list` does not list workspace registrations. Re-measure on any agy upgrade before relying on it.",
+      "projectScopedWhy": "Re-measured on agy 1.5.31 (2026-12-15): a probe server declared only in <workspace>/.agents/mcp_config.json spawned with its env at the workspace cwd, and a tools/call returned probe:workspace-scope-ok; `agy mcp list` still omits workspace registrations. (agy 1.5.28 was the previous reading; quay measured workspace scope ignored on 1.5.22 — that difference is version/host-specific and must be re-measured on an agy upgrade.)",
       "skills": {
         "set": ["prompt-find", "prompt-list", "prompt-show"],
         "delivery": "plugin",
@@ -160,11 +160,11 @@
         "pathSuffix": ".gemini/config/mcp_config.json"
       },
       "devChannel": {
-        "kind": "workspace-registration",
-        "command": "./scripts/install/install-agy-mcp.sh --scope workspace --workspace \"$PWD\"",
-        "writes": [".agents/mcp_config.json"],
-        "script": "scripts/install/install-agy-mcp.sh",
-        "why": "The installer's default --launcher is this checkout's plugin-src/scripts/launch-mcp.js, so a workspace registration runs this tree directly. The written .agents/mcp_config.json is machine-local (absolute launcher path) and must not be committed; uninstall with --scope workspace to remove it."
+        "kind": "workspace-registration-synced",
+        "command": "./scripts/install/meta-cc-mcp-sync.sh --host agy --dev",
+        "writes": [".agents/mcp_config.json", "$HOME/.gemini/config/mcp_config.json"],
+        "script": "scripts/install/meta-cc-mcp-sync.sh",
+        "why": "Dev writes ONE managed workspace row (.agents/mcp_config.json, machine-local, never committed) whose launcher is this checkout's plugin-src/scripts/launch-mcp.js and whose env pins META_CC_MCP_BINARY=<HEAD build>; the user-scope meta-cc row is removed first, so two enabled rows never coexist. Release writes the user-scope row pointing at the stable install ($HOME/.local/share/meta-cc/scripts/launch-mcp.js) and removes the workspace row. Both legs go through agy-mcp-config.js's verbatim merge, so unrelated servers and unknown keys survive, and --status reads dev/release/ambiguous/none/not-evaluated across both surfaces."
       },
       "verify": {
         "cmd": "bash scripts/install/test-agy-mcp.sh",
@@ -206,11 +206,11 @@
         "pathSuffix": ".codebuddy/.mcp.json"
       },
       "devChannel": {
-        "kind": "user-row-checkout-launcher",
-        "command": "./scripts/install/install-codebuddy-mcp.sh",
+        "kind": "user-row-synced",
+        "command": "./scripts/install/meta-cc-mcp-sync.sh --host codebuddy --dev",
         "writes": ["$HOME/.codebuddy/.mcp.json"],
-        "script": "scripts/install/install-codebuddy-mcp.sh",
-        "why": "The installer's default --launcher is this checkout's plugin-src/scripts/launch-mcp.js, so the managed user row runs this tree; pass --config PATH to target an isolated file instead of the real user config."
+        "script": "scripts/install/meta-cc-mcp-sync.sh",
+        "why": "CodeBuddy has one registration surface, so the dev and release channels are the SAME managed row: dev sets env.META_CC_MCP_BINARY=<HEAD build> (and points args at this checkout's launcher), release removes that marker and points args at the stable install ($HOME/.local/share/meta-cc/scripts/launch-mcp.js). Writing goes through codebuddy-mcp-config.js's verbatim merge, so unrelated servers, unknown top-level keys, extra row fields and disabledMcpServers survive; exactly one meta-cc row exists at all times."
       },
       "verify": {
         "cmd": "bash scripts/install/test-codebuddy-mcp.sh",
