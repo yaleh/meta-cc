@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-002
 title: "部署: 仓库内 dev 版本标记与 Claude dev marketplace（与正式版隔离）"
-status: ready
+status: done
 labels:
   - deployment
 parent: null
