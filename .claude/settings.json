@@ -1,6 +1,7 @@
 {
   "enabledPlugins": {
-    "quay@quay": true
+    "quay@quay": true,
+    "meta-cc@meta-cc-dev": true
   },
   "permissions": {
     "allow": [

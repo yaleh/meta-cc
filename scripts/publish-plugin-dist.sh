@@ -81,13 +81,27 @@ if [ ! -f "$PLUGIN_JSON" ]; then
   echo "ERROR: $PLUGIN_JSON not found — refusing to publish" >&2
   exit 1
 fi
-VERSION="$(jq -r '.version // empty' "$PLUGIN_JSON")"
+# The published tree is the RELEASE identity: take its version from the
+# canonical release carrier, never from the working tree's dev carrier
+# (plugin-src/.claude-plugin/plugin.json carries "<release>-dev").
+RELEASE_JSON="internal/version/release.json"
+if [ ! -f "$RELEASE_JSON" ]; then
+  echo "ERROR: $RELEASE_JSON not found — refusing to publish" >&2
+  exit 1
+fi
+VERSION="$(jq -r '.version // empty' "$RELEASE_JSON")"
 if [ -z "$VERSION" ]; then
-  echo "ERROR: $PLUGIN_JSON has no version — refusing to publish" >&2
+  echo "ERROR: $RELEASE_JSON has no version — refusing to publish" >&2
   exit 1
 fi
 TAG="v${VERSION#v}"
 VERSION="${TAG#v}"
+case "$VERSION" in
+  *-dev)
+    echo "ERROR: $RELEASE_JSON carries the dev suffix ($VERSION); a published tree must be the bare release version" >&2
+    exit 1
+    ;;
+esac
 
 if [ -n "$CHECKS_FILE" ] && [ ! -f "$CHECKS_FILE" ]; then
   echo "ERROR: --checksums file not found: $CHECKS_FILE" >&2
@@ -122,19 +136,50 @@ if [ ! -s "${OUT_ABS}/scripts/launch-mcp.js" ]; then
   exit 1
 fi
 
-# Stamp the shipped marketplace manifest so the installed plugin resolves
-# itself from the tree root. (plugin-src's copy already says source ".", but a
-# stamp keeps version/source consistent even if the source copy drifts.)
+# Stamp the shipped tree back to the RELEASE identity (DEPLOY-002): the source
+# tree is the dev channel (marketplace name meta-cc-dev, version <release>-dev),
+# while a published copy must claim the marketplace name consumers registered
+# and the bare release version. The release name is read from the repo-root
+# marketplace — the file `claude plugin marketplace add yaleh/meta-cc` uses —
+# so the two cannot disagree.
+ROOT_MARKETPLACE=".claude-plugin/marketplace.json"
+RELEASE_MARKETPLACE_NAME="$(jq -r '.name // empty' "$ROOT_MARKETPLACE" 2>/dev/null || true)"
+if [ -z "$RELEASE_MARKETPLACE_NAME" ]; then
+  echo "ERROR: $ROOT_MARKETPLACE has no marketplace name — refusing to publish a tree with an unknown channel" >&2
+  exit 1
+fi
+
 MARKETPLACE="${OUT_ABS}/.claude-plugin/marketplace.json"
 if [ -f "$MARKETPLACE" ]; then
-  jq --arg ver "$VERSION" \
-    '.plugins[0].version = $ver | .plugins[0].source = "."' \
+  jq --arg ver "$VERSION" --arg name "$RELEASE_MARKETPLACE_NAME" \
+    '.name = $name | .plugins[0].version = $ver | .plugins[0].source = "."' \
     "$MARKETPLACE" > "${MARKETPLACE}.tmp"
   mv "${MARKETPLACE}.tmp" "$MARKETPLACE"
 else
   echo "ERROR: assembled tree has no .claude-plugin/marketplace.json" >&2
   exit 1
 fi
+
+# Stamp the plugin's own manifest too: the dev carrier's -dev suffix must not
+# reach the published tree (the plugin manager reads its version from here).
+ASSEMBLED_PLUGIN="${OUT_ABS}/.claude-plugin/plugin.json"
+if [ ! -s "$ASSEMBLED_PLUGIN" ]; then
+  echo "ERROR: assembled tree has no .claude-plugin/plugin.json" >&2
+  exit 1
+fi
+jq --arg ver "$VERSION" '.version = $ver' "$ASSEMBLED_PLUGIN" > "${ASSEMBLED_PLUGIN}.tmp"
+mv "${ASSEMBLED_PLUGIN}.tmp" "$ASSEMBLED_PLUGIN"
+
+# Fail closed: no shipped manifest may still carry the dev identity in a
+# version or marketplace-name field (descriptions may legitimately say "dev").
+while IFS= read -r manifest; do
+  [ -n "$manifest" ] || continue
+  bad=$(jq -r '(.. | objects | (.version?, .name?)) | select(type == "string") | select(test("-dev$"))' "$manifest" 2>/dev/null || true)
+  if [ -n "$bad" ]; then
+    echo "ERROR: released manifest still carries a dev marker: ${manifest#${OUT_ABS}/} -> $bad" >&2
+    exit 1
+  fi
+done <<< "$(find "$OUT_ABS" -type f -name '*.json' \( -path '*/.claude-plugin/*' -o -path '*/.codex-plugin/*' -o -path '*/.antigravity-plugin/*' -o -path '*/.codebuddy-plugin/*' \))"
 
 # ── Manifest ────────────────────────────────────────────────────────────────
 GENERATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

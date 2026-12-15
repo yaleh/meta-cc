@@ -80,9 +80,12 @@ if ! command -v jq &> /dev/null; then
     exit 1
 fi
 
-# Get current version from plugin-src/.claude-plugin/plugin.json
-CURRENT=$(jq -r '.version' plugin-src/.claude-plugin/plugin.json)
-echo "Current plugin version: $CURRENT"
+# Get current version from internal/version/release.json — the canonical
+# RELEASE version. DEV carriers (plugin-src/.claude-plugin/{plugin,marketplace}.json)
+# track this value with a "-dev" suffix derived by this script.
+CURRENT=$(jq -r '.version' internal/version/release.json)
+CURRENT=${CURRENT%-dev}
+echo "Current release version: $CURRENT"
 
 if [ -n "$EXPLICIT_VERSION" ]; then
     # Use explicitly provided version; skip bump arithmetic
@@ -110,15 +113,17 @@ else
     NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
 fi
 
-echo "New plugin version: $NEW_VERSION"
+# Dev identity = release version + "-dev" (derived; never a separate number).
+DEV_VERSION="${NEW_VERSION}-dev"
+
+echo "New release version: $NEW_VERSION (dev carriers: $NEW_VERSION-dev)"
 echo ""
 
 # Confirm with user (skipped in --non-interactive mode)
 if [ -z "$NON_INTERACTIVE" ]; then
-    echo "This will update:"
-    echo "  - plugin-src/.claude-plugin/plugin.json: $CURRENT → $NEW_VERSION"
+    echo "This will update README/release carriers to bare $NEW_VERSION:"
     echo "  - .claude-plugin/marketplace.json: $CURRENT → $NEW_VERSION"
-    echo "  - plugin-src/.claude-plugin/marketplace.json: $CURRENT → $NEW_VERSION"
+    echo "  - internal/version/release.json: $CURRENT → $NEW_VERSION (embedded MCP server version)"
     echo "  - plugin-src/.codex-plugin/plugin.json: $CURRENT → $NEW_VERSION"
     echo "  - plugin-src/.antigravity-plugin/plugin.json: $CURRENT → $NEW_VERSION"
     if [ -f plugin-src/.codebuddy-plugin/plugin.json ]; then
@@ -126,17 +131,19 @@ if [ -z "$NON_INTERACTIVE" ]; then
     else
         echo "  - plugin-src/.codebuddy-plugin/plugin.json: not shipped (CodeBuddy registration is MCP-only)"
     fi
-    echo "  - internal/version/release.json: $CURRENT → $NEW_VERSION (embedded MCP server version)"
+    echo "and the DEV carriers to $NEW_VERSION-dev (this checkout's dogfood identity):"
+    echo "  - plugin-src/.claude-plugin/plugin.json: $CURRENT-dev → $NEW_VERSION-dev"
+    echo "  - plugin-src/.claude-plugin/marketplace.json: $CURRENT-dev → $NEW_VERSION-dev"
     echo ""
     echo "Press Enter to continue, or Ctrl+C to abort..."
     read
 fi
 
-# Update plugin-src/.claude-plugin/plugin.json version
-echo "Updating plugin-src/.claude-plugin/plugin.json..."
-jq --arg ver "$NEW_VERSION" '.version = $ver' plugin-src/.claude-plugin/plugin.json > plugin-src/.claude-plugin/plugin.json.tmp
+# Update plugin-src/.claude-plugin/plugin.json version (DEV carrier: -dev)
+echo "Updating plugin-src/.claude-plugin/plugin.json (dev carrier)..."
+jq --arg ver "$DEV_VERSION" '.version = $ver' plugin-src/.claude-plugin/plugin.json > plugin-src/.claude-plugin/plugin.json.tmp
 mv plugin-src/.claude-plugin/plugin.json.tmp plugin-src/.claude-plugin/plugin.json
-echo "✓ plugin-src/.claude-plugin/plugin.json updated to $NEW_VERSION"
+echo "✓ plugin-src/.claude-plugin/plugin.json updated to $DEV_VERSION"
 
 # Update marketplace.json version
 echo "Updating marketplace.json..."
@@ -144,11 +151,11 @@ jq --arg ver "$NEW_VERSION" '.plugins[0].version = $ver' .claude-plugin/marketpl
 mv .claude-plugin/marketplace.json.tmp .claude-plugin/marketplace.json
 echo "✓ marketplace.json updated to $NEW_VERSION"
 
-# Update plugin-src/.claude-plugin/marketplace.json version
-echo "Updating plugin-src/.claude-plugin/marketplace.json..."
-jq --arg ver "$NEW_VERSION" '.plugins[0].version = $ver' plugin-src/.claude-plugin/marketplace.json > plugin-src/.claude-plugin/marketplace.json.tmp
+# Update plugin-src/.claude-plugin/marketplace.json version (DEV carrier)
+echo "Updating plugin-src/.claude-plugin/marketplace.json (dev carrier)..."
+jq --arg ver "$DEV_VERSION" '.plugins[0].version = $ver' plugin-src/.claude-plugin/marketplace.json > plugin-src/.claude-plugin/marketplace.json.tmp
 mv plugin-src/.claude-plugin/marketplace.json.tmp plugin-src/.claude-plugin/marketplace.json
-echo "✓ plugin-src/.claude-plugin/marketplace.json updated to $NEW_VERSION"
+echo "✓ plugin-src/.claude-plugin/marketplace.json updated to $DEV_VERSION"
 
 # Update plugin-src/.codex-plugin/plugin.json version
 # (the Codex plugin manager reads its version from THIS file, not from
@@ -192,29 +199,41 @@ mv internal/version/release.json.tmp internal/version/release.json
 echo "✓ internal/version/release.json updated to $NEW_VERSION"
 echo ""
 
-# Fail closed if any shipped version surface still disagrees with NEW_VERSION.
-# This is what caught the agy manifest omission after the fact; a new host
-# surface must be added here (and to pre-release-check.sh) in the same change.
-SURFACES=(
-    "plugin-src/.claude-plugin/plugin.json:.version"
+# Fail closed if any surface still disagrees with its channel's expected
+# version. Release carriers must be the bare version (a -dev suffix here is
+# always wrong); dev carriers must be exactly <release>-dev.
+RELEASE_SURFACES=(
     ".claude-plugin/marketplace.json:.plugins[0].version"
-    "plugin-src/.claude-plugin/marketplace.json:.plugins[0].version"
     "plugin-src/.codex-plugin/plugin.json:.version"
     "plugin-src/.antigravity-plugin/plugin.json:.version"
     "$CODEBUDDY_PLUGIN:.version"
     "internal/version/release.json:.version"
 )
-for surface in "${SURFACES[@]}"; do
+DEV_SURFACES=(
+    "plugin-src/.claude-plugin/plugin.json:.version"
+    "plugin-src/.claude-plugin/marketplace.json:.plugins[0].version"
+)
+for surface in "${RELEASE_SURFACES[@]}"; do
     file="${surface%%:*}"
     filter="${surface#*:}"
     [ -f "$file" ] || continue
     got=$(jq -r "$filter" "$file")
     if [ "$got" != "$NEW_VERSION" ]; then
-        echo "Error: version surface $file ($filter) = '$got', expected '$NEW_VERSION'" >&2
+        echo "Error: release surface $file ($filter) = '$got', expected bare '$NEW_VERSION'" >&2
         exit 1
     fi
 done
-echo "✓ all shipped version surfaces agree on $NEW_VERSION"
+for surface in "${DEV_SURFACES[@]}"; do
+    file="${surface%%:*}"
+    filter="${surface#*:}"
+    [ -f "$file" ] || continue
+    got=$(jq -r "$filter" "$file")
+    if [ "$got" != "$DEV_VERSION" ]; then
+        echo "Error: dev surface $file ($filter) = '$got', expected '$DEV_VERSION'" >&2
+        exit 1
+    fi
+done
+echo "✓ release surfaces agree on $NEW_VERSION; dev surfaces agree on $DEV_VERSION"
 
 # Commit changes
 # Skipped in --non-interactive mode: release.sh owns the release commit

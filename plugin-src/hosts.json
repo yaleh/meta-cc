@@ -64,11 +64,14 @@
         "pathSuffix": ".claude/plugins/installed_plugins.json"
       },
       "devChannel": {
-        "kind": "local-directory-marketplace",
+        "kind": "directory-marketplace",
         "command": "make install-local",
-        "writes": [".claude/settings.local.json", "$HOME/.claude/plugins/installed_plugins.json"],
+        "writes": [".claude/settings.local.json", "$HOME/.claude/plugins/known_marketplaces.json"],
         "script": "Makefile",
-        "why": "Registers meta-cc@meta-cc-marketplace at local scope with the marketplace source path pointing at this checkout; no user-scope copy is made."
+        "marketplace": "meta-cc-dev",
+        "pluginId": "meta-cc@meta-cc-dev",
+        "versionPolicy": "dev = <internal/version/release.json>.version + \"-dev\"; release carriers (root .claude-plugin/marketplace.json, release.json, codex/agy manifests) never carry the suffix; published copies are stamped back to the release name and bare version",
+        "why": "Registers THIS checkout's plugin-src/ as the meta-cc-dev directory marketplace and enables meta-cc@meta-cc-dev in the repo's committed .claude/settings.json; the release identity stays meta-cc-marketplace with the bare version, so a consumer install never loads the working tree."
       },
       "verify": {
         "cmd": "make plugin-dist-validate",

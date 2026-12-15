@@ -31,15 +31,53 @@ import (
 )
 
 type marketplaceFile struct {
+	Name    string `json:"name"`
 	Plugins []struct {
+		Name        string `json:"name"`
 		Version     string `json:"version"`
 		Description string `json:"description"`
 	} `json:"plugins"`
 }
 
 type pluginFile struct {
+	Name        string `json:"name"`
 	Version     string `json:"version"`
 	Description string `json:"description"`
+}
+
+// The two plugin identities that coexist in this checkout (DEPLOY-002):
+//
+//   - the RELEASE channel: root .claude-plugin/marketplace.json (name
+//     meta-cc-marketplace) + internal/version/release.json + the Codex/agy
+//     manifests. Every release carrier is the bare X.Y.Z version — a "-dev"
+//     suffix here is always an error.
+//   - the DEV channel: plugin-src/.claude-plugin/{plugin,marketplace}.json
+//     (name meta-cc-dev), consumed only by this repo's .claude/settings.json
+//     as meta-cc@meta-cc-dev. Its version is derived: <release>-dev.
+//
+// Publishing (scripts/publish-plugin-dist.sh) and `make install-user` stamp
+// the assembled copy back to the release identity, so the dev tree can never
+// leak into a consumer install.
+const (
+	releaseChannelMarketplace = "meta-cc-marketplace"
+	devChannelMarketplace     = "meta-cc-dev"
+	devVersionSuffix          = "-dev"
+)
+
+// devChannelVersion derives the dev identity's version from the canonical
+// release version: 3.10.0 -> 3.10.0-dev.
+func devChannelVersion(release string) string { return release + devVersionSuffix }
+
+// releaseVersionOK reports whether v is a valid release-channel carrier. A
+// release surface must be exactly the canonical release version; the "-dev"
+// suffix is specifically rejected so a dev marker can never reach consumers.
+func releaseVersionOK(v, release string) bool {
+	return !strings.HasSuffix(v, devVersionSuffix) && v == release
+}
+
+// devVersionOK reports whether v is exactly the derived dev version.
+func devVersionOK(v, release string) bool {
+	return v == devChannelVersion(release)
 }
 
 func readJSON(t *testing.T, path string, v interface{}) {
@@ -53,13 +91,21 @@ func readJSON(t *testing.T, path string, v interface{}) {
 	}
 }
 
-// TestPluginManifestVersionsMatchReleaseVersion asserts that every shipped
-// Claude/Codex plugin manifest agrees with internal/version/release.json —
-// the canonical release version (AC: "Every shipped Claude/Codex/server
-// version surface agrees with that source").
+// TestPluginManifestVersionsMatchReleaseVersion asserts the two coexisting
+// channel identities (DEPLOY-002):
+//
+//   - every RELEASE carrier equals internal/version/release.json exactly and
+//     never carries the "-dev" suffix;
+//   - every DEV carrier equals <release>-dev, and the dev marketplace is named
+//     meta-cc-dev with a plugin entry named meta-cc (so the committed
+//     `meta-cc@meta-cc-dev` enablement resolves).
+//
+// The release channel is the consumer contract; the dev channel is this
+// checkout's dogfood identity. They share no file, so neither can overwrite
+// the other.
 func TestPluginManifestVersionsMatchReleaseVersion(t *testing.T) {
 	root := testutil.RepoRoot(t)
-	want := version.Version
+	release := version.Version
 
 	var rootMarketplace marketplaceFile
 	readJSON(t, filepath.Join(root, ".claude-plugin/marketplace.json"), &rootMarketplace)
@@ -76,27 +122,148 @@ func TestPluginManifestVersionsMatchReleaseVersion(t *testing.T) {
 	var agyPlugin pluginFile
 	readJSON(t, filepath.Join(root, "plugin-src/.antigravity-plugin/plugin.json"), &agyPlugin)
 
-	cases := []struct {
+	if len(rootMarketplace.Plugins) == 0 || len(srcMarketplace.Plugins) == 0 {
+		t.Fatal("marketplace manifest has no plugins[] entry")
+	}
+
+	// ── Release channel: bare version only ────────────────────────────────
+	if rootMarketplace.Name != releaseChannelMarketplace {
+		t.Errorf("root marketplace name = %q, want the release channel name %q (consumers install meta-cc@%s)",
+			rootMarketplace.Name, releaseChannelMarketplace, releaseChannelMarketplace)
+	}
+
+	releaseSurfaces := []struct {
 		surface string
 		got     string
 	}{
 		{".claude-plugin/marketplace.json (plugins[0].version)", rootMarketplace.Plugins[0].Version},
-		{"plugin-src/.claude-plugin/marketplace.json (plugins[0].version)", srcMarketplace.Plugins[0].Version},
-		{"plugin-src/.claude-plugin/plugin.json (version)", claudePlugin.Version},
 		{"plugin-src/.codex-plugin/plugin.json (version)", codexPlugin.Version},
 		{"plugin-src/.antigravity-plugin/plugin.json (version)", agyPlugin.Version},
 	}
-
-	for _, c := range cases {
-		if c.got != want {
+	if manifestPath := filepath.Join(root, "plugin-src/.codebuddy-plugin/plugin.json"); fileExists(manifestPath) {
+		var codebuddyPlugin pluginFile
+		readJSON(t, manifestPath, &codebuddyPlugin)
+		releaseSurfaces = append(releaseSurfaces, struct {
+			surface string
+			got     string
+		}{"plugin-src/.codebuddy-plugin/plugin.json (version)", codebuddyPlugin.Version})
+	}
+	for _, c := range releaseSurfaces {
+		if !releaseVersionOK(c.got, release) {
 			t.Errorf(
-				"version drift: %s = %q, but internal/version/release.json = %q.\n"+
+				"release-channel version drift: %s = %q, but the release version is %q and release surfaces must never carry the %q suffix.\n"+
 					"Fix: run `./scripts/release/bump-plugin-version.sh --version %s --non-interactive` "+
-					"to resync every manifest, or hand-edit %s to %q if release.json itself should change.",
-				c.surface, c.got, want, want, c.surface, want,
+					"(it writes bare versions to release carriers and %q to dev carriers).",
+				c.surface, c.got, release, devVersionSuffix, release, devChannelVersion(release),
 			)
 		}
 	}
+
+	// ── Dev channel: derived <release>-dev, separate name ────────────────
+	if srcMarketplace.Name != devChannelMarketplace {
+		t.Errorf("plugin-src marketplace name = %q, want the dev channel name %q (the repo enables meta-cc@%s)",
+			srcMarketplace.Name, devChannelMarketplace, devChannelMarketplace)
+	}
+	if srcMarketplace.Plugins[0].Name != "meta-cc" {
+		t.Errorf("plugin-src marketplace plugin name = %q, want %q so the enabled id resolves", srcMarketplace.Plugins[0].Name, "meta-cc")
+	}
+
+	devSurfaces := []struct {
+		surface string
+		got     string
+	}{
+		{"plugin-src/.claude-plugin/plugin.json (version)", claudePlugin.Version},
+		{"plugin-src/.claude-plugin/marketplace.json (plugins[0].version)", srcMarketplace.Plugins[0].Version},
+	}
+	for _, c := range devSurfaces {
+		if !devVersionOK(c.got, release) {
+			t.Errorf(
+				"dev-channel version drift: %s = %q, but the derived dev version is %q (release %q + %q).\n"+
+					"Fix: run `./scripts/release/bump-plugin-version.sh` or hand-edit the dev carrier to %q.",
+				c.surface, c.got, devChannelVersion(release), release, devVersionSuffix, devChannelVersion(release),
+			)
+		}
+	}
+}
+
+// TestVersionChannelPredicates pins both directions of the channel policy as
+// negative controls, so "allow -dev" cannot silently weaken into "allow -dev
+// on release surfaces".
+func TestVersionChannelPredicates(t *testing.T) {
+	const release = "3.10.0"
+	cases := []struct {
+		name        string
+		version     string
+		wantRelease bool
+		wantDev     bool
+	}{
+		{"bare release is a release carrier only", release, true, false},
+		{"derived dev is a dev carrier only", release + devVersionSuffix, false, true},
+		{"release surface with -dev is rejected", "3.10.0-dev", false, true},
+		{"bare version is not a dev carrier", "3.10.0", true, false},
+		{"wrong base version is neither", "3.9.0-dev", false, false},
+		{"double suffix is neither", "3.10.0-dev-dev", false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := releaseVersionOK(c.version, release); got != c.wantRelease {
+				t.Errorf("releaseVersionOK(%q) = %v, want %v", c.version, got, c.wantRelease)
+			}
+			if got := devVersionOK(c.version, release); got != c.wantDev {
+				t.Errorf("devVersionOK(%q) = %v, want %v", c.version, got, c.wantDev)
+			}
+		})
+	}
+}
+
+// TestDevChannelWiringIsConsistent asserts the repo-side dev channel is
+// enabled and resolvable, and that the consumer-facing docs keep describing
+// only the release channel:
+//
+//   - .claude/settings.json enables meta-cc@meta-cc-dev (and not the release id);
+//   - plugin-src/.claude-plugin/marketplace.json declares that marketplace and
+//     plugin name;
+//   - README/installation/integration never mention the dev channel.
+func TestDevChannelWiringIsConsistent(t *testing.T) {
+	root := testutil.RepoRoot(t)
+
+	var settings struct {
+		EnabledPlugins map[string]bool `json:"enabledPlugins"`
+	}
+	readJSON(t, filepath.Join(root, ".claude/settings.json"), &settings)
+	if !settings.EnabledPlugins["meta-cc@meta-cc-dev"] {
+		t.Error(".claude/settings.json does not enable meta-cc@meta-cc-dev; the dev workspace must dogfood the dev channel")
+	}
+	if settings.EnabledPlugins["meta-cc@meta-cc-marketplace"] {
+		t.Error(".claude/settings.json enables the release channel meta-cc@meta-cc-marketplace; the dev workspace must use the dev channel instead")
+	}
+
+	var srcMarketplace marketplaceFile
+	readJSON(t, filepath.Join(root, "plugin-src/.claude-plugin/marketplace.json"), &srcMarketplace)
+	if srcMarketplace.Name != devChannelMarketplace {
+		t.Fatalf("plugin-src marketplace name = %q, want %q so meta-cc@%s resolves", srcMarketplace.Name, devChannelMarketplace, devChannelMarketplace)
+	}
+	if len(srcMarketplace.Plugins) == 0 || srcMarketplace.Plugins[0].Name != "meta-cc" {
+		t.Fatalf("plugin-src marketplace does not declare the %q plugin; meta-cc@%s cannot resolve", "meta-cc", devChannelMarketplace)
+	}
+
+	for _, rel := range []string{"README.md", "docs/guides/installation.md", "docs/guides/integration.md"} {
+		data, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatalf("reading %s: %v", rel, err)
+		}
+		for _, forbidden := range []string{devChannelMarketplace, "meta-cc@" + devChannelMarketplace} {
+			if strings.Contains(string(data), forbidden) {
+				t.Errorf("%s mentions %q; consumer-facing docs must describe only the release channel (%s)",
+					rel, forbidden, releaseChannelMarketplace)
+			}
+		}
+	}
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 // docToolCountCheck names a CURRENT (non-historical) documentation or

@@ -68,57 +68,62 @@ if [ "$VERIFY_MODE" = true ]; then
     echo "✓ Codex plugin source files verified"
     echo ""
 
-    echo "[5/6] Verifying version consistency across plugin manifests..."
-    PLUGIN_VERSION=$(jq -r '.version' "$PROJECT_ROOT/plugin-src/.claude-plugin/plugin.json")
-    MARKETPLACE_VERSION=$(jq -r '.plugins[0].version' "$PROJECT_ROOT/.claude-plugin/marketplace.json")
-    if [ "$PLUGIN_VERSION" != "$MARKETPLACE_VERSION" ]; then
-        echo "❌ ERROR: Version mismatch between plugin manifests:"
-        echo "  plugin-src/.claude-plugin/plugin.json: $PLUGIN_VERSION"
-        echo "  .claude-plugin/marketplace.json:       $MARKETPLACE_VERSION"
-        echo ""
-        echo "Run 'scripts/release/bump-plugin-version.sh' to sync both files."
-        exit 1
-    fi
-    echo "✓ Version consistent: $PLUGIN_VERSION"
-    echo ""
-
-    echo "[5b/6] Verifying Codex plugin and release.json versions agree..."
+    # DEPLOY-002: this checkout carries TWO version channels. RELEASE carriers
+    # (what consumers install) are the bare X.Y.Z version; DEV carriers (this
+    # repo's dogfood identity) are <release>-dev. Publishing/install stamp the
+    # assembled copy back to the release identity.
+    echo "[5/6] Verifying version channels (release bare / dev derived)..."
+    RELEASE_VERSION=$(jq -r '.version' "$PROJECT_ROOT/internal/version/release.json")
+    DEV_VERSION="${RELEASE_VERSION}-dev"
+    ROOT_MARKETPLACE_VERSION=$(jq -r '.plugins[0].version' "$PROJECT_ROOT/.claude-plugin/marketplace.json")
+    DEV_PLUGIN_VERSION=$(jq -r '.version' "$PROJECT_ROOT/plugin-src/.claude-plugin/plugin.json")
     CODEX_PLUGIN_VERSION=$(jq -r '.version' "$PROJECT_ROOT/plugin-src/.codex-plugin/plugin.json")
-    RELEASE_JSON_VERSION=$(jq -r '.version' "$PROJECT_ROOT/internal/version/release.json")
+    AGY_PLUGIN_VERSION=$(jq -r '.version' "$PROJECT_ROOT/plugin-src/.antigravity-plugin/plugin.json")
     for pair in \
+        ".claude-plugin/marketplace.json:$ROOT_MARKETPLACE_VERSION" \
         "plugin-src/.codex-plugin/plugin.json:$CODEX_PLUGIN_VERSION" \
-        "internal/version/release.json:$RELEASE_JSON_VERSION"; do
+        "plugin-src/.antigravity-plugin/plugin.json:$AGY_PLUGIN_VERSION" \
+        "internal/version/release.json:$RELEASE_VERSION"; do
         FILE="${pair%%:*}"
         VER="${pair##*:}"
-        if [ "$VER" != "$PLUGIN_VERSION" ]; then
-            echo "❌ ERROR: Version mismatch:"
-            echo "  plugin-src/.claude-plugin/plugin.json: $PLUGIN_VERSION"
-            echo "  $FILE: $VER"
-            echo ""
-            echo "Run 'scripts/release/bump-plugin-version.sh' to sync all version surfaces,"
-            echo "or see docs/guides/release-process.md for the full list of surfaces that"
-            echo "must agree with internal/version/release.json."
+        if [ "$VER" != "$RELEASE_VERSION" ] || [[ "$VER" == *-dev ]]; then
+            echo "❌ ERROR: Release surface $FILE = '$VER', expected bare '$RELEASE_VERSION'."
+            echo "  A release surface must never carry the -dev suffix (consumers install the release channel)."
+            echo "  Run 'scripts/release/bump-plugin-version.sh' to sync all version surfaces."
             exit 1
         fi
     done
-    echo "✓ Codex plugin and internal/version/release.json versions consistent: $PLUGIN_VERSION"
+    if [ "$DEV_PLUGIN_VERSION" != "$DEV_VERSION" ]; then
+        echo "❌ ERROR: dev carrier version mismatch:"
+        echo "  plugin-src/.claude-plugin/plugin.json: $DEV_PLUGIN_VERSION"
+        echo "  expected (release + -dev):             $DEV_VERSION"
+        echo "  Run 'scripts/release/bump-plugin-version.sh' to derive the dev version from release.json."
+        exit 1
+    fi
+    echo "✓ Release surfaces agree on $RELEASE_VERSION; dev carrier agrees on $DEV_VERSION"
     echo ""
 
     echo "[6/6] Verifying plugin-src/.claude-plugin/marketplace.json..."
     PLUGIN_SRC_MARKETPLACE="$PROJECT_ROOT/plugin-src/.claude-plugin/marketplace.json"
     if [ ! -f "$PLUGIN_SRC_MARKETPLACE" ]; then
         echo "❌ ERROR: plugin-src/.claude-plugin/marketplace.json does not exist"
-        echo "  This file is required for 'make install-user' to work correctly."
+        echo "  This file is the DEV channel marketplace (meta-cc-dev)."
         echo "  Create it with source='.' to match the installed path."
         exit 1
     fi
     PLUGIN_SRC_MARKETPLACE_VERSION=$(jq -r '.plugins[0].version' "$PLUGIN_SRC_MARKETPLACE")
-    if [ "$PLUGIN_SRC_MARKETPLACE_VERSION" != "$PLUGIN_VERSION" ]; then
+    PLUGIN_SRC_MARKETPLACE_NAME=$(jq -r '.name' "$PLUGIN_SRC_MARKETPLACE")
+    if [ "$PLUGIN_SRC_MARKETPLACE_VERSION" != "$DEV_VERSION" ]; then
         echo "❌ ERROR: Version mismatch in plugin-src/.claude-plugin/marketplace.json:"
-        echo "  plugin-src/.claude-plugin/plugin.json:          $PLUGIN_VERSION"
-        echo "  plugin-src/.claude-plugin/marketplace.json:     $PLUGIN_SRC_MARKETPLACE_VERSION"
+        echo "  expected (dev channel): $DEV_VERSION"
+        echo "  found:                  $PLUGIN_SRC_MARKETPLACE_VERSION"
         echo ""
         echo "Run 'scripts/release/bump-plugin-version.sh' to sync all files."
+        exit 1
+    fi
+    if [ "$PLUGIN_SRC_MARKETPLACE_NAME" != "meta-cc-dev" ]; then
+        echo "❌ ERROR: plugin-src/.claude-plugin/marketplace.json name = '$PLUGIN_SRC_MARKETPLACE_NAME'"
+        echo "  Expected: \"meta-cc-dev\" (the dev channel; the release channel is meta-cc-marketplace)"
         exit 1
     fi
     PLUGIN_SRC_MARKETPLACE_SOURCE=$(jq -r '.plugins[0].source' "$PLUGIN_SRC_MARKETPLACE")
@@ -128,7 +133,7 @@ if [ "$VERIFY_MODE" = true ]; then
         echo "  Got:      \"$PLUGIN_SRC_MARKETPLACE_SOURCE\""
         exit 1
     fi
-    echo "✓ plugin-src/.claude-plugin/marketplace.json verified (version=$PLUGIN_SRC_MARKETPLACE_VERSION, source='.')"
+    echo "✓ plugin-src/.claude-plugin/marketplace.json verified (name=$PLUGIN_SRC_MARKETPLACE_NAME, version=$PLUGIN_SRC_MARKETPLACE_VERSION, source='.')"
     echo ""
 
     echo "[7/8] Verifying MCP launcher wiring (marketplace install path)..."

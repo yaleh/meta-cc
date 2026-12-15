@@ -430,22 +430,22 @@ test-codex-dev:
 	python3 tests/scripts/codex_dev_test.py
 
 install-local: stage
-	@echo "Installing plugin at local scope (this project only)..."
+	@echo "Installing the DEV plugin channel at local scope (meta-cc@meta-cc-dev)..."
 	@PROJECT_PATH="$(shell pwd)"; \
 	mkdir -p .claude; \
 	jq -n \
-		--arg path "$$PROJECT_PATH" \
-		'{"permissions": {"allow": ["Bash(make:*)", "Bash(go test:*)"]}, "extraKnownMarketplaces": {"meta-cc-marketplace": {"source": {"source": "directory", "path": $$path}}}, "enabledPlugins": {"meta-cc@meta-cc-marketplace": true}}' \
+		--arg path "$$PROJECT_PATH/plugin-src" \
+		'{"permissions": {"allow": ["Bash(make:*)", "Bash(go test:*)"]}, "extraKnownMarketplaces": {"meta-cc-dev": {"source": {"source": "directory", "path": $$path}}}, "enabledPlugins": {"meta-cc@meta-cc-dev": true}}' \
 		> .claude/settings.local.json; \
-	echo "✓ Generated .claude/settings.local.json (source: $$PROJECT_PATH)"
+	echo "✓ Generated .claude/settings.local.json (dev marketplace meta-cc-dev -> $$PROJECT_PATH/plugin-src)"
 	@if [ -f ~/.claude/settings.json ]; then \
 		if ! jq -e '.enabledPlugins' ~/.claude/settings.json > /dev/null 2>&1; then \
 			jq '. + {"enabledPlugins": {}}' ~/.claude/settings.json > /tmp/cc-settings-tmp.json && mv /tmp/cc-settings-tmp.json ~/.claude/settings.json; \
 			echo "✓ Added enabledPlugins key to ~/.claude/settings.json (CC bug workaround)"; \
 		fi; \
 	fi
-	@rm -rf ~/.claude/plugins/cache/meta-cc-marketplace/meta-cc/
-	@echo "✓ Purged plugin cache"
+	@rm -rf ~/.claude/plugins/cache/meta-cc-dev/meta-cc/
+	@echo "✓ Purged dev plugin cache"
 	@mkdir -p ~/.claude/plugins; \
 	INSTALLED=~/.claude/plugins/installed_plugins.json; \
 	if [ ! -f "$$INSTALLED" ]; then \
@@ -453,34 +453,36 @@ install-local: stage
 	fi; \
 	VERSION=$$(jq -r '.version' plugin-src/.claude-plugin/plugin.json); \
 	PROJECT_PATH="$(shell pwd)"; \
-	CACHE_PATH=~/.claude/plugins/cache/meta-cc-marketplace/meta-cc/$$VERSION; \
+	CACHE_PATH=~/.claude/plugins/cache/meta-cc-dev/meta-cc/$$VERSION; \
 	NOW=$$(date -u +%Y-%m-%dT%H:%M:%S.000Z); \
 	GIT_SHA=$$(git rev-parse --short HEAD 2>/dev/null || echo "unknown"); \
-	jq --arg key "meta-cc@meta-cc-marketplace" \
+	jq --arg key "meta-cc@meta-cc-dev" \
 		--arg ver "$$VERSION" \
-		--arg path "$$PROJECT_PATH" \
+		--arg path "$$PROJECT_PATH/plugin-src" \
 		--arg cache "$$CACHE_PATH" \
 		--arg now "$$NOW" \
 		--arg sha "$$GIT_SHA" \
 		'.plugins[$$key] = {"scope": "local", "version": $$ver, "source": {"source": "directory", "path": $$path}, "installedAt": $$now, "gitSha": $$sha}' \
 		"$$INSTALLED" > /tmp/installed_plugins_tmp.json && mv /tmp/installed_plugins_tmp.json "$$INSTALLED"; \
-	echo "✓ Updated ~/.claude/plugins/installed_plugins.json (version: $$VERSION, sha: $$GIT_SHA)"
+	echo "✓ Updated ~/.claude/plugins/installed_plugins.json (dev version: $$VERSION, sha: $$GIT_SHA)"
 	@echo ""
-	@echo "✅ Local install complete. Restart Claude Code to load the plugin."
+	@echo "✅ Local dev install complete. Restart Claude Code to load meta-cc@meta-cc-dev."
 
 install-user: stage
-	@if [ -f .claude/settings.local.json ] && jq -e '.enabledPlugins["meta-cc@meta-cc-marketplace"]' .claude/settings.local.json > /dev/null 2>&1; then \
+	@if [ -f .claude/settings.local.json ] && { jq -e '.enabledPlugins["meta-cc@meta-cc-dev"]' .claude/settings.local.json > /dev/null 2>&1 || jq -e '.enabledPlugins["meta-cc@meta-cc-marketplace"]' .claude/settings.local.json > /dev/null 2>&1; }; then \
 		echo "❌ Local scope active. Run 'make uninstall-local' first."; \
 		exit 1; \
 	fi
 	@echo "Installing plugin at user scope (~/.local/share/meta-cc)..."
 	@mkdir -p ~/.local/share/meta-cc
 	@rsync -a --delete plugin-src/ ~/.local/share/meta-cc/
-	@echo "✓ Copied plugin-src/ to ~/.local/share/meta-cc/ (includes .claude-plugin/marketplace.json with source='.')"
-	@VERSION=$$(jq -r '.version' plugin-src/.claude-plugin/plugin.json); \
-	 jq --arg ver "$$VERSION" '.plugins[0].version = $$ver | .plugins[0].source = "."' ~/.local/share/meta-cc/.claude-plugin/marketplace.json > /tmp/mcc-mkt.tmp && \
+	@echo "✓ Copied plugin-src/ to ~/.local/share/meta-cc/"
+	@RELEASE_VERSION=$$(jq -r '.version' internal/version/release.json); \
+	 jq --arg ver "$$RELEASE_VERSION" --arg name "meta-cc-marketplace" '.name = $$name | .plugins[0].version = $$ver | .plugins[0].source = "."' ~/.local/share/meta-cc/.claude-plugin/marketplace.json > /tmp/mcc-mkt.tmp && \
 	 mv /tmp/mcc-mkt.tmp ~/.local/share/meta-cc/.claude-plugin/marketplace.json; \
-	 echo "✓ Stamped installed marketplace.json version: $$VERSION source: ."
+	 jq --arg ver "$$RELEASE_VERSION" '.version = $$ver' ~/.local/share/meta-cc/.claude-plugin/plugin.json > /tmp/mcc-plugin.tmp && \
+	 mv /tmp/mcc-plugin.tmp ~/.local/share/meta-cc/.claude-plugin/plugin.json; \
+	 echo "✓ Stamped installed tree to the RELEASE identity (meta-cc-marketplace, version $$RELEASE_VERSION)"
 	@mkdir -p ~/.claude; \
 	SETTINGS=~/.claude/settings.json; \
 	if [ ! -f "$$SETTINGS" ]; then \
@@ -514,19 +516,19 @@ install-user-codex:
 	@echo "✅ Codex registration and cache refresh complete."
 
 uninstall-local:
-	@echo "Removing local scope plugin install..."
+	@echo "Removing local dev-scope plugin install..."
 	@if [ -f .claude/settings.local.json ]; then \
-		jq 'del(.enabledPlugins["meta-cc@meta-cc-marketplace"])' .claude/settings.local.json > /tmp/settings_local_tmp.json && mv /tmp/settings_local_tmp.json .claude/settings.local.json; \
-		echo "✓ Removed meta-cc@meta-cc-marketplace from .claude/settings.local.json"; \
+		jq 'del(.enabledPlugins["meta-cc@meta-cc-dev"]) | del(.enabledPlugins["meta-cc@meta-cc-marketplace"])' .claude/settings.local.json > /tmp/settings_local_tmp.json && mv /tmp/settings_local_tmp.json .claude/settings.local.json; \
+		echo "✓ Removed meta-cc dev/release ids from .claude/settings.local.json"; \
 	else \
 		echo "  (no .claude/settings.local.json found, skipping)"; \
 	fi
-	@rm -rf ~/.claude/plugins/cache/meta-cc-marketplace/meta-cc/
+	@rm -rf ~/.claude/plugins/cache/meta-cc-dev/meta-cc/ ~/.claude/plugins/cache/meta-cc-marketplace/meta-cc/
 	@echo "✓ Purged plugin cache"
 	@INSTALLED=~/.claude/plugins/installed_plugins.json; \
 	if [ -f "$$INSTALLED" ]; then \
-		jq 'del(.plugins["meta-cc@meta-cc-marketplace"])' "$$INSTALLED" > /tmp/installed_plugins_tmp.json && mv /tmp/installed_plugins_tmp.json "$$INSTALLED"; \
-		echo "✓ Removed meta-cc@meta-cc-marketplace from $$INSTALLED"; \
+		jq 'del(.plugins["meta-cc@meta-cc-dev"]) | del(.plugins["meta-cc@meta-cc-marketplace"])' "$$INSTALLED" > /tmp/installed_plugins_tmp.json && mv /tmp/installed_plugins_tmp.json "$$INSTALLED"; \
+		echo "✓ Removed meta-cc local install records from $$INSTALLED"; \
 	else \
 		echo "  (no installed_plugins.json found, skipping)"; \
 	fi
@@ -534,7 +536,7 @@ uninstall-local:
 	@echo "✅ Local uninstall complete."
 
 uninstall-user:
-	@if [ -f .claude/settings.local.json ] && jq -e '.enabledPlugins["meta-cc@meta-cc-marketplace"]' .claude/settings.local.json > /dev/null 2>&1; then \
+	@if [ -f .claude/settings.local.json ] && { jq -e '.enabledPlugins["meta-cc@meta-cc-dev"]' .claude/settings.local.json > /dev/null 2>&1 || jq -e '.enabledPlugins["meta-cc@meta-cc-marketplace"]' .claude/settings.local.json > /dev/null 2>&1; }; then \
 		echo "Note: local scope also active. Run 'make uninstall-local' to remove it."; \
 	fi
 	@echo "Removing user scope plugin install..."
@@ -720,6 +722,7 @@ bundle-release: sync-plugin-files
 		cp scripts/lib/check-helpers.sh $$BUNDLE_DIR/lib/; \
 		cp -r .claude-plugin/* $$BUNDLE_DIR/.claude-plugin/; \
 		cp plugin-src/.claude-plugin/plugin.json $$BUNDLE_DIR/.claude-plugin/ 2>/dev/null || true; \
+		jq --arg ver "$(VERSION:v%=%)" '.version = $$ver' $$BUNDLE_DIR/.claude-plugin/plugin.json > $$BUNDLE_DIR/.claude-plugin/plugin.json.vtmp && mv $$BUNDLE_DIR/.claude-plugin/plugin.json.vtmp $$BUNDLE_DIR/.claude-plugin/plugin.json 2>/dev/null || true; \
 		cp plugin-src/.mcp.json $$BUNDLE_DIR/ 2>/dev/null || true; \
 		cp -r plugin-src/.codex-plugin/* $$BUNDLE_DIR/.codex-plugin/; \
 		cp plugin-src/.codex-mcp.json $$BUNDLE_DIR/ 2>/dev/null || true; \

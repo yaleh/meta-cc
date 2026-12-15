@@ -196,15 +196,21 @@ else
     bash scripts/release/bump-plugin-version.sh --version "$VERSION_NUM" --non-interactive
     echo ""
 
-    # Verify version parity
-    PLUGIN_JSON="plugin-src/.claude-plugin/plugin.json"
+    # Verify channel parity (DEPLOY-002): release carriers are bare, dev
+    # carriers are the derived <release>-dev. release.json is the anchor.
+    RELEASE_JSON_VER=$(jq -r '.version' internal/version/release.json)
     MARKET_VER=$(jq -r '.plugins[0].version' .claude-plugin/marketplace.json)
-    PLUGIN_VER=$(jq -r '.version' "$PLUGIN_JSON" 2>/dev/null || echo "N/A")
-    if [ "$MARKET_VER" != "$PLUGIN_VER" ]; then
-        echo "ERROR: Version mismatch after update: marketplace=$MARKET_VER plugin=$PLUGIN_VER"
+    DEV_PLUGIN_VER=$(jq -r '.version' plugin-src/.claude-plugin/plugin.json 2>/dev/null || echo "N/A")
+    DEV_MARKET_VER=$(jq -r '.plugins[0].version' plugin-src/.claude-plugin/marketplace.json 2>/dev/null || echo "N/A")
+    if [ "$MARKET_VER" != "$RELEASE_JSON_VER" ]; then
+        echo "ERROR: Release version mismatch after update: marketplace=$MARKET_VER release.json=$RELEASE_JSON_VER"
         exit 1
     fi
-    echo "✓ Version parity verified: $MARKET_VER"
+    if [ "$DEV_PLUGIN_VER" != "$RELEASE_JSON_VER-dev" ] || [ "$DEV_MARKET_VER" != "$RELEASE_JSON_VER-dev" ]; then
+        echo "ERROR: Dev channel drift after update: plugin=$DEV_PLUGIN_VER marketplace=$DEV_MARKET_VER want=$RELEASE_JSON_VER-dev"
+        exit 1
+    fi
+    echo "✓ Version channels verified: release=$RELEASE_JSON_VER, dev=$RELEASE_JSON_VER-dev"
     echo ""
 fi
 
