@@ -1,0 +1,97 @@
+{
+  "$schema": "delivery-manifest-v1",
+  "description": "Single source of truth for meta-cc's release artifacts and per-host delivery. .github/workflows/release.yml must produce EXACTLY this set of files into build/packages (the GitHub Release uploads build/packages/*), no more and no less. scripts/checks/host-parity-check.sh judges this manifest against the workflow declaration on every push (missing AND extra both fail closed) and, with --delivery-dir, against a real staged directory after a build. Version literals are deliberately NOT stored here: the release version is derived from versionSource, so a version bump cannot leave this file stale.",
+  "versionSource": "internal/version/release.json",
+  "releaseWorkflow": ".github/workflows/release.yml",
+  "stagingDir": "build/packages",
+  "hostOrder": ["claude", "codex", "agy", "codebuddy"],
+  "hosts": {
+    "claude": {
+      "registration": "plugin-src/.mcp.json",
+      "delivery": "Claude Code plugin marketplace (root .claude-plugin/marketplace.json + plugin-src/.claude-plugin/)",
+      "artifacts": ["plugin-package", "plugin-package-convenience"]
+    },
+    "codex": {
+      "registration": "plugin-src/.codex-mcp.json",
+      "delivery": "combined plugin package carries .codex-plugin/plugin.json + .codex-mcp.json",
+      "artifacts": ["plugin-package", "plugin-package-convenience"]
+    },
+    "agy": {
+      "registration": "plugin-src/mcp_config.json",
+      "delivery": "combined plugin package carries the antigravity plugin manifest (plugin-src/.antigravity-plugin/)",
+      "artifacts": ["plugin-package", "plugin-package-convenience"]
+    },
+    "codebuddy": {
+      "registration": "plugin-src/.codebuddy-mcp.json",
+      "delivery": "MCP row only; no plugin package contract",
+      "artifacts": ["mcp-binary", "mcp-binary-windows", "mcp-binary-convenience", "mcp-binary-windows-convenience"]
+    }
+  },
+  "platformSets": {
+    "pluginPackages": ["linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64"],
+    "bareBinaries": ["linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64"],
+    "windowsBinaries": ["windows-amd64"]
+  },
+  "artifacts": [
+    {
+      "id": "plugin-package",
+      "kind": "archive",
+      "pattern": "meta-cc-plugin-${VERSION}-${PLATFORM}.tar.gz",
+      "platformSet": "pluginPackages",
+      "note": "Combined plugin package (MCP binary + commands + skills + host manifests), one per platform."
+    },
+    {
+      "id": "plugin-package-convenience",
+      "kind": "archive",
+      "pattern": "meta-cc-plugin-${PLATFORM}.tar.gz",
+      "platformSet": "pluginPackages",
+      "note": "Version-agnostic convenience copy of plugin-package; install docs use this name."
+    },
+    {
+      "id": "skills-package",
+      "kind": "archive",
+      "pattern": "meta-cc-skills-${VERSION}.tar.gz",
+      "note": "Platform-independent skills-only package."
+    },
+    {
+      "id": "skills-package-latest",
+      "kind": "archive",
+      "pattern": "meta-cc-skills-latest.tar.gz",
+      "note": "Version-agnostic convenience copy of skills-package."
+    },
+    {
+      "id": "mcp-binary",
+      "kind": "binary",
+      "pattern": "meta-cc-mcp-${VERSION}-${PLATFORM}",
+      "platformSet": "bareBinaries",
+      "note": "Bare MCP server binary for PATH/CI installs (non-Windows platforms)."
+    },
+    {
+      "id": "mcp-binary-windows",
+      "kind": "binary",
+      "pattern": "meta-cc-mcp-${VERSION}-${PLATFORM}.exe",
+      "platformSet": "windowsBinaries",
+      "note": "Bare MCP server binary, Windows (VERSION x PLATFORM shape used by the package builder)."
+    },
+    {
+      "id": "mcp-binary-convenience",
+      "kind": "binary",
+      "pattern": "meta-cc-mcp-${PLATFORM}",
+      "platformSet": "bareBinaries",
+      "note": "Version-agnostic convenience copy of mcp-binary."
+    },
+    {
+      "id": "mcp-binary-windows-convenience",
+      "kind": "binary",
+      "pattern": "meta-cc-mcp-${PLATFORM}.exe",
+      "platformSet": "windowsBinaries",
+      "note": "Version-agnostic convenience copy of mcp-binary-windows."
+    },
+    {
+      "id": "checksums",
+      "kind": "checksum",
+      "pattern": "checksums.txt",
+      "note": "SHA256SUMS for every other staged artifact."
+    }
+  ]
+}

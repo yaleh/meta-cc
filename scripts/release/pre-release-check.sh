@@ -483,6 +483,48 @@ fi
 echo ""
 
 # ==================================================================
+# CHECK 10: Per-host Deployment Parity (DEPLOY-007)
+# ==================================================================
+
+echo "Check 10: Per-host Deployment Parity"
+echo "------------------------------------"
+
+# 10.1 Repo state (host-parity-check): fail-closed. Exit 0 = the repo ships
+# every surface plugin-src/hosts.json declares and delivery-manifest.json
+# matches .github/workflows/release.yml exactly (missing AND extra artifacts
+# both red). Exit 1 blocks the release. Exit 3 means the declaration could not
+# be read -- also blocks, because an unjudged release surface is not a passing
+# one.
+HOST_PARITY_RC=0
+HOST_PARITY_OUT="$(bash scripts/checks/host-parity-check.sh 2>&1)" || HOST_PARITY_RC=$?
+if [ "$HOST_PARITY_RC" -eq 0 ]; then
+    check_result "host parity: repo surface + delivery manifest match" "pass"
+elif [ "$HOST_PARITY_RC" -eq 1 ]; then
+    HOST_PARITY_DETAIL="$(printf '%s\n' "$HOST_PARITY_OUT" | grep -E '^ +\[FAIL\]' | head -5 | tr '\n' ';')"
+    check_result "host parity: repo surface + delivery manifest match" "fail" "${HOST_PARITY_DETAIL:-see scripts/checks/host-parity-check.sh output}"
+else
+    check_result "host parity: repo surface + delivery manifest match" "fail" "not-evaluated (exit $HOST_PARITY_RC): $(printf '%s\n' "$HOST_PARITY_OUT" | tail -1)"
+fi
+
+# 10.2 Machine state (host-doctor): exit 1 = this machine's registration has
+# drifted (duplicate enabled row, wrong host marker, missing launcher) and
+# blocks the release. Exit 3 = not-evaluated on this host (e.g. no host CLI on
+# a CI/container host); reported as a warning -- never as a pass.
+HOST_DOCTOR_RC=0
+HOST_DOCTOR_OUT="$(bash scripts/checks/host-doctor.sh 2>&1)" || HOST_DOCTOR_RC=$?
+if [ "$HOST_DOCTOR_RC" -eq 0 ]; then
+    check_result "host doctor: machine registration matches the declaration" "pass"
+elif [ "$HOST_DOCTOR_RC" -eq 1 ]; then
+    HOST_DOCTOR_DETAIL="$(printf '%s\n' "$HOST_DOCTOR_OUT" | grep -E '^ +\[FAIL\]' | head -5 | tr '\n' ';')"
+    check_result "host doctor: machine registration matches the declaration" "fail" "${HOST_DOCTOR_DETAIL:-see scripts/checks/host-doctor.sh output}"
+else
+    HOST_DOCTOR_DETAIL="$(printf '%s\n' "$HOST_DOCTOR_OUT" | grep -E '^ +\[N/A ' | head -5 | tr '\n' ';')"
+    check_result "host doctor: machine registration matches the declaration" "warn" "not-evaluated on this host (never a pass): ${HOST_DOCTOR_DETAIL:-no detail}"
+fi
+
+echo ""
+
+# ==================================================================
 # RESULTS SUMMARY
 # ==================================================================
 

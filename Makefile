@@ -63,11 +63,11 @@ check-code-quality: check-formatting check-mod-tidy
 	@echo "✅ Code quality checks passed"
 
 # Group 3: Build Quality (P1) - Blocks push
-check-build-quality: check-plugin-sync test-plugin-launcher check-go-quality check-imports
+check-build-quality: check-plugin-sync test-plugin-launcher check-go-quality check-imports check-host-parity
 	@echo "✅ Build quality checks passed"
 
 # Group 4: Comprehensive (P2) - For full validation
-check-comprehensive: check-scripts check-debug check-test-quality
+check-comprehensive: check-scripts check-debug check-test-quality test-host-checks
 	@echo "✅ Comprehensive checks passed"
 
 # Legacy P0: Critical checks (blocks commit) - DEPRECATED: Use check-essential
@@ -81,6 +81,27 @@ check-scripts:
 
 check-debug:
 	@bash scripts/checks/check-debug.sh
+
+# DEPLOY-007: repo-state host parity. Deterministic (reads only the repo:
+# plugin-src/hosts.json, the version surfaces and delivery-manifest.json vs
+# .github/workflows/release.yml) with no host CLI and no $HOME access, so it is
+# safe in CI/push. Exit 0 = parity holds, 1 = violation (missing OR extra
+# declared artifact), 3 = not evaluable.
+check-host-parity:
+	@bash scripts/checks/host-parity-check.sh
+
+# DEPLOY-007: machine-state doctor. Deliberately NOT in `make ci`: a CI/container
+# host has no host CLIs, and a missing CLI is not-evaluated (3), never a pass.
+# pre-release-check.sh runs this and treats exit 1 as a release blocker.
+check-host-doctor:
+	@bash scripts/checks/host-doctor.sh
+
+# DEPLOY-007: fixture-based self-tests. Each arm asserts a specific 0/1/3
+# verdict (missing skill, duplicate enabled row, wrong host marker, missing
+# CLI, unreadable config, manifest missing/extra artifact, ...).
+test-host-checks:
+	@bash scripts/checks/host-parity-check.sh --self-test
+	@bash scripts/checks/host-doctor.sh --self-test
 
 check-go-quality:
 	@bash scripts/checks/check-go-quality.sh
