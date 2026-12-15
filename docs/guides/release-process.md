@@ -204,6 +204,56 @@ After pushing the tag, GitHub Actions automatically:
 
 Monitor progress at: https://github.com/yaleh/meta-cc/actions
 
+### Real install verification (published artifacts)
+
+A green build is not "the release installs". `scripts/release/verify-release-install.sh
+<version>` answers the second question **after** the GitHub Release exists:
+
+```bash
+# full install from the published artifacts (network)
+bash scripts/release/verify-release-install.sh v3.11.0
+
+# payload self-check + install plan only (downloads checksums.txt, not the payload)
+bash scripts/release/verify-release-install.sh v3.11.0 --dry-run
+
+# verify a staged release mirror (the <dir> or its v<version>/ subdirectory)
+bash scripts/release/verify-release-install.sh v3.11.0 --release-dir build/packages
+```
+
+It downloads the release's `checksums.txt`, the platform's combined plugin
+package and bare MCP binary from the same release base the MCP launcher uses,
+and fails closed on a digest mismatch. It then installs the package through its
+own `install.sh` into a throwaway prefix and an isolated `HOME` and asserts:
+
+- the installed binary's MCP `initialize/serverInfo.version` equals `<version>`;
+- every version surface in the package is the **bare** release version (a
+  released package must never carry the `-dev` dev-channel identity);
+- the four host registration rows (`claude`, `codex`, `agy`, `codebuddy`) are
+  present with their declared shape, pin `META_CC_HOST=<host>`, and point at a
+  launcher that actually shipped in the package;
+- the released CodeBuddy row + launcher + binary list and read a session from
+  the committed fixture through `query_sessions {provider:"codebuddy"}`.
+
+The input is the published artifact — never a source checkout's `bin/`. stdout
+ends with a ledger-consumable marker:
+
+```
+install-verify=success mode=install version=3.11.0 platform=linux-amd64 ...
+install-verify=failure            # CAUSE=install-verify-failed: ... on stderr
+```
+
+Exit codes: `0` pass, `1` failed reading, `3` cannot evaluate (e.g. no native
+host platform, release not reachable). The negative control is any release that
+predates a shipped host row: v3.10.0 (no CodeBuddy support) must fail
+`install-verify=failure`, while a release containing CodeBuddy must pass.
+
+`scripts/release/pre-release-check.sh` (Check 11) requires the verifier to be
+present and parsable. If the target version is already published it also runs
+the real verification and blocks on failure; on a fresh release (tag not yet
+created) it reports the install arm as **not evaluated** — a warning, never a
+pass. Run the real verification after the GitHub Release is published and
+record its marker in the release ledger.
+
 ---
 
 ## Decision Tree: Which Workflow to Use?

@@ -155,7 +155,7 @@ jobs:
 
           for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64 windows-amd64; do
             PKG_DIR=build/packages/meta-cc-plugin-${platform}
-            mkdir -p $PKG_DIR/bin $PKG_DIR/.claude-plugin $PKG_DIR/.codex-plugin $PKG_DIR/commands $PKG_DIR/skills $PKG_DIR/lib
+            mkdir -p $PKG_DIR/bin $PKG_DIR/scripts $PKG_DIR/.claude-plugin $PKG_DIR/.codex-plugin $PKG_DIR/commands $PKG_DIR/skills $PKG_DIR/lib
 
             # Copy MCP server binary
             if [[ $platform == windows-* ]]; then
@@ -176,10 +176,33 @@ jobs:
             # Copy plugin.json from plugin-src into archive .claude-plugin/
             cp plugin-src/.claude-plugin/plugin.json $PKG_DIR/.claude-plugin/
             cp plugin-src/.codex-plugin/plugin.json $PKG_DIR/.codex-plugin/
+            cp -r plugin-src/.antigravity-plugin $PKG_DIR/
 
-            # Copy MCP configs to archive root
+            # Copy MCP configs to archive root. All four host registration rows
+            # ship so an install can be verified from the published artifact
+            # (scripts/release/verify-release-install.sh); the launcher they
+            # point at must ship too.
             cp plugin-src/.mcp.json $PKG_DIR/
             cp plugin-src/.codex-mcp.json $PKG_DIR/
+            cp plugin-src/mcp_config.json $PKG_DIR/
+            cp plugin-src/.codebuddy-mcp.json $PKG_DIR/
+            cp plugin-src/scripts/launch-mcp.js $PKG_DIR/scripts/
+
+            # The source tree's Claude manifests are the DEV carriers
+            # (<version>-dev). A released package must carry the BARE release
+            # identity: the launcher derives the release tag from this file, so
+            # a -dev suffix would make it fetch a nonexistent v<version>-dev
+            # asset. (DEPLOY-002 split the channels; this package predates the
+            # fix and shipped a dev plugin.json.)
+            RELEASE_VERSION="${VERSION#v}"
+            jq --arg ver "$RELEASE_VERSION" '.version = $ver' \
+              $PKG_DIR/.claude-plugin/plugin.json \
+              > $PKG_DIR/.claude-plugin/plugin.json.tmp
+            mv $PKG_DIR/.claude-plugin/plugin.json.tmp $PKG_DIR/.claude-plugin/plugin.json
+            jq --arg ver "$RELEASE_VERSION" '.plugins[0].version = $ver' \
+              $PKG_DIR/.claude-plugin/marketplace.json \
+              > $PKG_DIR/.claude-plugin/marketplace.json.tmp
+            mv $PKG_DIR/.claude-plugin/marketplace.json.tmp $PKG_DIR/.claude-plugin/marketplace.json
 
             # Rewrite paths in archive manifests to flat layout
             jq '.commands |= map(gsub("\\./plugin-src/commands/"; "./commands/"))' \

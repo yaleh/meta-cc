@@ -525,6 +525,47 @@ fi
 echo ""
 
 # ==================================================================
+# CHECK 11: Release artifact install verification (DEPLOY-005)
+# ==================================================================
+
+echo "Check 11: Release Artifact Install Verification"
+echo "-----------------------------------------------"
+
+# 11.1 The verifier is the post-publish answer to "does a user who installs
+# this release actually get a working version?". Its absence must block.
+VERIFY_RELEASE_INSTALL="scripts/release/verify-release-install.sh"
+if [ -f "$VERIFY_RELEASE_INSTALL" ] && [ -x "$VERIFY_RELEASE_INSTALL" ] \
+    && bash -n "$VERIFY_RELEASE_INSTALL" 2>/dev/null; then
+    check_result "release install verifier present and parsable ($VERIFY_RELEASE_INSTALL)" "pass"
+else
+    check_result "release install verifier present and parsable" "fail" \
+        "Missing, non-executable, or unparsable: $VERIFY_RELEASE_INSTALL"
+fi
+
+# 11.2 Real install verification. A fresh release has not been published yet
+# (the tag is created after this check), so this arm can only run when the
+# release already exists (a re-run, or a post-publish ledger call). When it
+# cannot be evaluated the result is a warning, never a pass: an unverified
+# artifact is not a verified one.
+RELEASE_CHECKSUMS_URL="https://github.com/yaleh/meta-cc/releases/download/$VERSION/checksums.txt"
+if [ -f "$VERIFY_RELEASE_INSTALL" ] && command -v curl >/dev/null 2>&1 \
+    && curl -fsI --max-time 15 "$RELEASE_CHECKSUMS_URL" >/dev/null 2>&1; then
+    VERIFY_INSTALL_RC=0
+    VERIFY_INSTALL_OUT="$(bash "$VERIFY_RELEASE_INSTALL" "$VERSION" 2>&1)" || VERIFY_INSTALL_RC=$?
+    if [ "$VERIFY_INSTALL_RC" -eq 0 ]; then
+        check_result "published release installs and self-reports $VERSION_NUM" "pass"
+    else
+        check_result "published release installs and self-reports $VERSION_NUM" "fail" \
+            "$(printf '%s\n' "$VERIFY_INSTALL_OUT" | grep -E 'install-verify=|CAUSE=|FAIL|package-contract' | tail -5 | tr '\n' ';')"
+    fi
+else
+    check_result "published release installs and self-reports $VERSION_NUM" "warn" \
+        "not-evaluated: $VERSION is not published yet; run $VERIFY_RELEASE_INSTALL $VERSION after the GitHub Release exists"
+fi
+
+echo ""
+
+# ==================================================================
 # RESULTS SUMMARY
 # ==================================================================
 
