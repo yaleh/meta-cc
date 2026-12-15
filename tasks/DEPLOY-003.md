@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-003
 title: "部署: Codex/agy/CodeBuddy 的 dev/release 通道与单注册开关"
-status: ready
+status: done
 labels:
   - deployment
 parent: null
