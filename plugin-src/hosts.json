@@ -79,7 +79,7 @@
         "script": "scripts/publish-plugin-dist.sh",
         "why": "Assembles the marketplace tree exactly as publish-plugin-dist.sh would and runs `claude plugin validate` on it; no commit, push, or install."
       },
-      "docs": ["README.md", "docs/guides/installation.md", "docs/guides/integration.md"]
+      "docs": ["README.md", "docs/guides/installation.md", "docs/guides/integration.md", "docs/guides/dev-channel.md"]
     },
 
     "codex": {
@@ -126,7 +126,7 @@
         "script": "tests/scripts/codex_dev_test.py",
         "why": "Asserts the dev override only changes the marked block and does not touch user-scope installs."
       },
-      "docs": ["AGENTS.md", "docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/codex-history-model.md"]
+      "docs": ["AGENTS.md", "docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/codex-history-model.md", "docs/guides/dev-channel.md"]
     },
 
     "agy": {
@@ -172,7 +172,7 @@
         "script": "scripts/install/test-agy-mcp.sh",
         "why": "Reads the managed row back, resolves the launcher with a dry run, and (when agy is on PATH) cross-checks `agy mcp list` / `agy plugin list --json`; it never writes configuration."
       },
-      "docs": ["docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/agy-history-model.md"]
+      "docs": ["docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/agy-history-model.md", "docs/guides/dev-channel.md"]
     },
 
     "codebuddy": {
@@ -218,7 +218,7 @@
         "script": "scripts/install/test-codebuddy-mcp.sh",
         "why": "Default arms use throwaway configs and assert the managed row, idempotent reinstall, uninstall scope, foreign-entry refusal, malformed-JSON handling and the packaged row's host marker."
       },
-      "docs": ["docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/codebuddy-history-model.md"]
+      "docs": ["docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/codebuddy-history-model.md", "docs/guides/dev-channel.md"]
     }
   }
 }

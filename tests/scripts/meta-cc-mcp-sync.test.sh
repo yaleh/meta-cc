@@ -163,6 +163,10 @@ sha_of() { # path
     ' "$1"
 }
 
+sha_or_absent() { # path
+    if [ -f "$1" ]; then sha_of "$1"; else printf 'absent'; fi
+}
+
 expect_not_contains() { # needle description
     case "$SYNC_OUT" in
         *"$1"*) bad "$2" "output unexpectedly contains: $1" ;;
@@ -452,6 +456,61 @@ expect_eq "1" "$(count_enabled_rows agy "$AGY_USER" "$AGY_WORKSPACE")" "agy stil
 expect_eq "1" "$(count_enabled_rows codebuddy "$CB_CONFIG")" "codebuddy still has exactly one enabled row"
 expect_eq "$DEV_BINARY" "$(json_get "$AGY_WORKSPACE" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "agy dev row keeps its HEAD-build marker"
 expect_eq "" "$(json_get "$CB_CONFIG" mcpServers.meta-cc.env.META_CC_MCP_BINARY)" "codebuddy release row carries no dev marker"
+
+# ===========================================================================
+# 8. --dry-run writes no user configuration (DEPLOY-008 AC1)
+#
+# Every path a real run could touch is hashed before and after a dry run of
+# both verbs on all four hosts. The dry run must print the plan and leave
+# every byte identical.
+# ===========================================================================
+DRY_FILES=(
+    "$CB_CONFIG"
+    "$AGY_USER"
+    "$AGY_WORKSPACE"
+    "$HOME/.claude/settings.json"
+    "$CHECKOUT/.claude/settings.local.json"
+    "$HOME/.codex/config.toml"
+    "$CHECKOUT/.codex/config.toml"
+)
+dry_before=""
+for file in "${DRY_FILES[@]}"; do dry_before="$dry_before$(sha_or_absent "$file") "; done
+
+run_sync --host all --dev --root "$CHECKOUT" --workspace "$WORKSPACE" --no-build --dry-run
+expect_rc 0 "all hosts --dev --dry-run"
+expect_contains "+ make -C $CHECKOUT install-local" "dry run prints the claude dev plan"
+expect_contains "+ make -C $CHECKOUT dev-codex" "dry run prints the codex dev plan"
+expect_contains "+ node" "dry run prints the agy/codebuddy engine plans"
+
+run_sync --host all --release --root "$CHECKOUT" --workspace "$WORKSPACE" --no-build --dry-run
+expect_rc 0 "all hosts --release --dry-run"
+expect_contains "+ make -C $CHECKOUT install-user" "dry run prints the claude release plan"
+expect_contains "configure-codex-dev.py --remove" "dry run prints the codex release plan"
+
+dry_after=""
+for file in "${DRY_FILES[@]}"; do dry_after="$dry_after$(sha_or_absent "$file") "; done
+expect_eq "$dry_before" "$dry_after" "--dry-run left every user/project config byte-identical"
+
+# ===========================================================================
+# 9. The release launcher recognizes its stable root through a symlinked HOME
+#
+# Node resolves the launcher's own root to its realpath, while
+# META_CC_STABLE_ROOT keeps the spelling it was given. A symlinked home
+# (/home/u -> /data/home/u) must not make the release launcher fall back to a
+# stale bundled binary (DEPLOY-008).
+# ===========================================================================
+LINK_PARENT="$TMP/link"
+mkdir -p "$LINK_PARENT"
+ln -sfn "$HOME" "$LINK_PARENT/home"
+SYMLINKED_ROOT="$LINK_PARENT/home/.local/share/meta-cc"
+LAUNCHER_PLAN="$(META_CC_STABLE_ROOT="$SYMLINKED_ROOT" META_CC_MCP_LAUNCHER_DRY_RUN=1 node "$RELEASE_LAUNCHER")"
+plan_field() { # plan-json field
+    node -e 'const p = JSON.parse(process.argv[1]); process.stdout.write(String(p[process.argv[2]]));' "$1" "$2"
+}
+expect_eq "true" "$(plan_field "$LAUNCHER_PLAN" stablePreferred)" \
+    "symlinked HOME: the stable install is preferred over the bundled copy"
+expect_eq "$SYMLINKED_ROOT/meta-cc-mcp" "$(plan_field "$LAUNCHER_PLAN" stableBinary)" \
+    "symlinked HOME: the stable binary is resolved through the symlink"
 
 echo
 echo "meta-cc-mcp-sync tests: pass $PASS fail $FAIL skip $SKIP"
