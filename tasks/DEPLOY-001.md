@@ -28,7 +28,7 @@ extra:
 - [ ] 安装脚本不再硬编码与声明冲突的路径（或有测试钉住）。
 
 ## Definition of Done
-- [ ] 新增 host 或改部署形态时只需改一处声明，且有测试防止漂移。
+- [ ] 新增 host 或改部署形态时只需改一处声明（`plugin-src/hosts.json`），且有测试防止与 `ValidHosts()`/`selection.Names()` 漂移。
 
 ## Touches
 - plugin-src/hosts.json (new)
@@ -36,3 +36,4 @@ extra:
 - internal/provider/selection/selection_test.go
 - docs/guides/installation.md
 - docs/guides/adding-a-coding-agent.md
+- tasks/DEPLOY-001.md
