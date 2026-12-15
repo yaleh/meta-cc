@@ -1,7 +1,11 @@
 package selection
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/yaleh/meta-cc/internal/config"
@@ -117,5 +121,69 @@ func TestInvalidErrorIsCanonical(t *testing.T) {
 	want := `invalid provider "gemini": must be "claude", "codex", "agy", "codebuddy", or "all"`
 	if got := InvalidError("gemini").Error(); got != want {
 		t.Errorf("InvalidError = %q, want %q", got, want)
+	}
+}
+
+// TestHostsDeclarationMatchesSelectionNames is DEPLOY-001's cross-check: the
+// host contract in plugin-src/hosts.json must declare exactly the provider
+// names this package resolves, in the same order. Adding, renaming, or
+// reordering a provider without updating the declaration (or vice versa) fails
+// here instead of drifting silently.
+func TestHostsDeclarationMatchesSelectionNames(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed; cannot locate the repository root")
+	}
+	root := filepath.Dir(file)
+	for {
+		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+			break
+		}
+		parent := filepath.Dir(root)
+		if parent == root {
+			t.Fatalf("no go.mod above %s; cannot locate the repository root", file)
+		}
+		root = parent
+	}
+
+	data, err := os.ReadFile(filepath.Join(root, "plugin-src", "hosts.json"))
+	if err != nil {
+		t.Fatalf("read plugin-src/hosts.json: %v", err)
+	}
+	var declared struct {
+		HostOrder []string `json:"hostOrder"`
+		Hosts     map[string]struct {
+			Provider string `json:"provider"`
+		} `json:"hosts"`
+	}
+	if err := json.Unmarshal(data, &declared); err != nil {
+		t.Fatalf("parse plugin-src/hosts.json: %v", err)
+	}
+
+	want := Names()
+	if !reflect.DeepEqual(declared.HostOrder, want) {
+		t.Errorf("hosts.json hostOrder = %v, want selection.Names() = %v", declared.HostOrder, want)
+	}
+	if len(declared.Hosts) != len(want) {
+		t.Errorf("hosts.json declares %d hosts, selection.Names() has %d", len(declared.Hosts), len(want))
+	}
+	for _, name := range want {
+		host, ok := declared.Hosts[name]
+		if !ok {
+			t.Errorf("hosts.json is missing host %q that selection.Names() resolves", name)
+			continue
+		}
+		if host.Provider != name {
+			t.Errorf("hosts.json hosts.%s.provider = %q, want %q", name, host.Provider, name)
+		}
+		resolved, err := Resolve(name)
+		if err != nil {
+			t.Errorf("Resolve(%q): unexpected error: %v", name, err)
+			continue
+		}
+		wantSet := []conversation.ProviderID{conversation.ProviderID(name)}
+		if !reflect.DeepEqual(resolved, wantSet) {
+			t.Errorf("Resolve(%q) = %v, want %v", name, resolved, wantSet)
+		}
 	}
 }

@@ -7,6 +7,25 @@ host marker pinned on the server process so the host can identify itself:
 The first half of this guide covers agy; [Installing for
 CodeBuddy](#installing-for-codebuddy) covers the CodeBuddy registration.
 
+## Host deployment contract
+
+The four supported hosts (Claude Code, Codex, agy, CodeBuddy) are declared once
+in [`plugin-src/hosts.json`](../../plugin-src/hosts.json). Each entry records the
+tracked MCP declaration and its scopes, the `META_CC_HOST` marker, whether the
+host reads a project-scoped registration, how the prompt-library skills are
+delivered, the official user-install surface and dev channel, and one verify
+command with its exit semantics.
+
+The declaration is not prose: `internal/config/provider_test.go` asserts the
+host set **and order** equal `config.ValidHosts()`, that unknown hosts or
+missing `config`/`projectScoped`/`devChannel`/`verify` fields fail closed, and
+that every registration file, install script, verify script and doc it names
+exists (including the installer's user-config path suffix).
+`internal/provider/selection/selection_test.go` asserts the same set and order
+equal `selection.Names()`. Adding a host or changing a deployment shape means
+editing that one declaration plus the Go provider sets those tests compare
+against — not editing each installer independently.
+
 Three scopes are supported:
 
 | Scope | What it writes | When it is active |

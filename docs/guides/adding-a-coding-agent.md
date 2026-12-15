@@ -161,6 +161,18 @@ option.
 
 ## 14. Package and install for the host
 
+- **Declare the host once in [`plugin-src/hosts.json`](../../plugin-src/hosts.json).**
+  Add an entry (plus its name in `hostOrder`) recording the tracked config path
+  and scopes, the `META_CC_HOST` marker, whether the host reads project-scoped
+  MCP, skills delivery, the official user-install surface, the dev channel, and
+  one verify command with its exit semantics. This file is the single host
+  deployment declaration: `internal/config/provider_test.go` fails if a field is
+  missing, an unknown host is added, or a registration/install/verify path it
+  names does not exist, and `internal/provider/selection/selection_test.go`
+  fails if the declared set or order drifts from `selection.Names()`. Keep each
+  installer's default config path equal to the declared
+  `userInstall.pathSuffix`, and update the Installation Guide's “Host
+  deployment contract” section.
 - Plugin manifests: `.claude-plugin/`, `.codex-plugin/`, and (for agy)
   `.antigravity-plugin/plugin.json` plus `mcp_config.json`. CodeBuddy
   registration ships as `plugin-src/.codebuddy-mcp.json`

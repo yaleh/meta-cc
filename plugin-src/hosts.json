@@ -1,0 +1,221 @@
+{
+  "_comment": [
+    "THE single declaration of meta-cc's per-host deployment contract.",
+    "",
+    "Why this file exists (DEPLOY-001): the same deployment facts used to be restated in",
+    "plugin-src/.mcp.json, plugin-src/.codex-mcp.json, plugin-src/mcp_config.json,",
+    "plugin-src/.codebuddy-mcp.json, scripts/install/install-*.sh,",
+    "scripts/install/configure-codex-dev.py and internal/config/provider.go — with no single",
+    "place to read or change them. This file declares, for each supported agent host:",
+    "  config          the tracked registration source, its shape, scopes and host marker",
+    "  projectScoped   whether the host reads a project-scoped MCP registration",
+    "  skills          how (if at all) the host receives the prompt-library skills",
+    "  userInstall     the official user-level registration surface and the script that writes it",
+    "  devChannel      the per-checkout channel that points the host at THIS repo",
+    "  verify          one command that falsifies the installation, with its exit semantics",
+    "  docs            the docs that describe it",
+    "",
+    "Readers / enforcement:",
+    "  • internal/config/provider_test.go — host set + required fields + tracked surfaces;",
+    "  • internal/provider/selection/selection_test.go — host order and names must equal",
+    "    selection.Names(), so the declaration cannot drift from the runtime provider set.",
+    "  ⛔ This is a DECLARATION, not a measurement. Exit semantics and verified readings",
+    "     belong to the verify command; do not cite an entry here as evidence an install ran.",
+    "",
+    "hostOrder is the canonical declaration order. It must equal config.ValidHosts() and",
+    "selection.Names(); Go map iteration order is not a contract, so the order is declared.",
+    "",
+    "`provider` must equal the host key and the runtime provider name."
+  ],
+
+  "hostOrder": ["claude", "codex", "agy", "codebuddy"],
+
+  "hosts": {
+    "claude": {
+      "_why": "Claude Code is the reference host: the plugin ships commands, skills and the MCP declaration, so everything is carried by the plugin itself.",
+      "provider": "claude",
+      "role": "driver+interactive",
+      "invocation": "/",
+      "config": {
+        "path": "plugin-src/.mcp.json",
+        "scopes": ["plugin"],
+        "shape": "top-level server-name -> {command,args,env} (no mcpServers wrapper); the Claude plugin's own mcpServers declaration",
+        "hostEnvKey": "META_CC_HOST",
+        "hostEnvValue": "claude",
+        "launcher": "${CLAUDE_PLUGIN_ROOT}/scripts/launch-mcp.js"
+      },
+      "projectScoped": true,
+      "projectConfig": ".mcp.json",
+      "projectScopedWhy": "Claude Code documents project-scoped .mcp.json. meta-cc ships the plugin-scoped file above; the per-checkout channel is `make install-local`, which registers a directory marketplace in .claude/settings.local.json rather than writing a project .mcp.json.",
+      "skills": {
+        "set": ["prompt-find", "prompt-list", "prompt-show"],
+        "delivery": "plugin",
+        "source": "plugin-src/skills",
+        "manifest": "plugin-src/.claude-plugin/plugin.json"
+      },
+      "userInstall": {
+        "kind": "claude-marketplace",
+        "command": "make install-user",
+        "configFile": "$HOME/.claude/plugins/installed_plugins.json",
+        "settingsFile": "$HOME/.claude/settings.json",
+        "marketplace": "meta-cc-marketplace",
+        "pluginId": "meta-cc@meta-cc-marketplace",
+        "script": "Makefile",
+        "pathSuffix": ".claude/plugins/installed_plugins.json"
+      },
+      "devChannel": {
+        "kind": "local-directory-marketplace",
+        "command": "make install-local",
+        "writes": [".claude/settings.local.json", "$HOME/.claude/plugins/installed_plugins.json"],
+        "script": "Makefile",
+        "why": "Registers meta-cc@meta-cc-marketplace at local scope with the marketplace source path pointing at this checkout; no user-scope copy is made."
+      },
+      "verify": {
+        "cmd": "make plugin-dist-validate",
+        "exit": "0=assembled plugin validates / non-zero=invalid plugin or missing claude CLI",
+        "script": "scripts/publish-plugin-dist.sh",
+        "why": "Assembles the marketplace tree exactly as publish-plugin-dist.sh would and runs `claude plugin validate` on it; no commit, push, or install."
+      },
+      "docs": ["README.md", "docs/guides/installation.md", "docs/guides/integration.md"]
+    },
+
+    "codex": {
+      "_why": "Codex receives a package-root plugin; its dev channel must never dogfood the Claude cache, so it writes a marked .codex/config.toml override pointing at this checkout's staged binary.",
+      "provider": "codex",
+      "role": "interactive",
+      "invocation": "$",
+      "config": {
+        "path": "plugin-src/.codex-mcp.json",
+        "scopes": ["plugin"],
+        "shape": "mcpServers.meta-cc {command,args,cwd,env}",
+        "hostEnvKey": "META_CC_HOST",
+        "hostEnvValue": "codex",
+        "launcher": "./bin/meta-cc-mcp"
+      },
+      "projectScoped": true,
+      "projectConfig": ".codex/config.toml",
+      "projectScopedWhy": "Codex loads project config from .codex/config.toml; `make dev-codex` writes only the marked meta-cc block there and disables meta-cc@meta-cc-marketplace in that checkout.",
+      "skills": {
+        "set": ["prompt-find", "prompt-list", "prompt-show"],
+        "delivery": "package",
+        "source": "plugin-src/skills",
+        "manifest": "plugin-src/.codex-plugin/plugin.json"
+      },
+      "userInstall": {
+        "kind": "codex-plugin-marketplace",
+        "command": "make install-user-codex",
+        "configFile": "$HOME/.codex/config.toml",
+        "marketplace": "meta-cc-marketplace",
+        "pluginId": "meta-cc@meta-cc-marketplace",
+        "script": "Makefile",
+        "pathSuffix": ".codex/config.toml"
+      },
+      "devChannel": {
+        "kind": "project-mcp-override",
+        "command": "make dev-codex",
+        "writes": [".codex/config.toml"],
+        "script": "scripts/install/configure-codex-dev.py",
+        "why": "Stages plugin-src/bin/meta-cc-mcp and writes a marked project block that disables meta-cc@meta-cc-marketplace and registers the MCP server directly with META_CC_HOST=codex; user config, plugin caches and ~/.local/share/meta-cc are untouched."
+      },
+      "verify": {
+        "cmd": "make test-codex-dev",
+        "exit": "0=dev setup isolated and valid / non-zero=setup leaked or invalid",
+        "script": "tests/scripts/codex_dev_test.py",
+        "why": "Asserts the dev override only changes the marked block and does not touch user-scope installs."
+      },
+      "docs": ["AGENTS.md", "docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/codex-history-model.md"]
+    },
+
+    "agy": {
+      "_why": "agy has three registration scopes and no plugin commands. The workspace scope is what this repo measured: a server declared only in <workspace>/.agents/mcp_config.json spawns for sessions started in that workspace, while `agy mcp list` is the user-level registry view and does not show it. quay measured the opposite on 1.5.22 (project config ignored); meta-cc's reading is on 1.5.28 and is recorded here as this repo's measurement, not inherited from another workspace.",
+      "provider": "agy",
+      "role": "interactive",
+      "invocation": "/",
+      "config": {
+        "path": "plugin-src/mcp_config.json",
+        "scopes": ["user", "workspace", "plugin"],
+        "shape": "mcpServers.meta-cc {command,args,env}",
+        "hostEnvKey": "META_CC_HOST",
+        "hostEnvValue": "agy",
+        "launcher": "./scripts/launch-mcp.js"
+      },
+      "projectScoped": true,
+      "projectConfig": "<workspace>/.agents/mcp_config.json",
+      "projectScopedWhy": "Verified in docs/guides/integration.md (agy 1.5.28): a server declared only in the workspace config spawned with its env at the workspace cwd; `agy mcp list` does not list workspace registrations. Re-measure on any agy upgrade before relying on it.",
+      "skills": {
+        "set": ["prompt-find", "prompt-list", "prompt-show"],
+        "delivery": "plugin",
+        "source": "plugin-src/skills",
+        "manifest": "plugin-src/.antigravity-plugin/plugin.json"
+      },
+      "userInstall": {
+        "kind": "agy-mcp-registration",
+        "command": "./scripts/install/install-agy-mcp.sh",
+        "configFile": "$HOME/.gemini/config/mcp_config.json",
+        "workspaceConfigFile": "<workspace>/.agents/mcp_config.json",
+        "script": "scripts/install/install-agy-mcp.sh",
+        "pathSuffix": ".gemini/config/mcp_config.json"
+      },
+      "devChannel": {
+        "kind": "workspace-registration",
+        "command": "./scripts/install/install-agy-mcp.sh --scope workspace --workspace \"$PWD\"",
+        "writes": [".agents/mcp_config.json"],
+        "script": "scripts/install/install-agy-mcp.sh",
+        "why": "The installer's default --launcher is this checkout's plugin-src/scripts/launch-mcp.js, so a workspace registration runs this tree directly. The written .agents/mcp_config.json is machine-local (absolute launcher path) and must not be committed; uninstall with --scope workspace to remove it."
+      },
+      "verify": {
+        "cmd": "bash scripts/install/test-agy-mcp.sh",
+        "exit": "0=pass / 1=usage / 5=verification failed",
+        "script": "scripts/install/test-agy-mcp.sh",
+        "why": "Reads the managed row back, resolves the launcher with a dry run, and (when agy is on PATH) cross-checks `agy mcp list` / `agy plugin list --json`; it never writes configuration."
+      },
+      "docs": ["docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/agy-history-model.md"]
+    },
+
+    "codebuddy": {
+      "_why": "CodeBuddy is an MCP-only task-management host: no package, no skills tree, and no published contract for registering a locally built plugin. Only the user-scope MCP row is managed.",
+      "provider": "codebuddy",
+      "role": "interactive",
+      "invocation": "/",
+      "config": {
+        "path": "plugin-src/.codebuddy-mcp.json",
+        "scopes": ["user"],
+        "shape": "mcpServers.meta-cc {type:'stdio', command,args,env}",
+        "hostEnvKey": "META_CC_HOST",
+        "hostEnvValue": "codebuddy",
+        "launcher": "./scripts/launch-mcp.js"
+      },
+      "projectScoped": false,
+      "projectConfig": false,
+      "projectScopedWhy": "Measured 2026-12-10 on CodeBuddy 2.190.0 (docs/guides/installation.md): a project-scoped .mcp.json row is reported `Needs approval`, and whether an approved session then reads it was not measured. CodeBuddy's own writer is user-scope, so meta-cc ships no project-scoped file.",
+      "skills": {
+        "set": [],
+        "delivery": "none",
+        "source": null,
+        "manifest": null,
+        "why": "CodeBuddy never executes a quay/meta-cc task and has no skill-delivery contract; shipping a skills tree would assert an unmeasured surface."
+      },
+      "userInstall": {
+        "kind": "user-level-mcp",
+        "command": "./scripts/install/install-codebuddy-mcp.sh",
+        "configFile": "$HOME/.codebuddy/.mcp.json",
+        "script": "scripts/install/install-codebuddy-mcp.sh",
+        "pathSuffix": ".codebuddy/.mcp.json"
+      },
+      "devChannel": {
+        "kind": "user-row-checkout-launcher",
+        "command": "./scripts/install/install-codebuddy-mcp.sh",
+        "writes": ["$HOME/.codebuddy/.mcp.json"],
+        "script": "scripts/install/install-codebuddy-mcp.sh",
+        "why": "The installer's default --launcher is this checkout's plugin-src/scripts/launch-mcp.js, so the managed user row runs this tree; pass --config PATH to target an isolated file instead of the real user config."
+      },
+      "verify": {
+        "cmd": "bash scripts/install/test-codebuddy-mcp.sh",
+        "exit": "0=pass / 1=usage / 4=codebuddy CLI missing (--live only) / 5=verification failed",
+        "script": "scripts/install/test-codebuddy-mcp.sh",
+        "why": "Default arms use throwaway configs and assert the managed row, idempotent reinstall, uninstall scope, foreign-entry refusal, malformed-JSON handling and the packaged row's host marker."
+      },
+      "docs": ["docs/guides/installation.md", "docs/guides/integration.md", "docs/reference/codebuddy-history-model.md"]
+    }
+  }
+}
