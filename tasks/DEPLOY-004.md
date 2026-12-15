@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-004
 title: "部署: 稳定版本无关的正式安装位置与按需 sync/verify"
-status: ready
+status: done
 labels:
   - deployment
 parent: null
