@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-005
 title: "部署: 从已发布产物做真实安装验证（verify-release-install）"
-status: ready
+status: done
 labels:
   - deployment
 parent: null
