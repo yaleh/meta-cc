@@ -29,9 +29,10 @@ archguard 的 `scripts/verify-release-install.sh <version>` 把**已发布包**�
 - [ ] 输出 install-verify=success/failure，可被 release ledger 直接消费。
 
 ## Definition of Done
-- [ ] 发布门禁能回答"用户按文档安装后真的拿到可用版本"，而非只回答构建成功。
+- [ ] 发布门禁能回答"用户按文档安装后真的拿到可用版本"，而非只回答"构建成功"。
 
 ## Touches
+- tasks/DEPLOY-005.md
 - scripts/release/verify-release-install.sh (new)
 - scripts/release/pre-release-check.sh
 - tests/integration/codebuddy-e2e.sh
