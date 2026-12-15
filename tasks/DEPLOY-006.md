@@ -40,3 +40,4 @@ depends_on:
 - plugin-src/.codex-plugin/plugin.json
 - plugin-src/.antigravity-plugin/plugin.json
 - scripts/release/bump-plugin-version.sh
+- tasks/DEPLOY-006.md
