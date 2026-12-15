@@ -513,13 +513,16 @@ async function main(argv) {
   // 2. The version-independent stable install. It is checked before the plugin
   //    version is needed on purpose: an explicitly installed build must not
   //    depend on the manifest that happens to ship with this plugin copy.
-  const stable = stableInstall(entry);
   const bundled = bundledBinary(pluginRoot, entry);
   // A checkout/dev launcher (plugin root != stable root) keeps using its own
   // bundled `make stage` binary. The launcher that lives IN the stable root is
   // the release launcher: there the stable install must win over a stale copy
-  // under bin/ (which `make install-user` leaves from an earlier run).
-  const preferStable = Boolean(stable && (!bundled || sameRoot(pluginRoot, stableInstallRoot())));
+  // under bin/ (which `make install-user` leaves from an earlier run). Only
+  // inspect the stable install when it can actually be used, so a checkout is
+  // never blocked by an unrelated broken release install.
+  const stableRelevant = !bundled || sameRoot(pluginRoot, stableInstallRoot());
+  const stable = stableRelevant ? stableInstall(entry) : null;
+  const preferStable = Boolean(stable);
 
   if (dryRun) {
     let version;

@@ -557,6 +557,31 @@ test('a checkout launcher keeps its own bundled binary (dev channel)', async () 
   assert.match(result.stderr, /using bundled binary/);
 });
 
+test('a checkout with a bundled binary ignores an unusable stable install', async () => {
+  // The stable install can never be used from a checkout that has its own
+  // bundled build, so a broken release install must not block the dev channel.
+  const pluginRoot = makePluginRoot();
+  fs.mkdirSync(path.join(pluginRoot, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(pluginRoot, 'bin', 'meta-cc-mcp'), markerBinary('bundled'), { mode: 0o755 });
+  const stableRoot = makeTmp('stable-root');
+  writeStableInstall(stableRoot, {
+    body: markerBinary('stable'),
+    digest: sha256(Buffer.from('not the installed bytes')),
+  });
+  const marker = path.join(makeTmp('marker'), 'executed');
+
+  const result = await runLauncher([], baseEnv({
+    CLAUDE_PLUGIN_ROOT: pluginRoot,
+    CLAUDE_PLUGIN_DATA: makeTmp('plugin-data'),
+    META_CC_STABLE_ROOT: stableRoot,
+    META_CC_MCP_FORCE_OS: 'linux',
+    META_CC_MCP_FORCE_ARCH: 'x64',
+    META_CC_TEST_MARKER: marker,
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'bundled\n');
+});
+
 test('a tampered stable install fails closed and executes nothing', async () => {
   const pluginRoot = makePluginRoot();
   const stableRoot = makeTmp('stable-root');
