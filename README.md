@@ -270,7 +270,7 @@ Save and reuse your best prompts with 3 built-in Claude Code slash commands or C
 
 - **[Installation Guide](docs/tutorials/installation.md)** - Detailed setup for all platforms
 - **[Installing for agy and CodeBuddy](docs/guides/installation.md)** - MCP scopes, verification, upgrades, uninstall
-- **[Development Channel](docs/guides/dev-channel.md)** - Run a HEAD build on any host, and roll back to the official channel
+- **[Development Channel](docs/guides/dev-channel.md)** - Run a HEAD build, then roll back
 - **[Quick Start Tutorial](docs/tutorials/examples.md)** - Step-by-step examples
 - **[Troubleshooting](docs/guides/troubleshooting.md)** - Common issues and solutions
 
