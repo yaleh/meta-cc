@@ -1,0 +1,11 @@
+{
+  "meta-cc": {
+    "command": "node",
+    "args": [
+      "${CLAUDE_PLUGIN_ROOT}/scripts/launch-mcp.js"
+    ],
+    "env": {
+      "META_CC_HOST": "claude"
+    }
+  }
+}
