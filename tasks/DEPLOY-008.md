@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-008
 title: "部署: dev 通道自举文档与当前 CodeBuddy 会话验证"
-status: todo
+status: ready
 labels:
   - deployment
   - dev-channel
