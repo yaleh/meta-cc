@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-006
 title: "部署: bump 并发布包含 codebuddy 变更的新正式版本"
-status: todo
+status: ready
 labels:
   - deployment
   - release
