@@ -19,7 +19,7 @@ archguard 的 `scripts/verify-release-install.sh <version>` 把**已发布包**�
 
 ## Plan
 1. 定义发布产物清单与下载地址（复用 launcher 的 release base/checksums 机制）。
-2. 实现安装 + 版本断言 + 隔离 MCP 只读调用 + `install-verify` marker；失败/ethnocentrism 路径非零。
+2. 实现安装 + 版本断言 + 隔离 MCP 只读调用 + `install-verify` marker；失败路径非零。
 3. `--dry-run` 校验产物清单与 checksum 文件完整。
 4. 接入 pre-release-check，并用当前 v3.10.0（预期无 codebuddy）做负控制。
 
