@@ -1,7 +1,7 @@
 ---
 id: DEPLOY-007
 title: "部署: host-doctor / host-parity-check / delivery-manifest 一致性门禁"
-status: ready
+status: done
 labels:
   - deployment
   - deployment-gate
