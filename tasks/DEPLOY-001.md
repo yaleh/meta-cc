@@ -23,12 +23,12 @@ extra:
 4. 在 `docs/guides/adding-a-coding-agent.md` §14 与 installation/integration 文档链接该文件。
 
 ## Acceptance Criteria
-- [ ] 四个 host 全部声明，每 host 的 config/scope/dev/verify 可机器读取。
-- [ ] 声明的 host 集与运行时 `ValidHosts()`/`selection.Names()` 一致；未知/缺字段 fail-closed。
-- [ ] 安装脚本不再硬编码与声明冲突的路径（或有测试钉住）。
+- [x] 四个 host 全部声明，每 host 的 config/scope/dev/verify 可机器读取。
+- [x] 声明的 host 集与运行时 `ValidHosts()`/`selection.Names()` 一致；未知/缺字段 fail-closed。
+- [x] 安装脚本不再硬编码与声明冲突的路径（或有测试钉住）。
 
 ## Definition of Done
-- [ ] 新增 host 或改部署形态时只需改一处声明（`plugin-src/hosts.json`），且有测试防止与 `ValidHosts()`/`selection.Names()` 漂移。
+- [x] 新增 host 或改部署形态时只需改一处声明（`plugin-src/hosts.json`），且有测试防止与 `ValidHosts()`/`selection.Names()` 漂移。
 
 ## Touches
 - plugin-src/hosts.json (new)
@@ -37,3 +37,19 @@ extra:
 - docs/guides/installation.md
 - docs/guides/adding-a-coding-agent.md
 - tasks/DEPLOY-001.md
+
+## 验证记录
+
+- AC1 — `plugin-src/hosts.json` declares `hostOrder` claude/codex/agy/codebuddy; every host carries `config{path,scopes,hostEnvKey,hostEnvValue,launcher}`, `projectScoped`, `skills`, `userInstall`, `devChannel`, `verify{cmd,exit}` and `docs`. `jq` reading of the machine fields:
+  - claude → config=plugin-src/.mcp.json, scopes=plugin, devChannel=local-directory-marketplace, verify=`make plugin-dist-validate`
+  - codex → config=plugin-src/.codex-mcp.json, scopes=plugin, devChannel=project-mcp-override, verify=`make test-codex-dev`
+  - agy → config=plugin-src/mcp_config.json, scopes=user|workspace|plugin, devChannel=workspace-registration, verify=`bash scripts/install/test-agy-mcp.sh`
+  - codebuddy → config=plugin-src/.codebuddy-mcp.json, scopes=user, devChannel=user-row-checkout-launcher, verify=`bash scripts/install/test-codebuddy-mcp.sh`
+  - agy project-scope provenance is recorded per host: this repo verified `<workspace>/.agents/mcp_config.json` spawn (agy 1.5.28, docs/guides/integration.md) and notes `agy mcp list` is user-registry only. quay's 1.5.22 negative reading is disclosed in `_why`, not inherited as fact.
+- AC2 — `go test ./internal/config/ ./internal/provider/selection/ -run TestHostsDeclaration -count=1` → PASS. `TestHostsDeclarationMatchesValidHosts` asserts `hostOrder` equals `config.ValidHosts()` (set and order). `TestHostsDeclarationMatchesSelectionNames` asserts the same set/order equals `selection.Names()` and `Resolve(name)` returns exactly that provider. `TestHostsDeclarationFailsClosed` passes 12 mutation subtests — unknown host, missing host, reordered/short `hostOrder`, missing `config`/`projectScoped`/`devChannel`/`docs`, empty `config.scopes`/`verify.exit`/`userInstall.pathSuffix`, mismatched `provider` — each returns an error (fail-closed).
+- AC3 — `TestHostsDeclarationPinsTrackedSurfaces` PASS for all four hosts: each declared config file exists and its `meta-cc` row carries `META_CC_HOST=<host>` with the declared launcher; the declared `userInstall.pathSuffix` occurs in the declared installer (`$HOME/.gemini/config/mcp_config.json` in install-agy-mcp.sh, `.codebuddy/.mcp.json` in install-codebuddy-mcp.sh, `.codex/config.toml` and `.claude/plugins/installed_plugins.json` in Makefile); every verify script, dev-channel script and doc exists.
+- DoD — Deployment facts (config source/scopes/host marker/project-scope support/skills/install/dev/verify) live once in `plugin-src/hosts.json`; the two tests above reject missing/unknown fields and drift from `ValidHosts()`/`selection.Names()`.
+- `make test-scoped PKGS="./internal/config/... ./internal/provider/selection/..."` → `✅ Scoped checks passed` (scoped build `go build ./...` passes).
+- `worker-driver --verify-run` → `{"classification":"not-evaluated","reason":"no-scoped-command-declared"}`; no scoped gate is declared, so the mechanical fan-in proceeds to the full suite.
+- `anti-drift-touches-check --task DEPLOY-001 --merge-target develop` → `ANTI-DRIFT OK: task DEPLOY-001 — 5 actual file(s), all within declared Touches (6 glob(s))`.
+该轴仍暗,理由:本任务新增一份部署声明与测试/文档，未新增或删除生产代码模块依赖边，L_D/L_G 无可测新读数（生产 Go 代码未改动）。
