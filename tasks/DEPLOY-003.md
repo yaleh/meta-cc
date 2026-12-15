@@ -30,7 +30,7 @@ Codex dev 配置改 repo 根相对 `cwd="."`；为 agy/CodeBuddy 增加 `meta-cc
 - [ ] Codex dev 配置不含机器绝对路径；agy project-scope 的有效性有实测结论并写入 hosts.json。
 
 ## Definition of Done
-- [ ] dev 工作区跑 HEAD 构建，消费机跑稳定正式版，二者互不干扰。
+- [ ] dev 工作区跑 HEAD 构建，消费机跑稳定正式版，二者互不干扰；dev 与 release 注册任一时刻不并存，切换可逆。
 
 ## Touches
 - scripts/install/configure-codex-dev.py
@@ -38,3 +38,4 @@ Codex dev 配置改 repo 根相对 `cwd="."`；为 agy/CodeBuddy 增加 `meta-cc
 - scripts/install/codebuddy-mcp-config.js
 - scripts/install/install-agy-mcp.sh
 - plugin-src/hosts.json
+- tasks/DEPLOY-003.md
